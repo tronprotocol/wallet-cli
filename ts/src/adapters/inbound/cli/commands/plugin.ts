@@ -124,7 +124,7 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
     auth: "none",
     summary: "List installed plugins",
     description:
-      "List the installed plugins with their versions, the plugin SDK version each was built with, their command groups and state: ok, incompatible (with the side that needs an update) or broken (with the reason). An installation that cannot be read is listed as broken and may lack its version, SDK version and source.",
+      "List the installed plugins with their versions, state and sources. The state is ok, incompatible (with the side that needs an update) or broken (with the reason). An installation that cannot be read is listed as broken and may lack its version and source.",
     fields: empty,
     input: empty,
     examples: [{ cmd: "wallet-cli plugin list" }],

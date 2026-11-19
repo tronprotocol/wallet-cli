@@ -195,7 +195,10 @@ describe("PluginLoader", () => {
     const t = setup([plugin("newer", { sdkVersion: "1.2.0" })]);
     await t.loader.load({ all: false, word: "newer" }, t.warn);
     expect(t.importer).not.toHaveBeenCalled();
-    expect(t.loader.state("newer")).toMatchObject({ state: "incompatible" });
+    expect(t.loader.state("newer")).toEqual({
+      state: "incompatible",
+      reason: `built with plugin SDK 1.2.0; this wallet-cli provides plugin SDK ${PLUGIN_SDK_VERSION}; update wallet-cli to use it`,
+    });
     expect(t.loader.owner("newer")?.failure).toMatchObject({
       code: "plugin_incompatible",
       details: { plugin: "newer", update: "wallet-cli" },

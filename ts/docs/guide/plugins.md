@@ -67,7 +67,7 @@ sunpump  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunp
 sunswap  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunswap
 ```
 
-`STATE` is `ok`, `incompatible` (wallet-cli does not support the plugin's SDK version; the reason, on a line under the table, names both versions) or `broken` (the reason says why). `SOURCE` is where the plugin's code came from, which `plugin update` fetches again. A plugin that is not `ok` affects only its own commands. An installation that cannot be read is `broken` and shows no version or source. The SDK version and the command groups of each plugin are in `wallet-cli plugin list -o json`.
+`STATE` is `ok`, `incompatible` (wallet-cli does not support the plugin's SDK version; the reason, on a line under the table, names both versions and the side to update) or `broken` (the reason says why). `SOURCE` is where the plugin's code came from, which `plugin update` fetches again. A plugin that is not `ok` affects only its own commands. An installation that cannot be read is `broken` and shows no version or source. The SDK version and the command groups of each plugin are in `wallet-cli plugin list -o json`.
 
 ## Credentials
 

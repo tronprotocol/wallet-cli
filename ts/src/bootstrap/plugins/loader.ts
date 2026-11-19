@@ -4,7 +4,11 @@ import { pathToFileURL } from "node:url";
 import type { InstalledPlugin, PluginStore } from "../../application/ports/plugin-store.js";
 import type { PluginLoadState } from "../../application/use-cases/plugin-service.js";
 import { ExecutionError, type CliError } from "../../domain/errors/index.js";
-import { incompatiblePlugin, pluginCompatibility } from "../../domain/plugins/index.js";
+import {
+  incompatiblePlugin,
+  incompatibleReason,
+  pluginCompatibility,
+} from "../../domain/plugins/index.js";
 import { publishPluginSdk } from "./sdk-object.js";
 import { registerPlugin, type PluginRegisterFunction, type PluginTargets } from "./host.js";
 import { pluginImporter, type PluginImporter } from "./import-plugin.js";
@@ -76,7 +80,10 @@ export class PluginLoader {
       for (const word of entry.claims) taken.add(word);
       const compatibility = pluginCompatibility(plugin.sdkVersion);
       if (!compatibility.compatible) {
-        entry.state = { state: "incompatible", reason: compatibility.reason };
+        entry.state = {
+          state: "incompatible",
+          reason: incompatibleReason(plugin.name, compatibility),
+        };
         entry.failure = incompatiblePlugin(plugin.name, compatibility);
         continue;
       }

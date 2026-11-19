@@ -212,17 +212,25 @@ export function pluginCompatibility(sdkVersion: string): PluginCompatibility {
   return { compatible: true };
 }
 
-export function incompatiblePlugin(
+// Both SDK versions and the side to update.
+export function incompatibleReason(
   name: string,
   compatibility: Extract<PluginCompatibility, { compatible: false }>,
-): ExecutionError {
+): string {
   const fix =
     compatibility.update === "wallet-cli"
       ? "update wallet-cli to use it"
       : `update the plugin ${name} to a build for this wallet-cli`;
+  return `${compatibility.reason}; ${fix}`;
+}
+
+export function incompatiblePlugin(
+  name: string,
+  compatibility: Extract<PluginCompatibility, { compatible: false }>,
+): ExecutionError {
   return new ExecutionError(
     "plugin_incompatible",
-    `plugin ${name} is incompatible: ${compatibility.reason}; ${fix}`,
+    `plugin ${name} is incompatible: ${incompatibleReason(name, compatibility)}`,
     { plugin: name, update: compatibility.update },
   );
 }
