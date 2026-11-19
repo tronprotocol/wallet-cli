@@ -32,7 +32,7 @@ credentials from it, and from nothing else.
     "plugin": {
       "name": "hello",
       "entry": "dist/index.mjs",
-      "groups": [{ "name": "hello", "summary": "Say hello", "families": [] }],
+      "groups": [{ "name": "hello", "summary": "Say hello", "families": ["tron", "evm"] }],
       "credentials": [{ "key": "helloApiKey", "summary": "API key of the hello service" }]
     }
   },
@@ -102,17 +102,25 @@ has one of two forms:
   the command's, and a `refine`. The `exclusive` groups are checked first, then the command's `refine`,
   then the handler's. Only this form takes `rejectsAccount`, `rejectsWaitWith` and `stdinFamily`.
 
+A second command in `register` shows the network it runs on. It reads no account, so
+it declares `wallet: "none"`. With `wallet: "optional"`, the core selects an account before the handler
+runs and stops with `missing_wallet_address` when none is active.
+
 ```ts
 host.command({
-  path: ["hello", "balance"],
-  wallet: "optional",
+  path: ["hello", "network"],
+  wallet: "none",
   auth: "none",
-  summary: "Show a greeting with the account's chain",
+  summary: "Show the network the command runs on",
   fields: z.object({}),
-  examples: [{ cmd: "wallet-cli hello balance --network nile" }],
+  examples: [
+    { cmd: "wallet-cli hello network --network nile" },
+    { cmd: "wallet-cli hello network --network bsc-testnet" },
+  ],
+  formatText: (data: { network: string }) => data.network,
   families: {
-    tron: { run: async (_ctx, network) => ({ chain: network.id }) },
-    evm: { run: async (_ctx, network) => ({ chain: network.id }) },
+    tron: { run: async (_ctx, network) => ({ network: network.id }) },
+    evm: { run: async (_ctx, network) => ({ network: network.id }) },
   },
 });
 ```
@@ -150,11 +158,17 @@ execFileSync("npx", ["wallet-cli-plugin-stamp", "package.json"], { stdio: "inher
 build, type-check and stamp against the same installed SDK, and rebuild the entry before you pack it, as
 this script does in one run.
 
-Install the package directory, or the archive `npm pack` makes, to try it:
+Build the plugin, then install the package directory, or the archive `npm pack` makes, to try it. Run a
+`wallet-cli` built from the same checkout as the SDK (`npm run build` in `ts/` makes `ts/dist/index.js`);
+an earlier wallet-cli has no `plugin` commands or refuses a plugin built with SDK 1.1. The `file:` path in
+`package.json` expects the plugin directory next to the wallet-cli checkout. The commands need no account:
 
 ```bash
+(cd hello && npm install && npm run build)
 wallet-cli plugin install ./hello
-wallet-cli hello greet --name Ada
+wallet-cli hello greet --name Ada                 # hello, Ada
+wallet-cli hello network --network nile           # tron:3448148188
+wallet-cli hello network --network bsc-testnet    # eip155:97
 ```
 
 A published plugin is installed by its npm package name, for example
@@ -178,12 +192,12 @@ The declarations in `dist/application.d.ts` list every member and its parameters
 A plugin that needs an API key or another service credential declares the key in its manifest:
 
 ```json
-"walletCli": { "plugin": { "credentials": [{ "key": "exampleApiKey", "summary": "API key of the example service" }] } }
+"walletCli": { "plugin": { "credentials": [{ "key": "helloApiKey", "summary": "API key of the hello service" }] } }
 ```
 
 ```ts
 export function register(host: Host): void {
-  const key = host.services.config.credential("exampleApiKey");
+  const key = host.services.config.credential("helloApiKey");
   // ...
 }
 ```
@@ -196,8 +210,8 @@ export function register(host: Host): void {
   throws for a key the manifest does not declare. Declare every key your code reads, including keys read by
   code you bundle from another plugin.
 - Several plugins may declare the same key; they then read the same value.
-- wallet-cli owns the handling: the user sets the value with
-  `printf '%s\n' "$KEY" | wallet-cli config exampleApiKey --api-key-stdin`, never on the command line or
+- wallet-cli owns the handling: once the plugin is installed, the user sets the value with
+  `printf '%s\n' "$KEY" | wallet-cli config helloApiKey --api-key-stdin`, never on the command line or
   from an environment variable; it is masked in everything wallet-cli writes, including what your commands
   return and log through the host; and a `config.yaml` that holds it must have mode `0600`. Writing it to
   the process streams yourself bypasses the masking.
