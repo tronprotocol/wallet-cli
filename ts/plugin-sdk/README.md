@@ -3,55 +3,159 @@
 Types and host bindings for wallet-cli plugins. Not published; build it from `ts/` with
 `npm run build:plugin-sdk`, then consume it as a packed tarball (`npm pack ./plugin-sdk`) or a `file:` path.
 
-- `@tron-walletcli/plugin-sdk` and the `/domain`, `/application`, `/cli` and `/http` entries hold the
-  type declarations of the plugin API. Inside wallet-cli the core answers a plugin's import of the four
-  entries itself, with the objects of its own API, so errors, Zod schemas and services are the core's.
-- `PLUGIN_API_VERSION` and `PLUGIN_API_REVISION` are the numbers this SDK was built for. Put them in the
-  plugin definition, and run `wallet-cli-plugin-stamp [package.json]` to write the same numbers into
-  `walletCli.plugin` of the package manifest.
+- The package root `@tron-walletcli/plugin-sdk` holds types only, among them `PluginHost`.
+- `/domain`, `/application`, `/cli` and `/http` hold the errors, schemas, helpers and service types a
+  plugin uses. Inside wallet-cli the core answers a plugin's import of these four entries itself, with its
+  own objects, so errors, Zod schemas and services are the core's.
+- `/testing` is for plugin tests only (see [Testing a plugin](#testing-a-plugin)).
 - `zod` is a peer dependency for the types only; at run time `z` comes from wallet-cli.
 
-Bundle a plugin into one ES module (`dist/index.mjs`) that inlines its dependencies, and keep the four
-runtime entries external, so the built file imports them by name. For example, with esbuild:
+The SDK version is the version of this package. A plugin built with SDK `1.1.0` loads in a wallet-cli that
+provides SDK `1.x` with a minor of 1 or more; the patch is not compared. A removed or changed export raises
+the major, an added one raises the minor.
 
-```js
-external: ["domain", "application", "cli", "http"].map((e) => `@tron-walletcli/plugin-sdk/${e}`),
+## A complete plugin
+
+A plugin is an npm package with a `walletCli.plugin` manifest and one bundled ES module. The manifest is the
+one description of the plugin: wallet-cli reads the plugin's name, version, SDK version, command groups and
+credentials from it, and from nothing else.
+
+`package.json`:
+
+```json
+{
+  "name": "@example/wallet-cli-plugin-hello",
+  "version": "1.0.0",
+  "type": "module",
+  "files": ["dist"],
+  "walletCli": {
+    "plugin": {
+      "name": "hello",
+      "entry": "dist/index.mjs",
+      "groups": [{ "name": "hello", "summary": "Say hello", "families": [] }],
+      "credentials": [{ "key": "helloApiKey", "summary": "API key of the hello service" }]
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@tron-walletcli/plugin-sdk": "file:../wallet-cli/ts/plugin-sdk",
+    "esbuild": "^0.28.1",
+    "vitest": "^4.1.9",
+    "zod": "^4.6.6"
+  }
+}
 ```
 
-Bundle the package root: it holds the two numbers above, which must be the ones the plugin was built for, not
-the core's. The package still contains a runtime module for each entry, which reads the API object that
-`/testing` publishes, so plugin unit tests run without wallet-cli; outside wallet-cli and without `/testing`
-they throw. A plugin that bundles them still works inside wallet-cli, but does not use the core's import of
-the entries.
+- `name` is the installed name that `plugin update` and `plugin remove` take: lower-case letters, digits
+  and `-`, starting with a letter or digit, at most 64 characters. It is also the first part of the
+  plugin's capability keys.
+- `version` is the plugin's own version, separate from the SDK version.
+- `entry` is the bundled module, relative to the package root.
+- Each group is one top-level command word with its help summary; `families` lists the chain families
+  (`tron`, `evm`) the group's commands serve, empty when they serve none. A plugin may have several groups,
+  and a group word need not equal the plugin name.
+- `credentials` is optional (see [Credentials](#credentials)).
+- `sdkVersion` is missing here on purpose: the stamp step below writes it.
+
+`index.ts`, the entry module. It exports one thing, the function `register`:
+
+```ts
+import type { PluginHost } from "@tron-walletcli/plugin-sdk";
+import { z } from "@tron-walletcli/plugin-sdk/cli";
+
+const fields = z.object({ name: z.string().min(1).describe("who to greet") });
+
+export function register(host: PluginHost): void {
+  host.command({
+    path: ["hello", "greet"],
+    network: "none",
+    wallet: "none",
+    auth: "none",
+    summary: "Greet someone",
+    fields,
+    input: fields,
+    examples: [{ cmd: "wallet-cli hello greet --name Ada" }],
+    formatText: (data: { greeting: string }) => data.greeting,
+    run: async (_ctx, _network, input) => ({ greeting: `hello, ${input.name}` }),
+  });
+}
+```
+
+`register` is synchronous and only declares: commands, error codes and capability predicates, through
+`host`. It performs no I/O. A command returns its result and the core prints it; a plugin does not write
+to stdout or stderr. Capability keys start with the plugin name or a group word, followed by a dot.
+
+`build.mjs` bundles the module with its dependencies, keeps the four runtime entries external, and then
+stamps the manifest:
+
+```js
+import { execFileSync } from "node:child_process";
+import { build } from "esbuild";
+
+await build({
+  entryPoints: ["index.ts"],
+  outfile: "dist/index.mjs",
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  target: "node22",
+  external: ["domain", "application", "cli", "http"].map((e) => `@tron-walletcli/plugin-sdk/${e}`),
+});
+execFileSync("npx", ["wallet-cli-plugin-stamp", "package.json"], { stdio: "inherit" });
+```
+
+`wallet-cli-plugin-stamp [package.json]` writes the version of the installed SDK into
+`walletCli.plugin.sdkVersion`. wallet-cli trusts that value; it cannot tell which SDK built the bundle. So
+build, type-check and stamp against the same installed SDK, and rebuild the entry before you pack it, as
+this script does in one run.
+
+Install the package directory, or the archive `npm pack` makes, to try it:
+
+```bash
+wallet-cli plugin install ./hello
+wallet-cli hello greet --name Ada
+```
+
+A published plugin is installed by its npm package name, for example
+`wallet-cli plugin install @example/wallet-cli-plugin-hello`.
+
+### Host services
+
+`host.services` (`HostServices` in `/application`) holds what a command may use. Three of its members
+send or sign, and each keeps the core's transaction rules:
+
+- `contracts.tron.send` and `contracts.evm.send` build, sign and send one contract call through the core's
+  transaction lifecycle, with its dry-run, build-only and sign-only modes.
+- `tronCalls.run` sends a TRON call whose payload the plugin encoded, through the same lifecycle.
+- `signing.sign` only signs (a message, typed data or a transaction) with the selected account; the plugin
+  sends the result to its own service, after `broadcastGuard.assertAllowed()`.
+
+The declarations in `dist/application.d.ts` list every member and its parameters.
 
 ## Credentials
 
-A plugin that needs an API key or another service credential declares the key, in the definition and in the
-package manifest, with the same entries:
-
-```ts
-const plugin: PluginDefinition = {
-  // name, version, apiVersion, apiRevision, groups ...
-  credentials: [{ key: "exampleApiKey", summary: "API key of the example service" }],
-  register(host) {
-    const key = host.services.config.credential("exampleApiKey");
-    // ...
-  },
-};
-```
+A plugin that needs an API key or another service credential declares the key in its manifest:
 
 ```json
 "walletCli": { "plugin": { "credentials": [{ "key": "exampleApiKey", "summary": "API key of the example service" }] } }
+```
+
+```ts
+export function register(host: PluginHost): void {
+  const key = host.services.config.credential("exampleApiKey");
+  // ...
+}
 ```
 
 - A key is a top-level key of `config.yaml`: one word of letters and digits that starts with a lower-case
   letter, at most 64 characters. A key that wallet-cli reads itself (`defaultNetwork`, `defaultOutput`,
   `timeoutMs`, `pluginRegistry`, `networks`, `aliases`, `price`, the TronLink keys) is refused at install.
   The summary is one line; `wallet-cli config --help` shows it.
-- The definition and the manifest must declare the same keys with the same summaries, in the same order, or
-  the plugin is not loaded.
 - `config.credential(key)` returns the configured value, or `undefined` when the user has not set it. It
-  throws for a key the plugin did not declare. Declare every key your code reads, including keys read by
+  throws for a key the manifest does not declare. Declare every key your code reads, including keys read by
   code you bundle from another plugin.
 - Several plugins may declare the same key; they then read the same value.
 - wallet-cli owns the handling: the user sets the value with
@@ -62,7 +166,12 @@ const plugin: PluginDefinition = {
 
 ## Testing a plugin
 
-`@tron-walletcli/plugin-sdk/testing` publishes the real plugin API in a test process and exports the core
+The package contains a runtime module for each of the four entries, which reads the SDK object that
+`/testing` publishes, so plugin unit tests run without wallet-cli; outside wallet-cli and without
+`/testing` these modules throw. A plugin that bundles them still works inside wallet-cli, but does not use
+the core's answer to the import.
+
+`@tron-walletcli/plugin-sdk/testing` publishes the real plugin SDK in a test process and exports the core
 pieces that plugin tests construct (pipeline, signing service, broadcast guard and others). It inlines its
 own copy of the core, so it is for tests only:
 
@@ -82,6 +191,8 @@ own copy of the core, so it is for tests only:
 
   Node takes `--conditions=wallet-cli-testing`. Without the condition, Node and bundlers cannot resolve it.
   Its type declarations resolve without the condition, so test files type-check.
+- A test calls `register` with a host it builds, or reads the manifest with `readFileSync` to check the
+  descriptions it holds.
 - A plugin bundle must not include it. Its dry-run guard and signing service would be a second copy, not
   the host's. Make the production build refuse the import. Inside wallet-cli, where the host has published
-  its API object, the module throws when it is loaded.
+  its SDK object, the module throws when it is loaded.

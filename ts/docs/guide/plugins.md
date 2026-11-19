@@ -62,12 +62,12 @@ wallet-cli plugin list
 ```
 
 ```console
-NAME     VERSION  SOURCE                                                      STATE  COMMANDS
-sunpump  1.0.0    directory /home/me/wallet-cli-sun-plugins/packages/sunpump  ok     sunpump
-sunswap  1.0.0    directory /home/me/wallet-cli-sun-plugins/packages/sunswap  ok     sunswap
+NAME     VERSION  SDK    SOURCE                                                      STATE  GROUPS
+sunpump  1.0.0    1.1.0  directory /home/me/wallet-cli-sun-plugins/packages/sunpump  ok     sunpump
+sunswap  1.0.0    1.1.0  directory /home/me/wallet-cli-sun-plugins/packages/sunswap  ok     sunswap
 ```
 
-`STATE` is `ok`, `incompatible` (the plugin and wallet-cli need different plugin API versions; the reason names the side to update) or `broken` (the reason says why). A plugin that is not `ok` affects only its own commands.
+`SDK` is the plugin SDK version the plugin was built with, and `GROUPS` its command groups. `STATE` is `ok`, `incompatible` (wallet-cli does not support the plugin's SDK version; the reason names the side to update) or `broken` (the reason says why). A plugin that is not `ok` affects only its own commands. An installation that cannot be read is `broken` and shows no version, SDK version or source.
 
 ## Credentials
 
@@ -86,9 +86,9 @@ wallet-cli plugin update sunswap   # one plugin
 wallet-cli plugin update           # every installed plugin
 ```
 
-An update fetches the plugin again from where it was installed. A plugin installed with an exact version (`sunswap@1.0.0`) is pinned and stays as it is. An update that fails leaves the installed version in place.
+An update fetches the plugin again from where it was installed. A plugin installed with an exact version (`@tron-walletcli/plugin-sunswap@1.0.0`) is pinned and stays as it is. An update that fails before the new version is recorded leaves the installed version in place; a failure after that point is reported, and the new version is installed. Run `wallet-cli plugin list` before you retry.
 
-After you upgrade wallet-cli itself, run `wallet-cli plugin list`: a plugin built for an older plugin API shows as `incompatible` until you update it.
+After you upgrade wallet-cli itself, run `wallet-cli plugin list`. A plugin built with an older minor version of the plugin SDK keeps working; one built with another major version, or with a newer minor than this wallet-cli provides, shows as `incompatible` until the side the reason names is updated.
 
 ## Remove
 
@@ -101,10 +101,10 @@ The group is gone from the next command on. Settings the plugin read from `confi
 ## When a command is not found
 
 ```console
-error [unknown_command]: unknown command: sunswap price; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install sunswap'
+error [unknown_command]: unknown command: sunswap price; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <source>'
 ```
 
-The first word is not a wallet-cli command and not the group of an installed plugin. Install the plugin that provides it. If you did install it, run `wallet-cli plugin list`: a plugin shown as `broken` because its installation record cannot be read no longer provides its commands; remove it and install it again.
+The first word is not a wallet-cli command and not the group of an installed plugin. Install the package that provides that command group, by its npm package name or from a directory or archive; the plugin's documentation names it. If you did install it, run `wallet-cli plugin list`: a plugin shown as `broken` because its installation record cannot be read no longer provides its commands; remove it and install it again.
 
 ## For scripts and agents
 
@@ -120,7 +120,7 @@ Installed plugins live under the wallet-cli home directory (`~/.wallet-cli` unle
 
 ## Writing a plugin
 
-A plugin is one bundled ES module built against the `@tron-walletcli/plugin-sdk` package. The SDK's README (`plugin-sdk/README.md` in this repository) describes the package format, the plugin API and how to test a plugin.
+A plugin is one bundled ES module built against the `@tron-walletcli/plugin-sdk` package. The [SDK's README](../../plugin-sdk/README.md) holds a complete example plugin (manifest, entry module, build, stamp and test setup) and describes the SDK version rule and the host services.
 
 ## See also
 

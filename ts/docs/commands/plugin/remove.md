@@ -18,7 +18,7 @@ Settings the plugin read from `config.yaml` are left as written, so installing t
 
 | Argument | Meaning |
 |---|---|
-| `<name>` | The installed plugin to remove |
+| `<name>` | The installed name of the plugin, as `plugin list` shows it (not a path or a package name) |
 
 ## Options
 
@@ -47,7 +47,7 @@ wallet-cli plugin remove sunpump -o json
 | Field | Type | Meaning |
 |---|---|---|
 | `name` | string | The removed plugin |
-| `version` | string | The version that was installed |
+| `version` | string | The version that was installed; absent when the installation could not be read |
 | `removed` | boolean | Always `true` |
 
 ## Exit status

@@ -14,16 +14,16 @@ Fetches each installed plugin again from the source it was installed from: the r
 
 - A registry package installed with an exact version is pinned and stays unchanged. To move it, remove it and install the version you want.
 - A plugin whose source yields the same build is reported as `unchanged`.
-- An update replaces the plugin in one step. A failure before that step leaves the installed version in place.
+- An update replaces the plugin in one step. A failure before that step leaves the installed version in place. A failure after it is reported, and the new version is installed (`incomplete` below).
 - If the installed plugin changed while its update was being fetched (removed, or reinstalled from another source), the update is refused with `plugin_conflict`. If it was removed, install it again; otherwise run the update again.
 
-Without a name every installed plugin is updated. One failure does not stop the others; the command then fails with the first failure's code and reports every plugin in `error.details.results`.
+Without a name every installed plugin is updated, and one failure does not stop the others. A failed update, with or without a name, fails with the first failure's code and reports every plugin it handled in `error.details.results`, including one that was installed before the failure.
 
 ## Arguments
 
 | Argument | Meaning |
 |---|---|
-| `[<name>]` | The installed plugin to update; omit to update all |
+| `[<name>]` | The installed name of the plugin, as `plugin list` shows it (not a path or a package name); omit to update all |
 
 ## Options
 

@@ -283,10 +283,12 @@ loaded from the wallet-cli home directory; the core's source names no plugin.
 9.1 The core imports no plugin code and loads plugins only from the wallet-cli home directory, through the
 plugin loader. A plugin reaches the core only through the plugin SDK (`plugin-sdk`). A built plugin imports the
 SDK entries `domain`, `application`, `cli` and `http` by name, and the core answers those imports with its own
-objects, so a plugin holds no second copy of the core's errors, schemas or services. A plugin bundles the SDK
-root, which holds the API numbers it was built for. Plugins do not depend on each other: each plugin installs
-and works with no other plugin installed. Plugins of one repository may share source that each bundles, and a
-message may name another plugin's command. **test** for the answered imports, **review**.
+objects, so a plugin holds no second copy of the core's errors, schemas or services. The SDK root holds
+types only. A plugin's manifest is its one description: the core takes its name, version, SDK version,
+groups and credentials from the installed manifest, and its entry module exports one function, `register`.
+Plugins do not
+depend on each other: each plugin installs and works with no other plugin installed. Plugins of one
+repository may share source that each bundles, and a message may name another plugin's command. **test** for the answered imports, **review**.
 
 9.2 A plugin has the layout `index.ts`, `domain/`, `application/`, `adapters/inbound/`, `adapters/outbound/`.
 Rules 1.1 to 1.6, 1.8 and 1.9 hold inside it for those directories, with `index.ts` in the role of
@@ -320,8 +322,10 @@ registered affects no core command and no other plugin. **test**.
 9.6 The plugin store publishes an install or an update by replacing one active manifest that points to a
 complete, immutable version directory (3.5). **test**.
 
-9.7 Every export of `plugin-sdk` is part of the contract. Removing or changing one raises the API version;
-adding one raises the API revision. **test**: a snapshot of the export names.
+9.7 Every export of `plugin-sdk` is part of the contract. Removing or changing one raises the major of the
+SDK version; adding one raises its minor. The SDK version is the version of the `plugin-sdk` package, which
+the SDK build checks against the core's constant; the core loads a plugin whose SDK major equals its own and
+whose minor is not newer. **test**: a snapshot of the export names.
 
 9.8 Sections 2 to 8 apply to plugin code as written. Inside a plugin, its `domain` owns its
 error codes (7.2) and its `application` owns its capability predicates (5.3); both reach the core's registries
