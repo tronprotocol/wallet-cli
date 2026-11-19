@@ -10,7 +10,7 @@ wallet-cli plugin list [options]
 
 ## Description
 
-Shows every installed plugin with its version, the plugin SDK version it was built with, where it was installed from, its command groups and its state:
+Shows every installed plugin with its version, its state and where it was installed from:
 
 | State | Meaning |
 |---|---|
@@ -20,7 +20,7 @@ Shows every installed plugin with its version, the plugin SDK version it was bui
 
 A plugin that is not `ok` affects only its own command groups. This command loads every installed plugin to report its state.
 
-In text output, `SOURCE` is `registry <spec>`, `directory <path>` or `archive <path>`. The SHA-512 integrity value of a registry install is in the JSON output only (`integrity`).
+In text output, the columns are `NAME`, `VERSION`, `STATE` and `SOURCE`, and a line under the table gives the reason of each plugin that is not `ok`. `SOURCE` is `registry <spec>`, `directory <path>` or `archive <path>`. The plugin SDK version, the command groups and the SHA-512 integrity value of a registry install are in the JSON output only (`sdkVersion`, `groups`, `integrity`).
 
 ## Options
 
@@ -33,9 +33,9 @@ wallet-cli plugin list
 ```
 
 ```console
-NAME     VERSION  SDK    SOURCE                                                      STATE  GROUPS
-sunpump  1.0.0    1.1.0  directory /home/me/wallet-cli-sun-plugins/packages/sunpump  ok     sunpump
-sunswap  1.0.0    1.1.0  directory /home/me/wallet-cli-sun-plugins/packages/sunswap  ok     sunswap
+NAME     VERSION  STATE  SOURCE
+sunpump  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunpump
+sunswap  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunswap
 ```
 
 ```bash

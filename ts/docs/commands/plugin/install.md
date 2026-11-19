@@ -51,7 +51,7 @@ wallet-cli plugin install @tron-walletcli/plugin-sunswap
 ```
 
 ```console
-installed sunswap 1.0.0 (plugin SDK 1.1.0)
+installed sunswap 1.0.0
   groups: sunswap
   source: registry @tron-walletcli/plugin-sunswap
 

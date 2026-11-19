@@ -39,7 +39,7 @@ function sourceText(source: PluginSourceRecord | undefined): string {
 
 function formatInstall(result: PluginInstallResult): string {
   return [
-    `installed ${result.name} ${result.version} (plugin SDK ${result.sdkVersion})`,
+    `installed ${result.name} ${result.version}`,
     `  groups: ${result.groups.join(", ")}`,
     `  source: ${sourceText(result.source)}`,
     ...(result.integrity ? [`  integrity: ${result.integrity}`] : []),
@@ -51,15 +51,8 @@ function formatInstall(result: PluginInstallResult): string {
 }
 
 function formatList(entries: PluginListEntry[]): string {
-  const rows = entries.map((e) => [
-    e.name,
-    e.version ?? "-",
-    e.sdkVersion ?? "-",
-    sourceText(e.source),
-    e.state,
-    e.groups.join(", ") || "-",
-  ]);
-  const head = ["NAME", "VERSION", "SDK", "SOURCE", "STATE", "GROUPS"];
+  const rows = entries.map((e) => [e.name, e.version ?? "-", e.state, sourceText(e.source)]);
+  const head = ["NAME", "VERSION", "STATE", "SOURCE"];
   const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
   const line = (cells: string[]) =>
     cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]!))).join("  ");

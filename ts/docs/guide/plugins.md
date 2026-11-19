@@ -25,7 +25,7 @@ wallet-cli plugin install @tron-walletcli/plugin-sunswap
 ```
 
 ```console
-installed sunswap 1.0.0 (plugin SDK 1.1.0)
+installed sunswap 1.0.0
   groups: sunswap
   source: registry @tron-walletcli/plugin-sunswap
 
@@ -62,12 +62,12 @@ wallet-cli plugin list
 ```
 
 ```console
-NAME     VERSION  SDK    SOURCE                                                      STATE  GROUPS
-sunpump  1.0.0    1.1.0  directory /home/me/wallet-cli-sun-plugins/packages/sunpump  ok     sunpump
-sunswap  1.0.0    1.1.0  directory /home/me/wallet-cli-sun-plugins/packages/sunswap  ok     sunswap
+NAME     VERSION  STATE  SOURCE
+sunpump  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunpump
+sunswap  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunswap
 ```
 
-`SDK` is the plugin SDK version the plugin was built with, and `GROUPS` its command groups. `STATE` is `ok`, `incompatible` (wallet-cli does not support the plugin's SDK version; the reason names the side to update) or `broken` (the reason says why). A plugin that is not `ok` affects only its own commands. An installation that cannot be read is `broken` and shows no version, SDK version or source.
+`STATE` is `ok`, `incompatible` (wallet-cli does not support the plugin's SDK version; the reason, on a line under the table, names both versions) or `broken` (the reason says why). `SOURCE` is where the plugin's code came from, which `plugin update` fetches again. A plugin that is not `ok` affects only its own commands. An installation that cannot be read is `broken` and shows no version or source. The SDK version and the command groups of each plugin are in `wallet-cli plugin list -o json`.
 
 ## Credentials
 

@@ -55,7 +55,7 @@ describe("parsePluginSource", () => {
 });
 
 describe("plugin list text", () => {
-  it("shows each plugin's source after its version and leaves the integrity value to JSON", () => {
+  it("shows name, version, state and source, and leaves the SDK version, groups and integrity to JSON", () => {
     const registry = new CommandRegistry();
     registerPluginCommands(registry, {} as PluginService);
     const list = registry.resolveNeutral(["plugin", "list"])!;
@@ -95,20 +95,22 @@ describe("plugin list text", () => {
       {} as never,
     );
     expect((text as string).split("\n")).toEqual([
-      "NAME     VERSION  SDK    SOURCE                               STATE   GROUPS",
-      "example  1.2.0    1.1.0  registry @example/wallet-cli-plugin  ok      example",
-      "qaprobe  0.1.0    1.0.2  directory /p/qaprobe                 ok      qaprobe",
-      "demo     2.0.0    1.1.0  archive /p/demo-2.0.0.tgz            ok      demo, demo-extra",
-      "lost     -        -      -                                    broken  -",
+      "NAME     VERSION  STATE   SOURCE",
+      "example  1.2.0    ok      registry @example/wallet-cli-plugin",
+      "qaprobe  0.1.0    ok      directory /p/qaprobe",
+      "demo     2.0.0    ok      archive /p/demo-2.0.0.tgz",
+      "lost     -        broken  -",
       "",
       "lost: active.json is not JSON",
     ]);
     expect(text).not.toContain("sha512");
+    expect(text).not.toContain("1.1.0");
+    expect(text).not.toContain("demo-extra");
   });
 });
 
 describe("plugin install text", () => {
-  it("names the SDK version and the groups, and prints the source as plugin list does", () => {
+  it("names the plugin, its version and groups, and prints the source as plugin list does", () => {
     const registry = new CommandRegistry();
     registerPluginCommands(registry, {} as PluginService);
     const install = registry.resolveNeutral(["plugin", "install"])!;
@@ -130,7 +132,7 @@ describe("plugin install text", () => {
       {} as never,
     );
     expect((text as string).split("\n")).toEqual([
-      "installed example 1.2.0 (plugin SDK 1.1.0)",
+      "installed example 1.2.0",
       "  groups: example",
       "  source: registry @example/wallet-cli-plugin",
       "  integrity: sha512-abc",
