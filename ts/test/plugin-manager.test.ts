@@ -104,9 +104,9 @@ const installed = async () =>
   );
 
 describe("plugin install from a registry", () => {
-  it("installs by short name after checking integrity, and lists the record", async () => {
+  it("installs by package name after checking integrity, and lists the record", async () => {
     await useStub();
-    const r = await cli(["plugin", "install", "qaprobe"]);
+    const r = await cli(["plugin", "install", PACKAGE]);
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.json.data).toMatchObject({
       name: "qaprobe",
@@ -133,7 +133,7 @@ describe("plugin install from a registry", () => {
   it("refuses a download that does not match the registry's integrity value, storing nothing", async () => {
     await useStub();
     tampered = true;
-    const r = await cli(["plugin", "install", "qaprobe"]);
+    const r = await cli(["plugin", "install", PACKAGE]);
     expect(r.status).toBe(1);
     expect(r.json.error.code).toBe("plugin_integrity");
     expect(await installed()).toEqual([]);
@@ -141,17 +141,19 @@ describe("plugin install from a registry", () => {
 
   it("reports a missing version as not_found and an unreachable registry as a transport error", async () => {
     await useStub();
-    expect((await cli(["plugin", "install", "qaprobe@9.9.9"])).json.error.code).toBe("not_found");
+    expect((await cli(["plugin", "install", `${PACKAGE}@9.9.9`])).json.error.code).toBe(
+      "not_found",
+    );
     expect((await cli(["plugin", "install", "@acme/missing"])).json.error.code).toBe("not_found");
     await cli(["config", "pluginRegistry", "http://127.0.0.1:9"]);
-    const unreachable = await cli(["plugin", "install", "qaprobe"]);
+    const unreachable = await cli(["plugin", "install", PACKAGE]);
     expect(unreachable.status).toBe(1);
     expect(unreachable.json.error.code).toBe("provider_error");
   });
 
   it("moves an unpinned install to the newest version and leaves a pinned one", async () => {
     await useStub();
-    await cli(["plugin", "install", "qaprobe"]);
+    await cli(["plugin", "install", PACKAGE]);
     expect((await cli(["plugin", "update"])).json.data).toEqual([
       { name: "qaprobe", status: "unchanged", version: "1.0.0" },
     ]);
@@ -164,7 +166,7 @@ describe("plugin install from a registry", () => {
       version: "1.1.0",
     });
     await cli(["plugin", "remove", "qaprobe"]);
-    await cli(["plugin", "install", "qaprobe@1.0.0"]);
+    await cli(["plugin", "install", `${PACKAGE}@1.0.0`]);
     expect((await cli(["plugin", "update", "qaprobe"])).json.data).toEqual([
       { name: "qaprobe", status: "unchanged", version: "1.0.0" },
     ]);

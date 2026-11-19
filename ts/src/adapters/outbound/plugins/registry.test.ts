@@ -15,7 +15,7 @@ const check = () => ({ signal: new AbortController().signal, assertDispatchable:
 
 function registry(integrity = INTEGRITY, status = 200) {
   const metadata = {
-    name: "@tron-walletcli/plugin-demo",
+    name: "@example/plugin-demo",
     "dist-tags": { latest: "1.2.0", beta: "2.0.0-beta.1" },
     versions: {
       "1.2.0": { dist: { tarball: `${REGISTRY}/demo-1.2.0.tgz`, integrity } },
@@ -46,8 +46,8 @@ describe("verifyIntegrity", () => {
 
 describe("RegistryClient", () => {
   it("encodes scoped names as npm does", () => {
-    expect(metadataUrl(REGISTRY, "@tron-walletcli/plugin-demo")).toBe(
-      `${REGISTRY}/@tron-walletcli%2Fplugin-demo`,
+    expect(metadataUrl(REGISTRY, "@example/plugin-demo")).toBe(
+      `${REGISTRY}/@example%2Fplugin-demo`,
     );
   });
 
@@ -56,18 +56,18 @@ describe("RegistryClient", () => {
     const dispatch = check();
     const pkg = await new RegistryClient(fetchImpl as never).fetch(
       REGISTRY,
-      parseRegistrySpec("demo"),
+      parseRegistrySpec("@example/plugin-demo"),
       dispatch,
     );
     expect(pkg.packageJson).toEqual({ name: "x", version: "1.2.0" });
     expect(pkg.integrity).toBe(INTEGRITY);
     expect(pkg.source).toEqual({
       type: "registry",
-      spec: "@tron-walletcli/plugin-demo",
+      spec: "@example/plugin-demo",
       registry: REGISTRY,
     });
     expect(fetchImpl.mock.calls.map(([url]) => String(url))).toEqual([
-      `${REGISTRY}/@tron-walletcli%2Fplugin-demo`,
+      `${REGISTRY}/@example%2Fplugin-demo`,
       `${REGISTRY}/demo-1.2.0.tgz`,
     ]);
     expect(dispatch.assertDispatchable).toHaveBeenCalledTimes(2);
@@ -78,7 +78,7 @@ describe("RegistryClient", () => {
     await expect(
       new RegistryClient(registry(wrong) as never).fetch(
         REGISTRY,
-        parseRegistrySpec("demo"),
+        parseRegistrySpec("@example/plugin-demo"),
         check(),
       ),
     ).rejects.toMatchObject({ code: "plugin_integrity" });
@@ -88,7 +88,7 @@ describe("RegistryClient", () => {
     await expect(
       new RegistryClient(registry(INTEGRITY, 404) as never).fetch(
         REGISTRY,
-        parseRegistrySpec("demo"),
+        parseRegistrySpec("@example/plugin-demo"),
         check(),
       ),
     ).rejects.toMatchObject({ code: "not_found" });
@@ -110,7 +110,11 @@ describe("RegistryClient", () => {
       },
     };
     await expect(
-      new RegistryClient(fetchImpl as never).fetch(REGISTRY, parseRegistrySpec("demo"), refusing),
+      new RegistryClient(fetchImpl as never).fetch(
+        REGISTRY,
+        parseRegistrySpec("@example/plugin-demo"),
+        refusing,
+      ),
     ).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -126,7 +130,11 @@ describe("RegistryClient", () => {
           : base(url),
       );
       await expect(
-        new RegistryClient(fetchImpl as never).fetch(REGISTRY, parseRegistrySpec("demo"), check()),
+        new RegistryClient(fetchImpl as never).fetch(
+          REGISTRY,
+          parseRegistrySpec("@example/plugin-demo"),
+          check(),
+        ),
       ).rejects.toMatchObject({
         code: "provider_rate_limited",
         details: { httpStatus: 429, retryAfterSeconds: 9 },

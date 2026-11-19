@@ -34,7 +34,7 @@ describe("parsePluginSource", () => {
     });
   });
 
-  it("reads native absolute paths, bare archive names and npm: specs", () => {
+  it("reads native absolute paths, bare archive names and package names", () => {
     expect(parsePluginSource("C:\\plugins\\demo", "D:\\work", path.win32)).toEqual({
       type: "directory",
       path: "C:\\plugins\\demo",
@@ -47,9 +47,9 @@ describe("parsePluginSource", () => {
       type: "archive",
       path: "/work/demo-1.0.0.tar.gz",
     });
-    expect(parsePluginSource("npm:custom-plugin@1.0.0")).toEqual({
+    expect(parsePluginSource("custom-plugin@1.0.0")).toEqual({
       type: "registry",
-      spec: "npm:custom-plugin@1.0.0",
+      spec: "custom-plugin@1.0.0",
     });
   });
 });

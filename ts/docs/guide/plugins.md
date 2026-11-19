@@ -4,7 +4,7 @@ A plugin adds command groups to wallet-cli. This guide shows how to install one,
 
 ## What a plugin is
 
-wallet-cli ships with no plugins. You add one with `wallet-cli plugin install` (for example `sunswap` or `sunpump`), and you update and remove it yourself.
+wallet-cli ships with no plugins. You add one with `wallet-cli plugin install` (for example `@tron-walletcli/plugin-sunswap`), and you update and remove it yourself.
 
 An installed plugin behaves like any other command group: the same global options, the same JSON envelope, the same exit codes. wallet-cli keeps your wallets, accounts, configuration and signing; a plugin supplies the commands of one protocol.
 
@@ -21,13 +21,13 @@ An installed plugin behaves like any other command group: the same global option
 ## Install
 
 ```bash
-wallet-cli plugin install sunswap
+wallet-cli plugin install @tron-walletcli/plugin-sunswap
 ```
 
 ```console
-installed sunswap 1.0.0 (plugin API 1.1)
-  commands: sunswap
-  source:   @tron-walletcli/plugin-sunswap
+installed sunswap 1.0.0 (plugin SDK 1.1.0)
+  groups: sunswap
+  source: registry @tron-walletcli/plugin-sunswap
 
 Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
 ```
@@ -39,11 +39,10 @@ wallet-cli sunswap --help
 wallet-cli sunswap price TRX --network tron
 ```
 
-A short name such as `sunswap` means the npm package `@tron-walletcli/plugin-sunswap`. You can also name a scoped package, an exact npm package, a local directory or a packed archive:
+A registry source is the npm package name as npm spells it (`@scope/name` or `name`), with an optional exact version or dist-tag. You can also name a local directory or a packed archive:
 
 ```bash
-wallet-cli plugin install @scope/name@1.2.0
-wallet-cli plugin install npm:my-plugin
+wallet-cli plugin install @example/wallet-cli-plugin@1.2.0
 wallet-cli plugin install ./my-plugin
 wallet-cli plugin install ./my-plugin-1.0.0.tgz
 ```

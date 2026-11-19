@@ -178,11 +178,11 @@ describe("PluginService.install", () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     const { service } = setup({
-      "registry:@tron-walletcli/plugin-first": async () => {
+      "registry:first": async () => {
         await gate;
         return pkg({ name: "first", groups: ["shared"] });
       },
-      "registry:@tron-walletcli/plugin-second": async () => {
+      "registry:second": async () => {
         await gate;
         return pkg({ name: "second", groups: ["shared"] });
       },
@@ -215,13 +215,14 @@ describe("PluginService.update and remove", () => {
 
   it("does not fetch a registry package pinned to an exact version", async () => {
     const { service, source } = setup({
-      "registry:@tron-walletcli/plugin-demo": () =>
-        pkg(
-          {},
-          { type: "registry", spec: "@tron-walletcli/plugin-demo@1.0.0", registry: "https://r" },
-        ),
+      "registry:@example/plugin-demo": () =>
+        pkg({}, { type: "registry", spec: "@example/plugin-demo@1.0.0", registry: "https://r" }),
     });
-    await service.install({ type: "registry", spec: "demo@1.0.0" }, "https://r", DEADLINE);
+    await service.install(
+      { type: "registry", spec: "@example/plugin-demo@1.0.0" },
+      "https://r",
+      DEADLINE,
+    );
     expect(await service.update("demo", DEADLINE)).toEqual([
       { name: "demo", status: "unchanged", version: "1.0.0" },
     ]);
@@ -274,16 +275,20 @@ describe("PluginService.update and remove", () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     let slow = false;
     const { service } = setup({
-      "registry:@tron-walletcli/plugin-demo": async () => {
+      "registry:@example/plugin-demo": async () => {
         if (slow) await gate;
         return pkg(
           { version: slow ? "2.0.0" : "1.0.0" },
-          { type: "registry", spec: "@tron-walletcli/plugin-demo", registry: "https://r" },
+          { type: "registry", spec: "@example/plugin-demo", registry: "https://r" },
         );
       },
       "/b": () => pkg({ version: "1.5.0" }),
     });
-    await service.install({ type: "registry", spec: "demo" }, "https://r", DEADLINE);
+    await service.install(
+      { type: "registry", spec: "@example/plugin-demo" },
+      "https://r",
+      DEADLINE,
+    );
     slow = true;
     const update = service.update("demo", DEADLINE);
     service.remove("demo");
@@ -304,15 +309,19 @@ describe("PluginService.update and remove", () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     let slow = false;
     const { service } = setup({
-      "registry:@tron-walletcli/plugin-demo": async () => {
+      "registry:@example/plugin-demo": async () => {
         if (slow) await gate;
         return pkg(
           { version: slow ? "2.0.0" : "1.0.0" },
-          { type: "registry", spec: "@tron-walletcli/plugin-demo", registry: "https://r" },
+          { type: "registry", spec: "@example/plugin-demo", registry: "https://r" },
         );
       },
     });
-    await service.install({ type: "registry", spec: "demo" }, "https://r", DEADLINE);
+    await service.install(
+      { type: "registry", spec: "@example/plugin-demo" },
+      "https://r",
+      DEADLINE,
+    );
     slow = true;
     const update = service.update("demo", DEADLINE);
     service.remove("demo");

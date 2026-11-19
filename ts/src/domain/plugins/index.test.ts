@@ -146,8 +146,8 @@ describe("pluginCompatibility", () => {
 
 describe("parseRegistrySpec", () => {
   it.each([
-    ["sunswap", { name: "@tron-walletcli/plugin-sunswap" }],
-    ["sunswap@1.2.0", { name: "@tron-walletcli/plugin-sunswap", version: "1.2.0" }],
+    ["sunswap", { name: "sunswap" }],
+    ["wallet-cli-plugin@1.2.0", { name: "wallet-cli-plugin", version: "1.2.0" }],
     ["@acme/thing@beta", { name: "@acme/thing", version: "beta" }],
     ["@acme/thing", { name: "@acme/thing" }],
   ])("reads %s", (spec, expected) => {
@@ -162,17 +162,13 @@ describe("parseRegistrySpec", () => {
     expect(isPinned(parseRegistrySpec("demo"))).toBe(false);
   });
 
-  it("takes an npm: spec as the exact package name, and formats a spec so it parses back", () => {
-    expect(parseRegistrySpec("npm:custom-plugin@1.0.0")).toEqual({
-      name: "custom-plugin",
-      version: "1.0.0",
-    });
-    expect(parseRegistrySpec("npm:@acme/thing")).toEqual({ name: "@acme/thing" });
-    for (const text of ["demo@1.0.0", "npm:custom-plugin", "@acme/thing@beta", "npm:x.y@2.0.0"]) {
-      const spec = parseRegistrySpec(text);
-      expect(parseRegistrySpec(formatRegistrySpec(spec))).toEqual(spec);
+  it("takes the package name as given, refuses an npm: prefix, and formats a spec so it parses back", () => {
+    expect(() => parseRegistrySpec("npm:custom-plugin")).toThrow(
+      expect.objectContaining({ code: "invalid_value" }),
+    );
+    for (const text of ["demo", "demo@1.0.0", "@acme/thing@beta", "x.y@2.0.0"]) {
+      expect(formatRegistrySpec(parseRegistrySpec(text))).toBe(text);
     }
-    expect(formatRegistrySpec(parseRegistrySpec("npm:custom-plugin"))).toBe("npm:custom-plugin");
   });
 });
 

@@ -3973,8 +3973,8 @@
         "wallet": "none"
       },
       "examples": [
-        "wallet-cli plugin install sunswap",
-        "wallet-cli plugin install @tron-walletcli/plugin-sunswap@1.0.0",
+        "wallet-cli plugin install @example/wallet-cli-plugin",
+        "wallet-cli plugin install @example/wallet-cli-plugin@1.0.0",
         "wallet-cli plugin install ./my-plugin-1.0.0.tgz"
       ],
       "inputSchema": {
@@ -3984,7 +3984,7 @@
           "spec": {
             "type": "string",
             "minLength": 1,
-            "description": "plugin to install: directory, .tgz archive, short name, @scope/name or npm:name"
+            "description": "plugin to install: directory, .tgz archive, or npm package name (@scope/name or name)"
           }
         },
         "required": [

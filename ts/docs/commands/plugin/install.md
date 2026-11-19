@@ -16,13 +16,11 @@ Fetches a plugin package, checks it, and adds its command groups to wallet-cli. 
 
 | Form | Example | Meaning |
 |---|---|---|
-| Short name | `sunswap` | The npm package `@tron-walletcli/plugin-sunswap` |
-| Scoped npm package | `@scope/name` | That package, from the registry |
-| Exact npm package | `npm:my-plugin` | That package name as written, with no short-name expansion |
+| npm package | `@scope/name`, `name` | That package, from the registry, by its name as npm spells it |
 | Local directory | `./my-plugin`, `/abs/path`, `~/my-plugin` | A package directory: an absolute path, or a path starting with `.` or `~` |
 | Local archive | `my-plugin-1.0.0.tgz` | Any path ending in `.tgz` or `.tar.gz` |
 
-A registry package takes an optional exact version or dist-tag: `sunswap@1.2.0`, `@scope/name@1.2.0`, `npm:my-plugin@latest`. An exact version pins the plugin: [`plugin update`](update.md) leaves it unchanged.
+A registry package takes an optional exact version or dist-tag: `@scope/name@1.2.0`, `name@latest`. Text that is neither a path nor an archive and is not an npm package name is refused with `invalid_value`. An exact version pins the plugin: [`plugin update`](update.md) leaves it unchanged.
 
 Registry packages come from the registry named by the `pluginRegistry` config key (default `https://registry.npmjs.org`). The download must match the SHA-512 integrity value the registry publishes, or nothing is installed. npm is never run, and a package's install scripts are never executed.
 
@@ -40,7 +38,7 @@ A refused or interrupted install leaves the installed plugins as they were.
 
 | Argument | Meaning |
 |---|---|
-| `<source>` | The plugin to install: a directory, a `.tgz` archive, a short name, `@scope/name`, or `npm:name` |
+| `<source>` | The plugin to install: a directory, a `.tgz` archive, or an npm package name (`@scope/name` or `name`) |
 
 ## Options
 
@@ -49,13 +47,13 @@ No command-specific options; the [global options](../index.md#global-options-eve
 ## Examples
 
 ```bash
-wallet-cli plugin install sunswap
+wallet-cli plugin install @tron-walletcli/plugin-sunswap
 ```
 
 ```console
-installed sunswap 1.0.0 (plugin API 1.1)
-  commands: sunswap
-  source:   @tron-walletcli/plugin-sunswap
+installed sunswap 1.0.0 (plugin SDK 1.1.0)
+  groups: sunswap
+  source: registry @tron-walletcli/plugin-sunswap
 
 Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
 ```

@@ -16,7 +16,7 @@ import type { PluginSourceRecord } from "../../../../domain/plugins/index.js";
 import { sanitizeText } from "../render/scalars.js";
 
 // A native absolute path, or text starting with "." or "~", is a local path; anything ending in .tgz
-// or .tar.gz is a packed archive. Anything else names a registry package (see parseRegistrySpec).
+// or .tar.gz is a packed archive. Anything else is an npm package name (see parseRegistrySpec).
 export function parsePluginSource(
   text: string,
   cwd = process.cwd(),
@@ -91,7 +91,7 @@ function formatRemove(result: PluginRemoveResult): string {
 }
 
 const SOURCES =
-  "<source> is one of: a local package directory, given as an absolute path or a path starting with . or ~ (./my-plugin); a packed archive, any path ending in .tgz or .tar.gz (my-plugin-1.0.0.tgz); a short name (sunswap means @tron-walletcli/plugin-sunswap); a scoped npm package (@scope/name); or npm: followed by an exact npm package name (npm:my-plugin). A registry package takes an optional exact version or dist-tag (@scope/name@1.2.0, npm:my-plugin@latest). Registry packages come from the pluginRegistry config key and must match the registry's SHA-512 integrity value; npm is never run.";
+  "<source> is one of: a local package directory, given as an absolute path or a path starting with . or ~ (./my-plugin); a packed archive, any path ending in .tgz or .tar.gz (my-plugin-1.0.0.tgz); or an npm package name as npm spells it (@scope/name or name). A registry package takes an optional exact version or dist-tag (@scope/name@1.2.0, name@latest). Registry packages come from the pluginRegistry config key and must match the registry's SHA-512 integrity value; npm is never run.";
 
 export function registerPluginCommands(registry: CommandRegistry, service: PluginService): void {
   // `source` is a yargs tail key, so the field has another name.
@@ -99,7 +99,9 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
     spec: z
       .string()
       .min(1)
-      .describe("plugin to install: directory, .tgz archive, short name, @scope/name or npm:name"),
+      .describe(
+        "plugin to install: directory, .tgz archive, or npm package name (@scope/name or name)",
+      ),
   });
   registry.add({
     path: ["plugin", "install"],
@@ -112,8 +114,8 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
     fields: installFields,
     input: installFields,
     examples: [
-      { cmd: "wallet-cli plugin install sunswap" },
-      { cmd: "wallet-cli plugin install @tron-walletcli/plugin-sunswap@1.0.0" },
+      { cmd: "wallet-cli plugin install @example/wallet-cli-plugin" },
+      { cmd: "wallet-cli plugin install @example/wallet-cli-plugin@1.0.0" },
       { cmd: "wallet-cli plugin install ./my-plugin-1.0.0.tgz" },
     ],
     formatText: formatInstall,

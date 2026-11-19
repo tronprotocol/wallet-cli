@@ -222,25 +222,18 @@ export interface RegistrySpec {
 
 const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
 const DIST_TAG = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
-// Short names resolve under this scope and prefix.
-const SHORT_NAME_PACKAGE = (name: string) => `@tron-walletcli/plugin-${name}`;
 
-// Selects the npm package by its exact name, without the short-name expansion.
-const NPM_PREFIX = "npm:";
-
-// `qaprobe`, `@scope/pkg`, `pkg@1.2.3`, `@scope/pkg@latest`, `npm:pkg@1.2.3`; version ranges are
-// refused.
+// An npm package name as npm spells it, with an optional exact version or dist-tag: `pkg`,
+// `@scope/pkg`, `pkg@1.2.3`, `@scope/pkg@latest`; version ranges are refused.
 export function parseRegistrySpec(text: string): RegistrySpec {
-  const exact = text.startsWith(NPM_PREFIX);
-  const spec = exact ? text.slice(NPM_PREFIX.length) : text;
-  const at = spec.lastIndexOf("@");
+  const at = text.lastIndexOf("@");
   const hasVersion = at > 0;
-  const name = hasVersion ? spec.slice(0, at) : spec;
-  const version = hasVersion ? spec.slice(at + 1) : undefined;
+  const name = hasVersion ? text.slice(0, at) : text;
+  const version = hasVersion ? text.slice(at + 1) : undefined;
   if (!PACKAGE_NAME.test(name) || name.length > 214) {
     throw new UsageError(
       "invalid_value",
-      `"${spec}" is not a package name, directory or .tgz path`,
+      `"${text}" is not a package name, directory or .tgz path`,
     );
   }
   if (version !== undefined && !SEMVER.test(version) && !DIST_TAG.test(version)) {
@@ -249,18 +242,12 @@ export function parseRegistrySpec(text: string): RegistrySpec {
       `"${version}" is not an exact version or a dist-tag; version ranges are not supported`,
     );
   }
-  const resolved = !exact && isShortName(name) ? SHORT_NAME_PACKAGE(name) : name;
-  return { name: resolved, ...(version === undefined ? {} : { version }) };
+  return { name, ...(version === undefined ? {} : { version }) };
 }
 
-function isShortName(name: string): boolean {
-  return !name.includes("/") && PLUGIN_WORD.test(name);
-}
-
-// Parses back to the same spec: a full name that reads as a short name keeps its `npm:` prefix.
+// Parses back to the same spec.
 export function formatRegistrySpec(spec: RegistrySpec): string {
-  const name = isShortName(spec.name) ? `${NPM_PREFIX}${spec.name}` : spec.name;
-  return spec.version === undefined ? name : `${name}@${spec.version}`;
+  return spec.version === undefined ? spec.name : `${spec.name}@${spec.version}`;
 }
 
 // An exact version stays where it is on update; no version or a dist-tag moves.

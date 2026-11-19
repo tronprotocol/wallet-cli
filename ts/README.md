@@ -176,7 +176,7 @@ Chain governance, super-representative operation, and TRON's protocol-level TRC1
 
 ### Plugins
 
-More command groups are added by plugins. SunSwap (swaps and V2/V3/V4 liquidity) and SunPump (bonding-curve trades and token launches) are plugins with their own repository and documentation; install them with `wallet-cli plugin install sunswap` and `wallet-cli plugin install sunpump`. GasFree transfers, x402 payments, B.AI and ERC-8004 Agent identities are the `gasfree`, `x402`, `bai` and `erc8004` plugins of the protocol plugin repository, each documented there. Plugins run with the wallet's privileges, so install them only from sources you trust. See the [plugin guide](docs/guide/plugins.md).
+More command groups are added by plugins. SunSwap (swaps and V2/V3/V4 liquidity) and SunPump (bonding-curve trades and token launches) are plugins with their own repository and documentation; install them with `wallet-cli plugin install @tron-walletcli/plugin-sunswap` and `wallet-cli plugin install @tron-walletcli/plugin-sunpump`. GasFree transfers, x402 payments, B.AI and ERC-8004 Agent identities are the `gasfree`, `x402`, `bai` and `erc8004` plugins of the protocol plugin repository, each documented there. Plugins run with the wallet's privileges, so install them only from sources you trust. See the [plugin guide](docs/guide/plugins.md).
 
 | Command | Description |
 |---|---|
