@@ -442,15 +442,15 @@ describe("the lifetime log", () => {
 
   it("writes the text of a record in text mode", () => {
     const { log, streams } = lifetimeLog("text");
-    log.record("Payment required: HTTP 402 (1 ms)", { status: 402 });
-    expect(streams.errorLine.mock.calls).toEqual([["Payment required: HTTP 402 (1 ms)"]]);
+    log.record("Request failed: HTTP 503 (1 ms)", { status: 503 });
+    expect(streams.errorLine.mock.calls).toEqual([["Request failed: HTTP 503 (1 ms)"]]);
   });
 
   it("writes the data of a record as one JSON line in JSON mode", () => {
     const { log, streams } = lifetimeLog("json");
-    log.record("ignored", { event: "x402.request", status: 402, durationMs: 0 });
+    log.record("ignored", { event: "example.request", status: 503, durationMs: 0 });
     expect(streams.errorLine.mock.calls).toEqual([
-      ['{"event":"x402.request","status":402,"durationMs":0}'],
+      ['{"event":"example.request","status":503,"durationMs":0}'],
     ]);
   });
 
@@ -624,13 +624,13 @@ describe("objects handed to a plugin", () => {
     expect(reachable(services.broadcastGuard)).toEqual(["assertAllowed"]);
     expect(reachable(services.lifetime)).toEqual(["keepAlive", "startDetached", "log"]);
     const started = services.lifetime.startDetached({
-      argv: ["x402", "serve"],
+      argv: ["example", "serve"],
       env: { MARKER: "1" },
       stderr: 9,
       execPath: "/bin/sh",
     } as never);
     expect(launcher.startDetached.mock.calls).toEqual([
-      [{ argv: ["x402", "serve"], env: { MARKER: "1" }, stderr: 9 }],
+      [{ argv: ["example", "serve"], env: { MARKER: "1" }, stderr: 9 }],
     ]);
     expect(reachable(started)).toEqual([
       "pid",

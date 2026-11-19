@@ -11,7 +11,7 @@ import type {
 
 describe("parsePluginSource", () => {
   it("reads paths as directories or archives and everything else as a registry spec", () => {
-    expect(parsePluginSource("sunswap")).toEqual({ type: "registry", spec: "sunswap" });
+    expect(parsePluginSource("example")).toEqual({ type: "registry", spec: "example" });
     expect(parsePluginSource("@acme/thing@1.0.0")).toEqual({
       type: "registry",
       spec: "@acme/thing@1.0.0",
@@ -62,14 +62,14 @@ describe("plugin list text", () => {
     const text = list.formatText!(
       [
         {
-          name: "sunswap",
+          name: "example",
           version: "1.2.0",
           sdkVersion: "1.1.0",
-          groups: ["sunswap"],
+          groups: ["example"],
           state: "ok",
           source: {
             type: "registry",
-            spec: "@tron-walletcli/plugin-sunswap",
+            spec: "@example/wallet-cli-plugin",
             registry: "https://registry.npmjs.org",
           },
           integrity: "sha512-abc",
@@ -95,11 +95,11 @@ describe("plugin list text", () => {
       {} as never,
     );
     expect((text as string).split("\n")).toEqual([
-      "NAME     VERSION  SDK    SOURCE                                   STATE   GROUPS",
-      "sunswap  1.2.0    1.1.0  registry @tron-walletcli/plugin-sunswap  ok      sunswap",
-      "qaprobe  0.1.0    1.0.2  directory /p/qaprobe                     ok      qaprobe",
-      "demo     2.0.0    1.1.0  archive /p/demo-2.0.0.tgz                ok      demo, demo-extra",
-      "lost     -        -      -                                        broken  -",
+      "NAME     VERSION  SDK    SOURCE                               STATE   GROUPS",
+      "example  1.2.0    1.1.0  registry @example/wallet-cli-plugin  ok      example",
+      "qaprobe  0.1.0    1.0.2  directory /p/qaprobe                 ok      qaprobe",
+      "demo     2.0.0    1.1.0  archive /p/demo-2.0.0.tgz            ok      demo, demo-extra",
+      "lost     -        -      -                                    broken  -",
       "",
       "lost: active.json is not JSON",
     ]);
@@ -114,13 +114,13 @@ describe("plugin install text", () => {
     const install = registry.resolveNeutral(["plugin", "install"])!;
     const text = install.formatText!(
       {
-        name: "sunswap",
+        name: "example",
         version: "1.2.0",
         sdkVersion: "1.1.0",
-        groups: ["sunswap"],
+        groups: ["example"],
         source: {
           type: "registry",
-          spec: "@tron-walletcli/plugin-sunswap",
+          spec: "@example/wallet-cli-plugin",
           registry: "https://registry.npmjs.org",
         },
         integrity: "sha512-abc",
@@ -130,9 +130,9 @@ describe("plugin install text", () => {
       {} as never,
     );
     expect((text as string).split("\n")).toEqual([
-      "installed sunswap 1.2.0 (plugin SDK 1.1.0)",
-      "  groups: sunswap",
-      "  source: registry @tron-walletcli/plugin-sunswap",
+      "installed example 1.2.0 (plugin SDK 1.1.0)",
+      "  groups: example",
+      "  source: registry @example/wallet-cli-plugin",
       "  integrity: sha512-abc",
       "",
       "NOTICE",

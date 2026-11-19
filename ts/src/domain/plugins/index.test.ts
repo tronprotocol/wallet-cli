@@ -167,7 +167,7 @@ describe("pluginCompatibility", () => {
 
 describe("parseRegistrySpec", () => {
   it.each([
-    ["sunswap", { name: "sunswap" }],
+    ["example", { name: "example" }],
     ["wallet-cli-plugin@1.2.0", { name: "wallet-cli-plugin", version: "1.2.0" }],
     ["@acme/thing@beta", { name: "@acme/thing", version: "beta" }],
     ["@acme/thing", { name: "@acme/thing" }],
