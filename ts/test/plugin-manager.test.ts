@@ -29,7 +29,7 @@ beforeAll(async () => {
     ["1.0.0", "ok", "1.0.0"],
     ["1.1.0", "ok", "1.1.0"],
     ["conflict", "conflict", "1.0.0"],
-    ["api-version", "api-version", "1.0.0"],
+    ["newer-sdk-major", "newer-sdk-major", "1.0.0"],
   ];
   for (const [key, variant, version] of builds) {
     const dir = await buildQaprobe(join(work, key), variant, version);
@@ -121,8 +121,7 @@ describe("plugin install from a registry", () => {
     expect(listed).toMatchObject({
       name: "qaprobe",
       version: "1.0.0",
-      apiVersion: 1,
-      apiRevision: 1,
+      sdkVersion: "1.1.0",
       groups: ["qaprobe"],
       state: "ok",
       source: { type: "registry", spec: PACKAGE, registry },
@@ -200,7 +199,7 @@ describe("plugin install from local sources", () => {
       code: "plugin_conflict",
       message: expect.stringContaining("installed plugin qaprobe"),
     });
-    const incompatible = await cli(["plugin", "install", join(work, "api-version.tgz")]);
+    const incompatible = await cli(["plugin", "install", join(work, "newer-sdk-major.tgz")]);
     expect(incompatible.status).toBe(1);
     expect(incompatible.json.error.code).toBe("plugin_incompatible");
     expect(await installed()).toEqual(["qaprobe@1.0.0"]);

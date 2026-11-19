@@ -78,8 +78,7 @@ function publication(version: string, entry = `export default "${version}";`): P
     plugin: {
       name: "demo",
       version,
-      apiVersion: 1,
-      apiRevision: 1,
+      sdkVersion: "1.1.0",
       groups: [{ name: "demo", summary: "Demo", families: [] }],
       credentials: [{ key: "demoApiKey", summary: "Demo API key" }],
       source: { type: "directory", path: "/src/demo" },
@@ -155,6 +154,31 @@ describe("FilePluginStore", () => {
     const path = join(home, "plugins/demo/active.json");
     writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), credentials }));
     expect(s.list()).toEqual([{ state: "unreadable", name: "demo", reason: expect.any(String) }]);
+  });
+
+  it("writes schema 2 with the SDK version", () => {
+    const s = store();
+    s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
+    const active = JSON.parse(readFileSync(join(home, "plugins/demo/active.json"), "utf8"));
+    expect(active).toMatchObject({ schema: 2, sdkVersion: "1.1.0" });
+    expect(installed(s.list())[0]?.sdkVersion).toBe("1.1.0");
+  });
+
+  it("reports a record of schema 1 as one to reinstall, and converts nothing", () => {
+    const s = store();
+    s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
+    const path = join(home, "plugins/demo/active.json");
+    const { sdkVersion: _dropped, ...rest } = JSON.parse(readFileSync(path, "utf8"));
+    const old = JSON.stringify({ ...rest, schema: 1 });
+    writeFileSync(path, old);
+    expect(s.list()).toEqual([
+      {
+        state: "unreadable",
+        name: "demo",
+        reason: "active.json was written by an earlier wallet-cli; reinstall the plugin",
+      },
+    ]);
+    expect(readFileSync(path, "utf8")).toBe(old);
   });
 
   it("does not list a directory without active.json, and reports an unreadable one", () => {

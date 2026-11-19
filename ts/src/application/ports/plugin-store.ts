@@ -8,8 +8,7 @@ import type {
 export interface InstalledPlugin {
   readonly name: string;
   readonly version: string;
-  readonly apiVersion: number;
-  readonly apiRevision: number;
+  readonly sdkVersion: string;
   readonly groups: readonly PluginGroupManifest[];
   readonly credentials: readonly PluginCredentialManifest[];
   // Absolute path of the entry file this manifest points to.

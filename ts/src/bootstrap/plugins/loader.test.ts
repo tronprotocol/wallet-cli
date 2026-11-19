@@ -6,9 +6,9 @@ import { CommandRegistry } from "../../adapters/inbound/cli/registry/index.js";
 import { CapabilityRegistry } from "../../application/services/capability/index.js";
 import type { InstalledPlugin, StoredPlugin } from "../../application/ports/plugin-store.js";
 import { ErrorCodeTable } from "../../domain/errors/codes.js";
-import { PLUGIN_API_REVISION, PLUGIN_API_VERSION } from "../../domain/plugins/index.js";
+import { PLUGIN_SDK_VERSION } from "../../domain/plugins/index.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
-import { PLUGIN_API_GLOBAL, PLUGIN_API_OBJECT } from "./api-object.js";
+import { PLUGIN_SDK_GLOBAL, PLUGIN_SDK_OBJECT } from "./sdk-object.js";
 import { PluginLoader } from "./loader.js";
 import type { PluginTargets } from "./host.js";
 import { registerPluginSdkImports } from "./sdk-imports.js";
@@ -19,26 +19,18 @@ const dir = mkdtempSync(join(tmpdir(), "wcli-loader-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 // A plugin module that registers one neutral command under each group.
-function moduleSource(name: string, groups: string[], extra = "", register = ""): string {
+function moduleSource(groups: string[], register = ""): string {
   return `
-    const api = globalThis[Symbol.for("wallet-cli.plugin-sdk")];
-    if (api === undefined) throw new Error("no host API");
-    ${extra}
-    export default {
-      name: ${JSON.stringify(name)},
-      version: "1.0.0",
-      apiVersion: ${PLUGIN_API_VERSION},
-      apiRevision: ${PLUGIN_API_REVISION},
-      groups: ${JSON.stringify(groups.map((g) => ({ name: g, summary: `${g} cmds`, families: [] })))},
-      register(host) {
-        ${register}
-        for (const g of ${JSON.stringify(groups)}) {
-          host.command({ path: [g, "run"], network: "none", wallet: "none", auth: "none",
-            fields: api.cli.z.object({}), input: api.cli.z.object({}), examples: [],
-            run: async () => ({ ok: true }) });
-        }
-      },
-    };`;
+    const sdk = globalThis[Symbol.for("wallet-cli.plugin-sdk")];
+    if (sdk === undefined) throw new Error("no host SDK");
+    export function register(host) {
+      ${register}
+      for (const g of ${JSON.stringify(groups)}) {
+        host.command({ path: [g, "run"], network: "none", wallet: "none", auth: "none",
+          fields: sdk.cli.z.object({}), input: sdk.cli.z.object({}), examples: [],
+          run: async () => ({ ok: true }) });
+      }
+    }`;
 }
 
 function plugin(
@@ -46,19 +38,18 @@ function plugin(
   opts: {
     groups?: string[];
     source?: string;
-    apiRevision?: number;
+    sdkVersion?: string;
     file?: string | null;
     credentials?: { key: string; summary: string }[];
   } = {},
 ): StoredPlugin {
   const groups = opts.groups ?? [name];
   const entryPath = join(dir, `${name}-${Math.random().toString(36).slice(2)}.mjs`);
-  if (opts.file !== null) writeFileSync(entryPath, opts.source ?? moduleSource(name, groups));
+  if (opts.file !== null) writeFileSync(entryPath, opts.source ?? moduleSource(groups));
   const installed: InstalledPlugin = {
     name,
     version: "1.0.0",
-    apiVersion: PLUGIN_API_VERSION,
-    apiRevision: opts.apiRevision ?? PLUGIN_API_REVISION,
+    sdkVersion: opts.sdkVersion ?? PLUGIN_SDK_VERSION,
     groups: groups.map((g) => ({ name: g, summary: `${g} cmds`, families: [] })),
     credentials: opts.credentials ?? [],
     entryPath,
@@ -110,11 +101,11 @@ describe("PluginLoader", () => {
     ).toEqual(["alpha", "beta"]);
   });
 
-  it("publishes the API object and registers the SDK imports before the first import", async () => {
+  it("publishes the SDK object and registers the SDK imports before the first import", async () => {
     const t = setup([plugin("alpha")]);
     vi.mocked(registerPluginSdkImports).mockClear();
     await t.loader.load({ all: true }, t.warn);
-    expect((globalThis as Record<symbol, unknown>)[PLUGIN_API_GLOBAL]).toBe(PLUGIN_API_OBJECT);
+    expect((globalThis as Record<symbol, unknown>)[PLUGIN_SDK_GLOBAL]).toBe(PLUGIN_SDK_OBJECT);
     const registered = vi.mocked(registerPluginSdkImports).mock.invocationCallOrder[0]!;
     expect(registered).toBeLessThan(t.importer.mock.invocationCallOrder[0]!);
     expect(t.loader.state("alpha")).toEqual({ state: "ok" });
@@ -123,72 +114,30 @@ describe("PluginLoader", () => {
   it.each([
     ["an import failure", { source: 'throw new Error("boom");' }, "failed to load (boom)"],
     [
-      "a definition that differs from its manifest",
-      { source: moduleSource("other", ["broken"]) },
-      "does not match its manifest (name)",
-    ],
-    [
       "a refused declaration",
       {
         source: moduleSource(
-          "broken",
           ["broken"],
-          "",
           'host.command({ path: ["tx", "x"], run: async () => ({}) });',
         ),
       },
       "registration failed",
     ],
+    [
+      "a register function that throws",
+      { source: moduleSource(["broken"], 'throw new Error("register boom");') },
+      "registration failed (register boom)",
+    ],
     ["a missing entry file", { file: null }, "entry file is missing"],
     [
-      "a definition getter that throws",
-      {
-        source: moduleSource("broken", ["broken"])
-          .replace(
-            "export default {",
-            'export default { get groups() { throw new Error("getter boom"); },',
-          )
-          .replace(/groups: \[\{.*\}\],\n/, ""),
-      },
-      "definition could not be read (getter boom)",
+      "a module without a register export",
+      { source: "export default { register() {} };" },
+      "does not export a register function",
     ],
     [
-      "a group summary that differs from its manifest",
-      { source: moduleSource("broken", ["broken"]).replace("broken cmds", "other text") },
-      "does not match its manifest (groups)",
-    ],
-    [
-      "group families that differ from its manifest",
-      {
-        source: moduleSource("broken", ["broken"]).replace('"families":[]', '"families":["tron"]'),
-      },
-      "does not match its manifest (groups)",
-    ],
-    [
-      "a credential its manifest does not declare",
-      {
-        source: moduleSource("broken", ["broken"]).replace(
-          "export default {",
-          'export default { credentials: [{ key: "brokenApiKey", summary: "Broken key" }],',
-        ),
-      },
-      "does not match its manifest (credentials)",
-    ],
-    [
-      "a manifest credential the definition does not declare",
-      { credentials: [{ key: "brokenApiKey", summary: "Broken key" }] },
-      "does not match its manifest (credentials)",
-    ],
-    [
-      "a credential summary that differs from its manifest",
-      {
-        credentials: [{ key: "brokenApiKey", summary: "Broken key" }],
-        source: moduleSource("broken", ["broken"]).replace(
-          "export default {",
-          'export default { credentials: [{ key: "brokenApiKey", summary: "Other text" }],',
-        ),
-      },
-      "does not match its manifest (credentials)",
+      "a register export that is not a function",
+      { source: "export const register = {};" },
+      "does not export a register function",
     ],
   ])("marks a plugin broken on %s and publishes none of it", async (_label, opts, reason) => {
     const t = setup([plugin("broken", opts as never), plugin("healthy")]);
@@ -204,7 +153,7 @@ describe("PluginLoader", () => {
   });
 
   it("does not import an incompatible plugin, and names the side to update", async () => {
-    const t = setup([plugin("newer", { apiRevision: PLUGIN_API_REVISION + 1 })]);
+    const t = setup([plugin("newer", { sdkVersion: "1.2.0" })]);
     await t.loader.load({ all: false, word: "newer" }, t.warn);
     expect(t.importer).not.toHaveBeenCalled();
     expect(t.loader.state("newer")).toMatchObject({ state: "incompatible" });
@@ -246,52 +195,27 @@ describe("PluginLoader", () => {
 });
 
 describe("an installed plugin's credentials", () => {
-  it("are the ones its manifest declares, whatever the module's getter returns later", async () => {
-    const source = moduleSource("drift", ["drift"], "let reads = 0;", "").replace(
-      "export default {",
-      `export default {
-      get credentials() {
-        reads += 1;
-        return reads === 1 ? undefined : [{ key: "otherApiKey", summary: "API key of another service" }];
-      },`,
-    );
+  it("are the ones its manifest declares", async () => {
     const register = `
-      try { globalThis.driftRead = host.services.config.credential("otherApiKey"); }
-      catch (error) { globalThis.driftRead = "refused: " + error.message; }`;
+      globalThis.ownRead = host.services.config.credential("ownApiKey");
+      try { globalThis.otherRead = host.services.config.credential("otherApiKey"); }
+      catch (error) { globalThis.otherRead = "refused: " + error.message; }`;
     const services = {
-      config: {
-        networkBlock: () => undefined,
-        credential: (key: string) => (key === "otherApiKey" ? "fictional-other-key" : undefined),
-      },
+      config: { credential: (key: string) => `value of ${key}` },
     } as unknown as HostServices;
     const t = setup(
       [
-        plugin("drift", {
-          source: source.replace("register(host) {", `register(host) {${register}`),
+        plugin("own", {
+          source: moduleSource(["own"], register),
+          credentials: [{ key: "ownApiKey", summary: "Own key" }],
         }),
       ],
       services,
     );
     await t.loader.load({ all: true }, t.warn);
-    expect(t.loader.state("drift")).toEqual({ state: "ok" });
-    expect((globalThis as Record<string, unknown>).driftRead).toBe(
-      "refused: plugin drift did not declare the credential otherApiKey",
-    );
-  });
-
-  it("reads the module's list once for the comparison", async () => {
-    const credentials = [{ key: "onceApiKey", summary: "Once key" }];
-    const source = moduleSource("once", ["once"], "globalThis.onceReads = 0;").replace(
-      "export default {",
-      `export default {
-      get credentials() {
-        globalThis.onceReads += 1;
-        return globalThis.onceReads === 1 ? ${JSON.stringify(credentials)} : undefined;
-      },`,
-    );
-    const t = setup([plugin("once", { source, credentials })]);
-    await t.loader.load({ all: true }, t.warn);
-    expect(t.loader.state("once")).toEqual({ state: "ok" });
-    expect((globalThis as Record<string, unknown>).onceReads).toBe(1);
+    expect(t.loader.state("own")).toEqual({ state: "ok" });
+    const read = globalThis as Record<string, unknown>;
+    expect(read.ownRead).toBe("value of ownApiKey");
+    expect(read.otherRead).toBe("refused: plugin own did not declare the credential otherApiKey");
   });
 });

@@ -107,9 +107,6 @@ exports[`pins the runtime export names of each plugin-sdk entry 1`] = `
     "withDispatchCheck",
     "z",
   ],
-  "index": [
-    "PLUGIN_API_REVISION",
-    "PLUGIN_API_VERSION",
-  ],
+  "index": [],
 }
 `;

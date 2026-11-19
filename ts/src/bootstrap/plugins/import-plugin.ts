@@ -1,6 +1,7 @@
 import vm from "node:vm";
 
-export type PluginImporter = (url: string) => Promise<{ default?: unknown }>;
+// The module namespace of the imported entry file.
+export type PluginImporter = (url: string) => Promise<Readonly<Record<string, unknown>>>;
 
 const VM_LOADER_WARNING = "vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature";
 

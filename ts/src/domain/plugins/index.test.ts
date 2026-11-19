@@ -7,8 +7,7 @@ import {
   parsePluginManifest,
   parseRegistrySpec,
   pluginCompatibility,
-  PLUGIN_API_REVISION,
-  PLUGIN_API_VERSION,
+  PLUGIN_SDK_VERSION,
 } from "./index.js";
 
 const manifest = (plugin: object, version = "1.0.0") => ({
@@ -17,8 +16,7 @@ const manifest = (plugin: object, version = "1.0.0") => ({
   walletCli: {
     plugin: {
       name: "demo",
-      apiVersion: 1,
-      apiRevision: 1,
+      sdkVersion: "1.1.0",
       entry: "dist/index.mjs",
       groups: [{ name: "demo", summary: "Demo", families: ["tron"] }],
       ...plugin,
@@ -31,8 +29,7 @@ describe("parsePluginManifest", () => {
     expect(parsePluginManifest(manifest({}))).toEqual({
       name: "demo",
       version: "1.0.0",
-      apiVersion: 1,
-      apiRevision: 1,
+      sdkVersion: "1.1.0",
       entry: "dist/index.mjs",
       groups: [{ name: "demo", summary: "Demo", families: ["tron"] }],
       credentials: [],
@@ -56,6 +53,9 @@ describe("parsePluginManifest", () => {
     ],
     ["an unknown family", manifest({ groups: [{ name: "a", summary: "A", families: ["btc"] }] })],
     ["a version that is not semver", manifest({}, "1.0")],
+    ["no SDK version", manifest({ sdkVersion: undefined })],
+    ["an SDK version that is not semver", manifest({ sdkVersion: "1.1" })],
+    ["an SDK version given as a number", manifest({ sdkVersion: 1 })],
     ["credentials that are not a list", manifest({ credentials: { key: "demoKey" } })],
     ["a credential that is not an object", manifest({ credentials: ["demoKey"] })],
     ["a credential key with a dot", manifest({ credentials: [{ key: "demo.key", summary: "S" }] })],
@@ -117,16 +117,30 @@ describe("plugin credentials", () => {
 });
 
 describe("pluginCompatibility", () => {
-  it("names the side that must be updated", () => {
-    expect(pluginCompatibility(PLUGIN_API_VERSION, PLUGIN_API_REVISION)).toEqual({
-      compatible: true,
+  it("provides the version of the SDK package", () => {
+    expect(PLUGIN_SDK_VERSION).toBe("1.1.0");
+  });
+
+  it.each(["1.1.0", "1.0.0", "1.1.7", "1.0.3-beta.1", "1.1.0+build.5"])("loads %s", (version) => {
+    expect(pluginCompatibility(version)).toEqual({ compatible: true });
+  });
+
+  it.each([
+    ["1.2.0", "wallet-cli"],
+    ["2.0.0", "wallet-cli"],
+    ["0.9.0", "plugin"],
+  ])("refuses %s and names the side to update: %s", (version, update) => {
+    expect(pluginCompatibility(version)).toMatchObject({ compatible: false, update });
+  });
+
+  it("names both versions", () => {
+    expect(pluginCompatibility("2.0.0")).toMatchObject({
+      reason: "built with plugin SDK 2.0.0; this wallet-cli provides plugin SDK 1.1.0",
     });
-    expect(pluginCompatibility(PLUGIN_API_VERSION, 0)).toEqual({ compatible: true });
-    expect(pluginCompatibility(PLUGIN_API_VERSION, PLUGIN_API_REVISION + 1)).toMatchObject({
-      update: "wallet-cli",
+    expect(pluginCompatibility("0.9.0")).toMatchObject({
+      reason:
+        "built with plugin SDK 0.9.0; this wallet-cli provides plugin SDK 1.1.0 and loads 1.x only",
     });
-    expect(pluginCompatibility(PLUGIN_API_VERSION + 1, 0)).toMatchObject({ update: "wallet-cli" });
-    expect(pluginCompatibility(PLUGIN_API_VERSION - 1, 0)).toMatchObject({ update: "plugin" });
   });
 });
 

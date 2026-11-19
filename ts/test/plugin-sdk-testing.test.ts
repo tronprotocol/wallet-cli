@@ -1,5 +1,5 @@
 // The SDK's testing entry is reachable only through the test condition, and refuses to run inside a
-// wallet-cli process, where the host has published its plugin API.
+// wallet-cli process, where the host has published its plugin SDK.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -65,15 +65,15 @@ describe("@tron-walletcli/plugin-sdk/testing", () => {
     expect(opted.errors).toEqual([]);
   });
 
-  it("refuses to load in a process where wallet-cli published its plugin API", () => {
+  it("refuses to load in a process where wallet-cli published its plugin SDK", () => {
     const testing = JSON.stringify(pathToFileURL(join(SDK, "dist/testing.mjs")).href);
     const host = JSON.stringify(
-      pathToFileURL(join(TS_ROOT, "src/bootstrap/plugins/api-object.ts")).href,
+      pathToFileURL(join(TS_ROOT, "src/bootstrap/plugins/sdk-object.ts")).href,
     );
     const inHost = node(
       ["--import", "tsx"],
-      `const { publishPluginApi } = await import(${host});
-       publishPluginApi();
+      `const { publishPluginSdk } = await import(${host});
+       publishPluginSdk();
        await import(${testing});
        console.log("loaded");`,
       TS_ROOT,

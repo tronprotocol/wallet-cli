@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parsePluginSource, registerPluginCommands } from "./plugin.js";
 import { CommandRegistry } from "../registry/index.js";
 import type {
+  PluginInstallResult,
   PluginListEntry,
   PluginService,
 } from "../../../../application/use-cases/plugin-service.js";
@@ -63,6 +64,7 @@ describe("plugin list text", () => {
         {
           name: "sunswap",
           version: "1.2.0",
+          sdkVersion: "1.1.0",
           groups: ["sunswap"],
           state: "ok",
           source: {
@@ -75,6 +77,7 @@ describe("plugin list text", () => {
         {
           name: "qaprobe",
           version: "0.1.0",
+          sdkVersion: "1.0.2",
           groups: ["qaprobe"],
           state: "ok",
           source: { type: "directory", path: "/p/qaprobe" },
@@ -82,19 +85,57 @@ describe("plugin list text", () => {
         {
           name: "demo",
           version: "2.0.0",
-          groups: ["demo"],
+          sdkVersion: "1.1.0",
+          groups: ["demo", "demo-extra"],
           state: "ok",
           source: { type: "archive", path: "/p/demo-2.0.0.tgz" },
         },
+        { name: "lost", groups: [], state: "broken", reason: "active.json is not JSON" },
       ] satisfies PluginListEntry[],
       {} as never,
     );
     expect((text as string).split("\n")).toEqual([
-      "NAME     VERSION  SOURCE                                   STATE  COMMANDS",
-      "sunswap  1.2.0    registry @tron-walletcli/plugin-sunswap  ok     sunswap",
-      "qaprobe  0.1.0    directory /p/qaprobe                     ok     qaprobe",
-      "demo     2.0.0    archive /p/demo-2.0.0.tgz                ok     demo",
+      "NAME     VERSION  SDK    SOURCE                                   STATE   GROUPS",
+      "sunswap  1.2.0    1.1.0  registry @tron-walletcli/plugin-sunswap  ok      sunswap",
+      "qaprobe  0.1.0    1.0.2  directory /p/qaprobe                     ok      qaprobe",
+      "demo     2.0.0    1.1.0  archive /p/demo-2.0.0.tgz                ok      demo, demo-extra",
+      "lost     -        -      -                                        broken  -",
+      "",
+      "lost: active.json is not JSON",
     ]);
     expect(text).not.toContain("sha512");
+  });
+});
+
+describe("plugin install text", () => {
+  it("names the SDK version and the groups, and prints the source as plugin list does", () => {
+    const registry = new CommandRegistry();
+    registerPluginCommands(registry, {} as PluginService);
+    const install = registry.resolveNeutral(["plugin", "install"])!;
+    const text = install.formatText!(
+      {
+        name: "sunswap",
+        version: "1.2.0",
+        sdkVersion: "1.1.0",
+        groups: ["sunswap"],
+        source: {
+          type: "registry",
+          spec: "@tron-walletcli/plugin-sunswap",
+          registry: "https://registry.npmjs.org",
+        },
+        integrity: "sha512-abc",
+        installedAt: "2026-11-19T00:00:00.000Z",
+        notice: "NOTICE",
+      } satisfies PluginInstallResult,
+      {} as never,
+    );
+    expect((text as string).split("\n")).toEqual([
+      "installed sunswap 1.2.0 (plugin SDK 1.1.0)",
+      "  groups: sunswap",
+      "  source: registry @tron-walletcli/plugin-sunswap",
+      "  integrity: sha512-abc",
+      "",
+      "NOTICE",
+    ]);
   });
 });

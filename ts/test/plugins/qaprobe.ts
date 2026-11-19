@@ -8,23 +8,22 @@ import { tarball, type TarEntry } from "./tarball.js";
 export type QaprobeVariant =
   | "ok"
   | "conflict"
-  | "api-version"
-  | "api-revision"
+  | "newer-sdk-major"
+  | "older-sdk-minor"
   | "import-failure"
   | "register-failure"
   | "credential-core-key"
-  | "older-revision"
   | "missing-export";
 
 const TS_ROOT = resolve(import.meta.dirname, "../..");
 const FIXTURE = join(TS_ROOT, "test/fixtures/plugins/qaprobe");
 const SDK = join(TS_ROOT, "plugin-sdk");
-// The runtime entries the core serves to a plugin's import; the package root stays bundled.
+// The runtime entries the core serves to a plugin's import; the package root holds types only.
 const SDK_RUNTIME_ENTRIES = ["domain", "application", "cli", "http"] as const;
 
-// Builds plugin-sdk/dist when it is missing.
+// Builds plugin-sdk/dist when it is missing; the build writes http.mjs last.
 export function ensurePluginSdk(): void {
-  if (existsSync(join(SDK, "dist/version.json"))) return;
+  if (existsSync(join(SDK, "dist/http.mjs"))) return;
   execFileSync(process.execPath, ["--import", "tsx", "scripts/build-plugin-sdk.mjs"], {
     cwd: TS_ROOT,
     stdio: "ignore",
@@ -39,18 +38,6 @@ export async function buildQaprobe(
 ): Promise<string> {
   ensurePluginSdk();
   mkdirSync(join(outDir, "dist"), { recursive: true });
-  let root = join(SDK, "dist/index.mjs");
-  if (variant === "older-revision") {
-    // The root of an SDK built for the revision before this core's.
-    const { apiVersion, apiRevision } = JSON.parse(
-      readFileSync(join(SDK, "dist/version.json"), "utf8"),
-    );
-    root = `${outDir}.older-sdk-root.mjs`;
-    writeFileSync(
-      root,
-      `export const PLUGIN_API_VERSION = ${apiVersion};\nexport const PLUGIN_API_REVISION = ${apiRevision - 1};\n`,
-    );
-  }
   await build({
     entryPoints: [join(FIXTURE, "src/index.mjs")],
     outfile: join(outDir, "dist/index.mjs"),
@@ -59,15 +46,7 @@ export async function buildQaprobe(
     platform: "node",
     target: "node20",
     logLevel: "silent",
-    define: { QAPROBE_VARIANT: JSON.stringify(variant), QAPROBE_VERSION: JSON.stringify(version) },
-    // An alias would also rewrite the subpaths, which must stay external.
-    plugins: [
-      {
-        name: "plugin-sdk-root",
-        setup: (b) =>
-          b.onResolve({ filter: /^@tron-walletcli\/plugin-sdk$/ }, () => ({ path: root })),
-      },
-    ],
+    define: { QAPROBE_VARIANT: JSON.stringify(variant) },
     external: SDK_RUNTIME_ENTRIES.map((e) => `@tron-walletcli/plugin-sdk/${e}`),
     ...(variant === "missing-export"
       ? { banner: { js: 'import { noSuchExport } from "@tron-walletcli/plugin-sdk/domain";' } }
@@ -81,9 +60,12 @@ export async function buildQaprobe(
   writeFileSync(manifest, JSON.stringify(pkg, null, 2));
   execFileSync(process.execPath, [join(SDK, "bin/stamp.mjs"), manifest], { stdio: "ignore" });
   const stamped = JSON.parse(readFileSync(manifest, "utf8"));
-  if (variant === "api-version") stamped.walletCli.plugin.apiVersion += 1;
-  if (variant === "api-revision") stamped.walletCli.plugin.apiRevision += 1;
-  if (variant === "older-revision") stamped.walletCli.plugin.apiRevision -= 1;
+  const [major, minor] = (stamped.walletCli.plugin.sdkVersion as string).split(".").map(Number);
+  if (variant === "newer-sdk-major") stamped.walletCli.plugin.sdkVersion = `${major! + 1}.0.0`;
+  if (variant === "older-sdk-minor") {
+    if (minor === 0) throw new Error("the SDK has no older minor to stamp");
+    stamped.walletCli.plugin.sdkVersion = `${major}.${minor! - 1}.0`;
+  }
   writeFileSync(manifest, JSON.stringify(stamped, null, 2));
   return outDir;
 }

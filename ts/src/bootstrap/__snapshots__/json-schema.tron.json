@@ -728,7 +728,7 @@
     "plugin_incompatible": {
       "exit": 1,
       "retry": "never",
-      "meaning": "the plugin was built for a plugin API this wallet-cli does not support"
+      "meaning": "the plugin was built with a plugin SDK version this wallet-cli does not support"
     },
     "plugin_integrity": {
       "exit": 1,

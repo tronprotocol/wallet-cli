@@ -14,7 +14,7 @@ import { FilePluginStore, type StoreFileOps } from "../../adapters/outbound/plug
 import { AtomicFileStore } from "../../adapters/outbound/persistence/fs/index.js";
 import type { PluginPackage, PluginSource } from "../ports/plugin-source.js";
 import type { ExecutionDeadline } from "../contracts/deadline.js";
-import { PLUGIN_API_REVISION, PLUGIN_API_VERSION } from "../../domain/plugins/index.js";
+import { PLUGIN_SDK_VERSION } from "../../domain/plugins/index.js";
 import { PLUGIN_TRUST_NOTICE, PluginService, type PluginInstallSource } from "./plugin-service.js";
 
 let home: string;
@@ -34,8 +34,7 @@ interface Spec {
   name?: string;
   version?: string;
   groups?: string[];
-  apiVersion?: number;
-  apiRevision?: number;
+  sdkVersion?: string;
   entry?: string | null;
 }
 
@@ -54,8 +53,7 @@ function pkg(
       walletCli: {
         plugin: {
           name: spec.name ?? "demo",
-          apiVersion: spec.apiVersion ?? PLUGIN_API_VERSION,
-          apiRevision: spec.apiRevision ?? PLUGIN_API_REVISION,
+          sdkVersion: spec.sdkVersion ?? PLUGIN_SDK_VERSION,
           entry: "dist/index.mjs",
           groups: (spec.groups ?? ["demo"]).map((name) => ({ name, summary: "S", families: [] })),
         },
@@ -154,16 +152,16 @@ describe("PluginService.install", () => {
     ],
     ["a reserved group", { name: "x", groups: ["tx"] }, "plugin_conflict", '"tx"'],
     [
-      "a newer API revision",
-      { name: "x", groups: ["y"], apiRevision: PLUGIN_API_REVISION + 1 },
+      "a newer SDK minor",
+      { name: "x", groups: ["y"], sdkVersion: "1.2.0" },
       "plugin_incompatible",
-      "",
+      "plugin SDK 1.2.0",
     ],
     [
-      "another API version",
-      { name: "x", groups: ["y"], apiVersion: PLUGIN_API_VERSION + 1 },
+      "another SDK major",
+      { name: "x", groups: ["y"], sdkVersion: "2.0.0" },
       "plugin_incompatible",
-      "",
+      "plugin SDK 2.0.0",
     ],
     ["a missing entry", { name: "x", groups: ["y"], entry: null }, "plugin_invalid", "entry file"],
   ])("refuses %s", async (_label, spec, code, text) => {

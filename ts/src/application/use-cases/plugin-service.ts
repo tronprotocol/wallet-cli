@@ -45,8 +45,7 @@ export interface PluginEnvironment {
 export interface PluginListEntry {
   readonly name: string;
   readonly version?: string;
-  readonly apiVersion?: number;
-  readonly apiRevision?: number;
+  readonly sdkVersion?: string;
   readonly groups: readonly string[];
   readonly state: "ok" | "incompatible" | "broken";
   readonly reason?: string;
@@ -58,8 +57,7 @@ export interface PluginListEntry {
 export interface PluginInstallResult {
   readonly name: string;
   readonly version: string;
-  readonly apiVersion: number;
-  readonly apiRevision: number;
+  readonly sdkVersion: string;
   readonly groups: readonly string[];
   readonly source: PluginSourceRecord;
   readonly integrity?: string;
@@ -124,8 +122,7 @@ export class PluginService {
         return {
           name: p.name,
           version: p.version,
-          apiVersion: p.apiVersion,
-          apiRevision: p.apiRevision,
+          sdkVersion: p.sdkVersion,
           groups: p.groups.map((g) => g.name),
           state: load.state,
           ...(load.state === "ok" ? {} : { reason: load.reason }),
@@ -157,8 +154,7 @@ export class PluginService {
     return {
       name: record.name,
       version: record.version,
-      apiVersion: record.apiVersion,
-      apiRevision: record.apiRevision,
+      sdkVersion: record.sdkVersion,
       groups: record.groups.map((g) => g.name),
       source: record.source,
       ...(record.integrity === undefined ? {} : { integrity: record.integrity }),
@@ -310,7 +306,7 @@ export class PluginService {
   // Checks the package on its own, before the store is touched.
   #validate(pkg: PluginPackage): ValidPackage {
     const manifest = parsePluginManifest(pkg.packageJson);
-    const compatibility = pluginCompatibility(manifest.apiVersion, manifest.apiRevision);
+    const compatibility = pluginCompatibility(manifest.sdkVersion);
     if (!compatibility.compatible) throw incompatiblePlugin(manifest.name, compatibility);
     for (const group of manifest.groups) {
       if (this.env.reservedWords.has(group.name)) {
@@ -333,8 +329,7 @@ export class PluginService {
     return {
       name: manifest.name,
       version: manifest.version,
-      apiVersion: manifest.apiVersion,
-      apiRevision: manifest.apiRevision,
+      sdkVersion: manifest.sdkVersion,
       groups: manifest.groups,
       credentials: manifest.credentials,
       source: pkg.source,

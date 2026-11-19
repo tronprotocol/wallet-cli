@@ -6,15 +6,16 @@ import { CapabilityRegistry } from "../../application/services/capability/index.
 import { errorCodeEntry, ErrorCodeTable } from "../../domain/errors/codes.js";
 import type { ExecutionContext } from "../../adapters/inbound/cli/contracts/index.js";
 import type { NetworkDescriptor } from "../../domain/types/index.js";
-import {
-  PLUGIN_API_REVISION,
-  PLUGIN_API_VERSION,
-  type PluginDefinition,
-  type PluginHost,
-} from "../../plugin-sdk/index.js";
+import type { PluginHost } from "../../plugin-sdk/index.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
 import type { PluginChainSpec } from "../../plugin-sdk/cli.js";
-import { hostServices, pluginCommandContext, registerPlugin, type PluginTargets } from "./host.js";
+import {
+  hostServices,
+  pluginCommandContext,
+  registerPlugin,
+  type PluginDescription,
+  type PluginTargets,
+} from "./host.js";
 
 // A plugin reads its service credentials when it registers.
 const SERVICES = { config: { credential: () => undefined } } as unknown as HostServices;
@@ -60,17 +61,25 @@ function spec(path: string[]): PluginChainSpec {
   };
 }
 
-function plugin(register: (host: PluginHost) => void, overrides: Partial<PluginDefinition> = {}) {
+interface TestPlugin extends PluginDescription {
+  readonly register: (host: PluginHost) => void;
+}
+
+// A manifest's description with the entry module's register function.
+function plugin(
+  register: (host: PluginHost) => void,
+  overrides: Partial<PluginDescription> = {},
+): TestPlugin {
   return {
     name: "demo",
-    version: "1.0.0",
-    apiVersion: PLUGIN_API_VERSION,
-    apiRevision: PLUGIN_API_REVISION,
     groups: [{ name: "demo", summary: "Demo commands", families: ["tron"] }],
+    credentials: [],
     register,
     ...overrides,
-  } satisfies PluginDefinition;
+  };
 }
+
+const publish = (p: TestPlugin, t: PluginTargets) => registerPlugin(p, p.register, t);
 
 const run = async () => ({});
 const ENTRY = { exit: 1, retry: "never", meaning: "a demo failure" } as const;
@@ -78,7 +87,7 @@ const ENTRY = { exit: 1, retry: "never", meaning: "a demo failure" } as const;
 describe("registerPlugin", () => {
   it("publishes every declaration of a plugin", () => {
     const t = targets();
-    const result = registerPlugin(
+    const result = publish(
       plugin((host) => {
         host.chainCommand(spec(["demo", "show"]), "tron", { run });
         host.errorCodes({ demo_publish_failed: ENTRY });
@@ -97,7 +106,7 @@ describe("registerPlugin", () => {
 
   it("refuses a command outside the plugin's groups", () => {
     const t = targets();
-    const result = registerPlugin(
+    const result = publish(
       plugin((host) => host.chainCommand(spec(["other", "show"]), "tron", { run })),
       t,
     );
@@ -110,7 +119,7 @@ describe("registerPlugin", () => {
 
   it("refuses a capability key that does not start with the plugin or a group name", () => {
     const t = targets();
-    const result = registerPlugin(
+    const result = publish(
       plugin((host) => host.capabilities({ "demolition.read": () => "supported" }), {
         name: "demo-plugin",
       }),
@@ -118,7 +127,7 @@ describe("registerPlugin", () => {
     );
     expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("demolition.read") });
     expect(
-      registerPlugin(
+      publish(
         plugin((host) => host.capabilities({ "demo-plugin.read": () => "supported" }), {
           name: "demo-plugin",
         }),
@@ -128,13 +137,13 @@ describe("registerPlugin", () => {
   });
 
   it("refuses an error code already defined with a different entry, and accepts the same entry", () => {
-    const changed = registerPlugin(
+    const changed = publish(
       plugin((host) => host.errorCodes({ timeout: { ...ENTRY } })),
       targets(),
     );
     expect(changed).toMatchObject({ ok: false, reason: expect.stringContaining("timeout") });
     expect(errorCodeEntry("timeout")?.meaning).not.toBe(ENTRY.meaning);
-    const same = registerPlugin(
+    const same = publish(
       plugin((host) => host.errorCodes({ timeout: errorCodeEntry("timeout")! })),
       targets(),
     );
@@ -143,7 +152,7 @@ describe("registerPlugin", () => {
 
   it.each([["tx"], ["tron"], ["plugin"]])("refuses the group name %s", (word) => {
     const t = targets();
-    const result = registerPlugin(
+    const result = publish(
       plugin(() => {}, { groups: [{ name: word, summary: "taken", families: [] }] }),
       t,
     );
@@ -154,13 +163,13 @@ describe("registerPlugin", () => {
   it("refuses a group another plugin already uses", () => {
     const t = targets();
     expect(
-      registerPlugin(
+      publish(
         plugin(() => {}),
         t,
       ),
     ).toEqual({ ok: true });
     expect(
-      registerPlugin(
+      publish(
         plugin(() => {}, { name: "second" }),
         t,
       ),
@@ -170,7 +179,7 @@ describe("registerPlugin", () => {
 
   it("leaves nothing behind when a plugin fails after one successful declaration", () => {
     const t = targets();
-    const result = registerPlugin(
+    const result = publish(
       plugin((host) => {
         host.chainCommand(spec(["demo", "show"]), "tron", { run });
         host.errorCodes({ demo_partial_failed: ENTRY });
@@ -189,7 +198,7 @@ describe("registerPlugin", () => {
   it("fails a plugin that catches a refused declaration, and stages no part of a refused batch", () => {
     const t = targets();
     const before = contents(t);
-    const result = registerPlugin(
+    const result = publish(
       plugin((host) => {
         host.chainCommand(spec(["demo", "show"]), "tron", { run });
         host.capabilities({ "demo.read": () => "supported" });
@@ -210,7 +219,7 @@ describe("registerPlugin", () => {
     const t = targets();
     const path = ["demo", "first"];
     const shared = spec(["demo", "chain"]);
-    const result = registerPlugin(
+    const result = publish(
       plugin((host) => {
         host.command({ path, network: "none", schema: z.object({}), examples: [], run } as never);
         path[1] = "second";
@@ -234,7 +243,7 @@ describe("registerPlugin", () => {
   it("refuses a wallet-management field the declaration inherits", () => {
     const inherited = Object.assign(Object.create({ passwordMode: "verify" }), spec(["demo", "x"]));
     expect(
-      registerPlugin(
+      publish(
         plugin((host) => host.chainCommand(inherited, "tron", { run })),
         targets(),
       ),
@@ -245,7 +254,7 @@ describe("registerPlugin", () => {
     const t = targets();
     t.commands.add({ path: ["demo", "show"], run } as never);
     const before = contents(t);
-    const result = registerPlugin(
+    const result = publish(
       plugin((host) => {
         host.errorCodes({ demo_refused: ENTRY });
         host.command({ path: ["demo", "show"], examples: [], run } as never);
@@ -259,7 +268,7 @@ describe("registerPlugin", () => {
 
   it("fails a plugin whose predicate throws on a configured network, and keeps the others", () => {
     const t = targets();
-    const result = registerPlugin(
+    const result = publish(
       plugin((host) => {
         host.chainCommand(spec(["demo", "show"]), "tron", { run });
         host.capabilities({
@@ -279,7 +288,7 @@ describe("registerPlugin", () => {
     expect(t.capabilities.hasPredicate("demo.read")).toBe(false);
     expect(t.commands.resolveChain(["tx", "send"])).not.toBeNull();
     expect(
-      registerPlugin(
+      publish(
         plugin(() => {}, { name: "other" }),
         t,
       ),
@@ -289,7 +298,7 @@ describe("registerPlugin", () => {
   it("evaluates a plugin predicate once per network and records its result", () => {
     const t = targets();
     const predicate = vi.fn(() => "needs-inputs" as const);
-    registerPlugin(
+    publish(
       plugin((host) => host.capabilities({ "demo.read": predicate })),
       t,
     );
@@ -302,15 +311,15 @@ describe("registerPlugin", () => {
     const declare = () => plugin((host) => host.errorCodes({ demo_runtime: ENTRY }));
     const a = targets();
     const b = targets();
-    expect(registerPlugin(declare(), a)).toEqual({ ok: true });
+    expect(publish(declare(), a)).toEqual({ ok: true });
     expect(b.errorCodes.entry("demo_runtime")).toBeUndefined();
-    expect(registerPlugin(declare(), b)).toEqual({ ok: true });
+    expect(publish(declare(), b)).toEqual({ ok: true });
     expect(b.errorCodes.entry("demo_runtime")).toEqual(ENTRY);
   });
 
-  it("refuses wallet-management fields, unsupported API numbers and late declarations", () => {
+  it("refuses wallet-management fields and late declarations", () => {
     expect(
-      registerPlugin(
+      publish(
         plugin((host) =>
           host.chainCommand({ ...spec(["demo", "x"]), passwordMode: "verify" } as never, "tron", {
             run,
@@ -319,22 +328,8 @@ describe("registerPlugin", () => {
         targets(),
       ),
     ).toMatchObject({ ok: false, reason: expect.stringContaining("passwordMode") });
-    expect(
-      registerPlugin(
-        plugin(() => {}, { apiVersion: 2 }),
-        targets(),
-      ),
-    ).toMatchObject({
-      ok: false,
-    });
-    expect(
-      registerPlugin(
-        plugin(() => {}, { apiRevision: PLUGIN_API_REVISION + 1 }),
-        targets(),
-      ),
-    ).toMatchObject({ ok: false });
     let kept: PluginHost | undefined;
-    registerPlugin(
+    publish(
       plugin((host) => (kept = host)),
       targets(),
     );
@@ -344,7 +339,7 @@ describe("registerPlugin", () => {
   it("runs a plugin command with the plugin context instead of the execution context", async () => {
     const t = targets();
     const seen = vi.fn(async (ctx: object) => Object.keys(ctx));
-    registerPlugin(
+    publish(
       plugin((host) => host.chainCommand(spec(["demo", "show"]), "tron", { run: seen })),
       t,
     );
@@ -629,7 +624,7 @@ describe("objects handed to a plugin", () => {
 
   it("give the plugin host exactly its documented members", () => {
     let members: string[] = [];
-    registerPlugin(
+    publish(
       plugin((host) => (members = reachable(host))),
       targets(),
     );
@@ -647,7 +642,7 @@ describe("plugin credentials", () => {
 
   it("hands a plugin only the credential keys it declares", () => {
     let config: HostServices["config"] | undefined;
-    const result = registerPlugin(
+    const result = publish(
       plugin((host) => (config = host.services.config), {
         credentials: [{ key: "demoApiKey", summary: "Demo API key" }],
       }),
@@ -662,7 +657,7 @@ describe("plugin credentials", () => {
 
   it("does not count a key another plugin declares", () => {
     const t = credentialTargets();
-    registerPlugin(
+    publish(
       plugin(() => {}, {
         name: "owner",
         groups: [{ name: "owner", summary: "Owner", families: [] }],
@@ -671,7 +666,7 @@ describe("plugin credentials", () => {
       t,
     );
     let config: HostServices["config"] | undefined;
-    registerPlugin(
+    publish(
       plugin((host) => (config = host.services.config)),
       t,
     );
@@ -683,7 +678,7 @@ describe("plugin credentials", () => {
     const shared = [{ key: "sharedApiKey", summary: "Shared key" }];
     const read: (string | undefined)[] = [];
     for (const name of ["first", "second"]) {
-      const result = registerPlugin(
+      const result = publish(
         plugin((host) => read.push(host.services.config.credential("sharedApiKey")), {
           name,
           groups: [{ name, summary: name, families: [] }],
@@ -694,29 +689,6 @@ describe("plugin credentials", () => {
       expect(result).toEqual({ ok: true });
     }
     expect(read).toEqual(["value of sharedApiKey", "value of sharedApiKey"]);
-  });
-
-  it.each([
-    ["a core configuration key", [{ key: "timeoutMs", summary: "S" }]],
-    ["a malformed key", [{ key: "demo-key", summary: "S" }]],
-    [
-      "a repeated key",
-      [
-        { key: "demoKey", summary: "A" },
-        { key: "demoKey", summary: "B" },
-      ],
-    ],
-  ])("refuses a definition that declares %s", (_label, credentials) => {
-    const t = targets();
-    const before = contents(t);
-    const result = registerPlugin(
-      plugin((host) => host.chainCommand(spec(["demo", "show"]), "tron", { run }), {
-        credentials,
-      }),
-      t,
-    );
-    expect(result.ok).toBe(false);
-    expect(contents(t)).toEqual(before);
   });
 });
 
@@ -730,7 +702,7 @@ describe("an error code several plugins share", () => {
   ])("is published once when %s and then %s declare the same entry", (a, b) => {
     const t = targets();
     for (const name of [a, b]) {
-      const result = registerPlugin(
+      const result = publish(
         twin(name, (host) => host.errorCodes({ demo_shared: ENTRY })),
         t,
       );
@@ -742,11 +714,11 @@ describe("an error code several plugins share", () => {
 
   it("refuses a second plugin that declares a different entry", () => {
     const t = targets();
-    registerPlugin(
+    publish(
       twin("first", (host) => host.errorCodes({ demo_shared: ENTRY })),
       t,
     );
-    const result = registerPlugin(
+    const result = publish(
       twin("second", (host) => host.errorCodes({ demo_shared: { ...ENTRY, retry: "same" } })),
       t,
     );
@@ -756,11 +728,11 @@ describe("an error code several plugins share", () => {
 
   it("keeps the first entry when a second plugin stages it and then fails", () => {
     const t = targets();
-    registerPlugin(
+    publish(
       twin("first", (host) => host.errorCodes({ demo_shared: ENTRY })),
       t,
     );
-    const result = registerPlugin(
+    const result = publish(
       twin("second", (host) => {
         host.errorCodes({ demo_shared: ENTRY, demo_second_only: ENTRY });
         throw new Error("second failed");

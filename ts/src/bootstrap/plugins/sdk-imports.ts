@@ -1,14 +1,14 @@
-// Serves a plugin's import of the SDK runtime entries from the API object this process publishes.
+// Serves a plugin's import of the SDK runtime entries from the SDK object this process publishes.
 import { registerHooks } from "node:module";
-import { PLUGIN_API_GLOBAL, pluginApiExportNames, type PluginApiEntry } from "./api-object.js";
+import { PLUGIN_SDK_GLOBAL, pluginSdkExportNames, type PluginSdkEntry } from "./sdk-object.js";
 
-// The package root holds the numbers a plugin was built for, so it stays bundled in the plugin.
+// The package root holds types only, so a built plugin imports nothing else from the SDK.
 const RUNTIME_ENTRIES = [
   "domain",
   "application",
   "cli",
   "http",
-] as const satisfies PluginApiEntry[];
+] as const satisfies PluginSdkEntry[];
 
 const URL_OF_SPECIFIER = new Map<string, string>(
   RUNTIME_ENTRIES.map((entry) => [
@@ -16,13 +16,13 @@ const URL_OF_SPECIFIER = new Map<string, string>(
     `wallet-cli:plugin-sdk/${entry}`,
   ]),
 );
-const ENTRY_OF_URL = new Map<string, PluginApiEntry>(
+const ENTRY_OF_URL = new Map<string, PluginSdkEntry>(
   RUNTIME_ENTRIES.map((entry) => [`wallet-cli:plugin-sdk/${entry}`, entry]),
 );
 
 let registered = false;
 
-// Once per process, before the first plugin entry is imported; the API object must be published first.
+// Once per process, before the first plugin entry is imported; the SDK object must be published first.
 export function registerPluginSdkImports(): void {
   if (registered) return;
   registered = true;
@@ -41,11 +41,11 @@ export function registerPluginSdkImports(): void {
   });
 }
 
-export function pluginSdkSource(entry: PluginApiEntry): string {
-  const key = JSON.stringify(PLUGIN_API_GLOBAL.description);
+export function pluginSdkSource(entry: PluginSdkEntry): string {
+  const key = JSON.stringify(PLUGIN_SDK_GLOBAL.description);
   return [
-    `const api = globalThis[Symbol.for(${key})].${entry};`,
-    ...pluginApiExportNames(entry).map((name) => `export const ${name} = api.${name};`),
+    `const sdk = globalThis[Symbol.for(${key})].${entry};`,
+    ...pluginSdkExportNames(entry).map((name) => `export const ${name} = sdk.${name};`),
     "",
   ].join("\n");
 }

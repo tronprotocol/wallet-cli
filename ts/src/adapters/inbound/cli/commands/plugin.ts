@@ -31,15 +31,17 @@ export function parsePluginSource(
   return isArchive ? { type: "archive", path: resolved } : { type: "directory", path: resolved };
 }
 
-function sourceText(source: PluginSourceRecord): string {
-  return source.type === "registry" ? `${source.spec} (${source.registry})` : source.path;
+// One format for install and list: the source type, then the package spec or the path.
+function sourceText(source: PluginSourceRecord | undefined): string {
+  if (source === undefined) return "-";
+  return `${source.type} ${source.type === "registry" ? source.spec : source.path}`;
 }
 
 function formatInstall(result: PluginInstallResult): string {
   return [
-    `installed ${result.name} ${result.version} (plugin API ${result.apiVersion}.${result.apiRevision})`,
-    `  commands: ${result.groups.join(", ")}`,
-    `  source:   ${sourceText(result.source)}`,
+    `installed ${result.name} ${result.version} (plugin SDK ${result.sdkVersion})`,
+    `  groups: ${result.groups.join(", ")}`,
+    `  source: ${sourceText(result.source)}`,
     ...(result.integrity ? [`  integrity: ${result.integrity}`] : []),
     "",
     result.notice,
@@ -48,20 +50,16 @@ function formatInstall(result: PluginInstallResult): string {
     .join("\n");
 }
 
-function listSource(source: PluginSourceRecord | undefined): string {
-  if (source === undefined) return "-";
-  return `${source.type} ${source.type === "registry" ? source.spec : source.path}`;
-}
-
 function formatList(entries: PluginListEntry[]): string {
   const rows = entries.map((e) => [
     e.name,
     e.version ?? "-",
-    listSource(e.source),
+    e.sdkVersion ?? "-",
+    sourceText(e.source),
     e.state,
     e.groups.join(", ") || "-",
   ]);
-  const head = ["NAME", "VERSION", "SOURCE", "STATE", "COMMANDS"];
+  const head = ["NAME", "VERSION", "SDK", "SOURCE", "STATE", "GROUPS"];
   const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
   const line = (cells: string[]) =>
     cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]!))).join("  ");
@@ -131,7 +129,7 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
     auth: "none",
     summary: "List installed plugins",
     description:
-      "List the installed plugins with their versions, plugin API numbers, command groups and state: ok, incompatible (with the side that needs an update) or broken (with the reason).",
+      "List the installed plugins with their versions, the plugin SDK version each was built with, their command groups and state: ok, incompatible (with the side that needs an update) or broken (with the reason). An installation that cannot be read is listed as broken and may lack its version, SDK version and source.",
     fields: empty,
     input: empty,
     examples: [{ cmd: "wallet-cli plugin list" }],
@@ -168,7 +166,8 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
     auth: "none",
     positionals: [{ field: "name" }],
     summary: "Remove an installed plugin",
-    description: "Remove an installed plugin and its command groups.",
+    description:
+      "Remove an installed plugin and its command groups. The result of removing an installation that cannot be read has no version.",
     fields: removeFields,
     input: removeFields,
     examples: [{ cmd: "wallet-cli plugin remove sunswap" }],

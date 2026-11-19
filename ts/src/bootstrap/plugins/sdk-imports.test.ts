@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { PLUGIN_API_OBJECT, publishPluginApi } from "./api-object.js";
+import { PLUGIN_SDK_OBJECT, publishPluginSdk } from "./sdk-object.js";
 import { vmLoaderImporter } from "./import-plugin.js";
 import { pluginSdkSource, registerPluginSdkImports } from "./sdk-imports.js";
 
@@ -32,7 +32,7 @@ function entryFile(name: string, source: string): string {
 }
 
 beforeAll(() => {
-  publishPluginApi();
+  publishPluginSdk();
   registerPluginSdkImports();
   registerPluginSdkImports();
 });
@@ -41,7 +41,7 @@ it("registers the hooks once, however often it is called", () => {
   expect(hooks.registrations).toBe(1);
 });
 
-it("serves the four runtime entries from the published API object, whoever imports them", async () => {
+it("serves the four runtime entries from the published SDK object, whoever imports them", async () => {
   const url = entryFile(
     "plugin.mjs",
     `import { join } from "node:path";
@@ -54,7 +54,7 @@ export default { domain, application, cli, http, joined: join("a", "b") };
   );
   const served = (await load(url)).default as Record<string, Record<string, unknown>>;
   for (const entry of ["domain", "application", "cli", "http"] as const) {
-    const object = PLUGIN_API_OBJECT[entry] as Record<string, unknown>;
+    const object = PLUGIN_SDK_OBJECT[entry] as Record<string, unknown>;
     expect(Object.keys(served[entry]!).sort()).toEqual(Object.keys(object).sort());
     for (const name of Object.keys(object)) expect(served[entry]![name]).toBe(object[name]);
   }
@@ -83,9 +83,9 @@ it("fails the import of a name the core does not export", async () => {
 it("reads the entry's object from the global and exports each name", () => {
   const source = pluginSdkSource("http");
   expect(source.split("\n")[0]).toBe(
-    'const api = globalThis[Symbol.for("wallet-cli.plugin-sdk")].http;',
+    'const sdk = globalThis[Symbol.for("wallet-cli.plugin-sdk")].http;',
   );
-  for (const name of Object.keys(PLUGIN_API_OBJECT.http)) {
-    expect(source).toContain(`export const ${name} = api.${name};`);
+  for (const name of Object.keys(PLUGIN_SDK_OBJECT.http)) {
+    expect(source).toContain(`export const ${name} = sdk.${name};`);
   }
 });

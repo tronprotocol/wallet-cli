@@ -26,7 +26,7 @@ beforeAll(async () => {
     "import-failure",
     "register-failure",
     "credential-core-key",
-    "older-revision",
+    "older-sdk-minor",
     "missing-export",
   ] as const) {
     const dir = await buildQaprobe(join(work, variant), variant);
@@ -56,8 +56,13 @@ function imports(): number {
 }
 
 describe("a built plugin", () => {
-  it("imports the SDK runtime entries by name and carries no forwarding code", () => {
+  it("exports only register, imports the SDK runtime entries by name and carries no forwarding code", () => {
     const entry = readFileSync(join(work, "ok/dist/index.mjs"), "utf8");
+    const exported = [...entry.matchAll(/^export\s*\{([^}]*)\}/gm)].flatMap((m) =>
+      m[1]!.split(",").map((name) => name.trim()),
+    );
+    expect(exported).toEqual(["register"]);
+    expect(entry).not.toMatch(/^export (default|const|function|class|let|var)\b/m);
     const imported = [...entry.matchAll(/from "(@tron-walletcli\/plugin-sdk[^"]*)"/g)].map(
       (m) => m[1],
     );
@@ -70,9 +75,9 @@ describe("a built plugin", () => {
     expect(entry).not.toContain("works only inside wallet-cli");
   });
 
-  it("built for a lower revision of the plugin API loads and serves its commands", () => {
+  it("built with an older minor of the plugin SDK loads and serves its commands", () => {
     seedWallet();
-    install("older-revision");
+    install("older-sdk-minor");
     const r = json(["qaprobe", "read", "--value", "hello"]);
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.json).toMatchObject({ success: true, data: { value: "hello" } });
@@ -397,11 +402,25 @@ describe("a plugin that cannot be loaded", () => {
     ).toBe(false);
   });
 
+  it("is reported as one to reinstall when its record has the earlier schema", () => {
+    install();
+    const path = join(testHome, "plugins/qaprobe/active.json");
+    const { sdkVersion: _dropped, ...active } = JSON.parse(readFileSync(path, "utf8"));
+    writeFileSync(path, JSON.stringify({ ...active, schema: 1 }));
+    expect(
+      json(["plugin", "list"]).json.data.find((p: { name: string }) => p.name === "qaprobe"),
+    ).toMatchObject({
+      state: "broken",
+      reason: "active.json was written by an earlier wallet-cli; reinstall the plugin",
+    });
+  });
+
   it("is reported as incompatible when its manifest needs a newer wallet-cli", () => {
     install();
     const path = join(testHome, "plugins/qaprobe/active.json");
     const active = JSON.parse(readFileSync(path, "utf8"));
-    writeFileSync(path, JSON.stringify({ ...active, apiRevision: active.apiRevision + 1 }));
+    const [major, minor] = active.sdkVersion.split(".").map(Number);
+    writeFileSync(path, JSON.stringify({ ...active, sdkVersion: `${major}.${minor + 1}.0` }));
     const r = json(["qaprobe", "read", "--value", "ok"]);
     expect(r.status).toBe(1);
     expect(r.json.error).toMatchObject({

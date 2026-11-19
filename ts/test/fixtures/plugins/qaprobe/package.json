@@ -10,8 +10,7 @@
   "walletCli": {
     "plugin": {
       "name": "qaprobe",
-      "apiVersion": 0,
-      "apiRevision": 0,
+      "sdkVersion": "0.0.0",
       "entry": "dist/index.mjs",
       "groups": [
         {

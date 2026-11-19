@@ -31,12 +31,7 @@ import type {
 import { SECRET_KINDS } from "../../adapters/inbound/cli/contracts/index.js";
 import { CommandRegistry, type HelpGroup } from "../../adapters/inbound/cli/registry/index.js";
 import { camelToKebab } from "../../adapters/inbound/cli/arity/index.js";
-import {
-  PLUGIN_API_REVISION,
-  PLUGIN_API_VERSION,
-  type PluginDefinition,
-  type PluginHost,
-} from "../../plugin-sdk/index.js";
+import type { PluginHost } from "../../plugin-sdk/index.js";
 import type { CapabilityPredicate } from "../../plugin-sdk/application.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
 import { WALLET_MANAGEMENT_FIELDS, type PluginCommandContext } from "../../plugin-sdk/command.js";
@@ -49,16 +44,12 @@ import type {
   PluginTronCalls,
   PluginTronGateway,
 } from "../../plugin-sdk/host-services.js";
-import {
-  parsePluginCredentials,
-  type PluginCredentialManifest,
-} from "../../domain/plugins/index.js";
+import { PLUGIN_WORD, type PluginManifest } from "../../domain/plugins/index.js";
 import type { JsonValue } from "../../domain/types/index.js";
 import type { TransactionScope } from "../../application/contracts/execution-scope.js";
 import type { TronContractService } from "../../application/use-cases/tron/contract-service.js";
 import type { EvmContractService } from "../../application/use-cases/evm/contract-service.js";
 
-const PLUGIN_NAME = /^[a-z0-9][a-z0-9-]*$/;
 // Words the core keeps for itself even before it registers a command under them.
 export const RESERVED_WORDS: ReadonlySet<string> = new Set(["plugin", "help"]);
 
@@ -297,15 +288,21 @@ interface StagedPlugin {
   readonly predicates: Map<string, CapabilityPredicate>;
 }
 
-// Publishes all of a plugin's declarations, or none of them. `credentials` is the validated list of
-// an installed plugin's manifest; without it, the definition's own list is read once.
+// What registration reads from an installed plugin's manifest.
+export type PluginDescription = Pick<PluginManifest, "name" | "groups" | "credentials">;
+
+// A plugin entry module's one export.
+export type PluginRegisterFunction = (host: PluginHost) => void;
+
+// Publishes all of a plugin's declarations, or none of them. Names, group words, capability key
+// prefixes and credential access are checked against the manifest.
 export function registerPlugin(
-  plugin: PluginDefinition,
+  plugin: PluginDescription,
+  register: PluginRegisterFunction,
   targets: PluginTargets,
-  credentials?: readonly PluginCredentialManifest[],
 ): PluginRegistration {
   try {
-    const staged = stage(plugin, targets, credentials);
+    const staged = stage(plugin, register, targets);
     const predicates = evaluatePredicates(staged.predicates, targets.networks);
     // The only step that can refuse; it checks the whole batch before it changes anything.
     targets.commands.addAll(staged);
@@ -354,31 +351,24 @@ function snapshot<T>(value: T): T {
 }
 
 function stage(
-  plugin: PluginDefinition,
+  plugin: PluginDescription,
+  register: PluginRegisterFunction,
   targets: PluginTargets,
-  credentials: readonly PluginCredentialManifest[] | undefined,
 ): StagedPlugin {
-  const name = String(plugin.name);
-  if (!PLUGIN_NAME.test(name)) throw new Error(`plugin name ${JSON.stringify(name)} is not valid`);
-  if (plugin.apiVersion !== PLUGIN_API_VERSION) {
-    throw new Error(`plugin ${name} is built for plugin API ${plugin.apiVersion}`);
-  }
-  if (!(plugin.apiRevision <= PLUGIN_API_REVISION)) {
-    throw new Error(`plugin ${name} needs plugin API revision ${plugin.apiRevision}`);
-  }
+  const name = plugin.name;
+  if (!PLUGIN_WORD.test(name)) throw new Error(`plugin name ${JSON.stringify(name)} is not valid`);
   const taken = targets.commands.topLevelWords();
   const groups: HelpGroup[] = [];
-  for (const declared of snapshot([...plugin.groups])) {
+  for (const declared of plugin.groups) {
     const word = declared.name;
     if (
-      typeof word !== "string" ||
-      !PLUGIN_NAME.test(word) ||
+      !PLUGIN_WORD.test(word) ||
       taken.has(word) ||
       RESERVED_WORDS.has(word) ||
       Object.hasOwn(FAMILIES, word) ||
       groups.some((g) => g.name === word)
     ) {
-      throw new Error(`plugin ${name} cannot use the command group "${String(word)}"`);
+      throw new Error(`plugin ${name} cannot use the command group "${word}"`);
     }
     groups.push({
       name: word,
@@ -397,11 +387,7 @@ function stage(
     const field = WALLET_MANAGEMENT_FIELDS.find((f) => f in definition);
     if (field) throw new Error(`plugin command ${path.join(" ")} sets ${field}`);
   };
-  const declaredKeys = new Set(
-    (
-      credentials ?? parsePluginCredentials(snapshot(plugin.credentials) as JsonValue | undefined)
-    ).map((c) => c.key),
-  );
+  const declaredKeys = new Set(plugin.credentials.map((c) => c.key));
   const services = facade<HostServices>({
     ...targets.services,
     config: facade({
@@ -500,7 +486,7 @@ function stage(
     }),
   });
   try {
-    plugin.register(host);
+    register(host);
   } finally {
     open = false;
   }

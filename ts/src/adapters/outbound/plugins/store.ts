@@ -36,9 +36,11 @@ import type { AtomicFileStore } from "../persistence/fs/index.js";
 const ACTIVE = "active.json";
 const ENTRY_FILE = "index.mjs";
 const MAX_ACTIVE_BYTES = 1024 * 1024;
+// Records of an older schema are not converted: their plugin is reinstalled.
+const SCHEMA = 2;
 
 interface ActiveManifest extends Omit<InstalledPlugin, "entryPath"> {
-  readonly schema: 1;
+  readonly schema: typeof SCHEMA;
   // Relative to the plugin directory.
   readonly entry: string;
 }
@@ -102,14 +104,16 @@ function readActiveText(path: string, ops: StoreFileOps): string | undefined {
 // The active manifest as the store wrote it; anything else is reported, never loaded.
 function parseActive(text: string, dir: string, name: string): InstalledPlugin {
   const raw = JSON.parse(text) as Record<string, JsonValue>;
-  if (raw.schema !== 1) throw new Error(`${ACTIVE} has an unknown schema`);
+  if (raw.schema === 1) {
+    throw new Error(`${ACTIVE} was written by an earlier wallet-cli; reinstall the plugin`);
+  }
+  if (raw.schema !== SCHEMA) throw new Error(`${ACTIVE} has an unknown schema`);
   const manifest = parsePluginManifest({
     version: raw.version ?? null,
     walletCli: {
       plugin: {
         name: raw.name ?? null,
-        apiVersion: raw.apiVersion ?? null,
-        apiRevision: raw.apiRevision ?? null,
+        sdkVersion: raw.sdkVersion ?? null,
         entry: raw.entry ?? null,
         groups: raw.groups ?? null,
         ...(raw.credentials === undefined ? {} : { credentials: raw.credentials }),
@@ -126,8 +130,7 @@ function parseActive(text: string, dir: string, name: string): InstalledPlugin {
   return {
     name: manifest.name,
     version: manifest.version,
-    apiVersion: manifest.apiVersion,
-    apiRevision: manifest.apiRevision,
+    sdkVersion: manifest.sdkVersion,
     groups: manifest.groups,
     credentials: manifest.credentials,
     entryPath: join(dir, manifest.entry),
@@ -190,7 +193,7 @@ export class FilePluginStore implements PluginStore {
     const id = `${change.plugin.version}-${randomBytes(6).toString("hex")}`;
     const versionDir = join(versions, id);
     const manifest: ActiveManifest = {
-      schema: 1,
+      schema: SCHEMA,
       ...change.plugin,
       entry: `versions/${id}/${ENTRY_FILE}`,
     };

@@ -5,9 +5,8 @@ import type { InstalledPlugin, PluginStore } from "../../application/ports/plugi
 import type { PluginLoadState } from "../../application/use-cases/plugin-service.js";
 import { ExecutionError, type CliError } from "../../domain/errors/index.js";
 import { incompatiblePlugin, pluginCompatibility } from "../../domain/plugins/index.js";
-import type { PluginCredential, PluginDefinition, PluginGroup } from "../../plugin-sdk/index.js";
-import { publishPluginApi } from "./api-object.js";
-import { registerPlugin, type PluginTargets } from "./host.js";
+import { publishPluginSdk } from "./sdk-object.js";
+import { registerPlugin, type PluginRegisterFunction, type PluginTargets } from "./host.js";
 import { pluginImporter, type PluginImporter } from "./import-plugin.js";
 import { registerPluginSdkImports } from "./sdk-imports.js";
 
@@ -75,7 +74,7 @@ export class PluginLoader {
       }
       entry.claims = plugin.groups.map((g) => g.name);
       for (const word of entry.claims) taken.add(word);
-      const compatibility = pluginCompatibility(plugin.apiVersion, plugin.apiRevision);
+      const compatibility = pluginCompatibility(plugin.sdkVersion);
       if (!compatibility.compatible) {
         entry.state = { state: "incompatible", reason: compatibility.reason };
         entry.failure = incompatiblePlugin(plugin.name, compatibility);
@@ -108,33 +107,22 @@ export class PluginLoader {
   #imported = new Set<string>();
 
   async #import(entry: Entry, plugin: InstalledPlugin): Promise<void> {
-    publishPluginApi();
+    publishPluginSdk();
     registerPluginSdkImports();
-    let definition: unknown;
+    let register: unknown;
     try {
-      definition = (await this.importer(pathToFileURL(plugin.entryPath).href)).default;
+      register = (await this.importer(pathToFileURL(plugin.entryPath).href)).register;
     } catch (error) {
       this.#fail(entry, `its entry file failed to load (${messageOf(error)})`);
       return;
     }
-    // The definition is plugin code too: its getters may throw.
-    try {
-      const mismatch = definitionMismatch(definition, plugin);
-      if (mismatch) {
-        this.#fail(entry, mismatch);
-        return;
-      }
-      const registration = registerPlugin(
-        definition as PluginDefinition,
-        this.targets,
-        plugin.credentials,
-      );
-      if (!registration.ok) {
-        this.#fail(entry, `its registration failed (${registration.reason})`);
-        return;
-      }
-    } catch (error) {
-      this.#fail(entry, `its definition could not be read (${messageOf(error)})`);
+    if (typeof register !== "function") {
+      this.#fail(entry, "its entry file does not export a register function");
+      return;
+    }
+    const registration = registerPlugin(plugin, register as PluginRegisterFunction, this.targets);
+    if (!registration.ok) {
+      this.#fail(entry, `its registration failed (${registration.reason})`);
       return;
     }
     this.#imported.add(entry.name);
@@ -167,50 +155,4 @@ function nameOf(stored: { state: string; name?: string; plugin?: { name: string 
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-// The group fields that discovery reads, from the manifest or from the definition.
-function groupKey(group: Partial<PluginGroup> | undefined): string {
-  return JSON.stringify([
-    group?.name,
-    group?.summary,
-    group?.description,
-    Array.isArray(group?.families) ? [...group.families] : group?.families,
-  ]);
-}
-
-function credentialKey(credential: Partial<PluginCredential> | undefined): string {
-  return JSON.stringify([credential?.key, credential?.summary]);
-}
-
-// The module must be the plugin its manifest describes.
-function definitionMismatch(definition: unknown, plugin: InstalledPlugin): string | undefined {
-  if (typeof definition !== "object" || definition === null) {
-    return "its entry file has no plugin definition as its default export";
-  }
-  const d = definition as Partial<PluginDefinition>;
-  const groups = Array.isArray(d.groups) ? d.groups.map(groupKey) : [];
-  const expected = plugin.groups.map(groupKey);
-  const differs: string[] = [];
-  if (d.name !== plugin.name) differs.push("name");
-  if (d.version !== plugin.version) differs.push("version");
-  if (d.apiVersion !== plugin.apiVersion) differs.push("apiVersion");
-  if (d.apiRevision !== plugin.apiRevision) differs.push("apiRevision");
-  if (groups.length !== expected.length || groups.some((g, i) => g !== expected[i])) {
-    differs.push("groups");
-  }
-  // A definition without credentials declares none, as a manifest without them does.
-  const credentials = d.credentials ?? [];
-  const expectedCredentials = plugin.credentials.map(credentialKey);
-  if (
-    !Array.isArray(credentials) ||
-    credentials.length !== expectedCredentials.length ||
-    credentials.some((c, i) => credentialKey(c) !== expectedCredentials[i])
-  ) {
-    differs.push("credentials");
-  }
-  if (typeof d.register !== "function") differs.push("register");
-  return differs.length === 0
-    ? undefined
-    : `its definition does not match its manifest (${differs.join(", ")})`;
 }

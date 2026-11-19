@@ -1,12 +1,11 @@
-// Plugin packages: the manifest a package declares, API compatibility, and install sources.
+// Plugin packages: the manifest a package declares, SDK compatibility, and install sources.
 import { ExecutionError, UsageError } from "../errors/index.js";
 import type { ChainFamily } from "../family/chain-family.js";
 import type { JsonValue } from "../types/network.js";
 import { CORE_CONFIG_KEYS, PLUGIN_CREDENTIAL_KEY } from "../config/index.js";
 
-// The plugin API this wallet-cli provides; a plugin built for another version is not loaded.
-export const PLUGIN_API_VERSION = 1;
-export const PLUGIN_API_REVISION = 1;
+// The plugin SDK this wallet-cli provides; plugin-sdk/package.json carries the same version.
+export const PLUGIN_SDK_VERSION = "1.1.0";
 
 // Plugin names and command group words; a name is also the install directory name.
 export const PLUGIN_WORD = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -33,8 +32,8 @@ export interface PluginCredentialManifest {
 export interface PluginManifest {
   readonly name: string;
   readonly version: string;
-  readonly apiVersion: number;
-  readonly apiRevision: number;
+  // The version of the plugin SDK the plugin was built with.
+  readonly sdkVersion: string;
   // Relative to the package root.
   readonly entry: string;
   readonly groups: readonly PluginGroupManifest[];
@@ -63,11 +62,10 @@ function text(value: JsonValue | undefined, field: string, optional = false): st
   return value;
 }
 
-function apiNumber(value: JsonValue | undefined, field: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw invalid(`${field} must be a non-negative integer`);
-  }
-  return value;
+function semver(value: JsonValue | undefined, field: string): string {
+  const version = text(value, field)!;
+  if (!SEMVER.test(version)) throw invalid(`${field} "${version}" is not a semantic version`);
+  return version;
 }
 
 // A normalized relative path inside the package: no `..`, `.`, empty or absolute segments.
@@ -142,8 +140,7 @@ export function parsePluginManifest(packageJson: JsonValue): PluginManifest {
   if (!isRecord(plugin)) throw invalid("package.json has no walletCli.plugin manifest");
   const name = text(plugin.name, "walletCli.plugin.name")!;
   if (!PLUGIN_WORD.test(name)) throw invalid(`plugin name "${name}" is not valid`);
-  const version = text(packageJson.version, "version")!;
-  if (!SEMVER.test(version)) throw invalid(`version "${version}" is not a semantic version`);
+  const version = semver(packageJson.version, "version");
   const entry = text(plugin.entry, "walletCli.plugin.entry")!;
   if (!isPackagePath(entry) || !/\.m?js$/.test(entry)) {
     throw invalid(`entry "${entry}" must be a .mjs or .js path inside the package`);
@@ -158,8 +155,7 @@ export function parsePluginManifest(packageJson: JsonValue): PluginManifest {
   return {
     name,
     version,
-    apiVersion: apiNumber(plugin.apiVersion, "walletCli.plugin.apiVersion"),
-    apiRevision: apiNumber(plugin.apiRevision, "walletCli.plugin.apiRevision"),
+    sdkVersion: semver(plugin.sdkVersion, "walletCli.plugin.sdkVersion"),
     entry,
     groups: parsed,
     credentials: parsePluginCredentials(plugin.credentials),
@@ -175,26 +171,25 @@ export type PluginCompatibility =
       readonly reason: string;
     };
 
-export function pluginCompatibility(apiVersion: number, apiRevision: number): PluginCompatibility {
-  if (apiVersion > PLUGIN_API_VERSION) {
-    return {
-      compatible: false,
-      update: "wallet-cli",
-      reason: `built for plugin API ${apiVersion}; this wallet-cli supports plugin API ${PLUGIN_API_VERSION}`,
-    };
+// Major and minor of a semantic version; the patch, pre-release and build parts are not compared.
+function majorMinor(version: string): [number, number] {
+  const [major, minor] = version.split(".", 2).map(Number);
+  return [major!, minor!];
+}
+
+// The SDK major must equal this wallet-cli's, and its minor may not be newer.
+export function pluginCompatibility(sdkVersion: string): PluginCompatibility {
+  const [major, minor] = majorMinor(sdkVersion);
+  const [hostMajor, hostMinor] = majorMinor(PLUGIN_SDK_VERSION);
+  const built = `built with plugin SDK ${sdkVersion}; this wallet-cli provides plugin SDK ${PLUGIN_SDK_VERSION}`;
+  if (major > hostMajor || (major === hostMajor && minor > hostMinor)) {
+    return { compatible: false, update: "wallet-cli", reason: built };
   }
-  if (apiVersion < PLUGIN_API_VERSION) {
+  if (major < hostMajor) {
     return {
       compatible: false,
       update: "plugin",
-      reason: `built for plugin API ${apiVersion}; this wallet-cli supports plugin API ${PLUGIN_API_VERSION} only`,
-    };
-  }
-  if (apiRevision > PLUGIN_API_REVISION) {
-    return {
-      compatible: false,
-      update: "wallet-cli",
-      reason: `built against plugin API revision ${apiRevision}; this wallet-cli has revision ${PLUGIN_API_REVISION}`,
+      reason: `${built} and loads ${hostMajor}.x only`,
     };
   }
   return { compatible: true };
