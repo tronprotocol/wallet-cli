@@ -159,7 +159,7 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
       "Fetch each installed plugin again from the source it was installed from. A registry package pinned to an exact version stays unchanged. Without a name every installed plugin is updated, and one failure does not stop the others. A failed update, with or without a name, carries every result in error.details.results, including an update that was installed before the failure.",
     fields: updateFields,
     input: updateFields,
-    examples: [{ cmd: "wallet-cli plugin update" }, { cmd: "wallet-cli plugin update sunswap" }],
+    examples: [{ cmd: "wallet-cli plugin update" }, { cmd: "wallet-cli plugin update example" }],
     formatText: formatUpdate,
     run: async (ctx, _network, input) => service.update(input.name, ctx.deadline),
   } satisfies CommandDefinition<z.infer<typeof updateFields>, PluginUpdateResult[]>);
@@ -181,7 +181,7 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
       "Remove an installed plugin and its command groups. The result of removing an installation that cannot be read has no version.",
     fields: removeFields,
     input: removeFields,
-    examples: [{ cmd: "wallet-cli plugin remove sunswap" }],
+    examples: [{ cmd: "wallet-cli plugin remove example" }],
     formatText: formatRemove,
     run: async (_ctx, _network, input) => service.remove(input.name),
   } satisfies CommandDefinition<z.infer<typeof removeFields>, PluginRemoveResult>);
