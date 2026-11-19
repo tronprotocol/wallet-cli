@@ -163,30 +163,27 @@ export class PluginService {
     };
   }
 
-  // Every installed plugin when no name is given; one failure does not stop the others.
+  // One installed plugin, or every one when no name is given; one failure does not stop the others,
+  // and a failure carries every result in error.details.results.
   async update(
     name: string | undefined,
     deadline: ExecutionDeadline,
   ): Promise<PluginUpdateResult[]> {
     const check = requestDispatchCheck(deadline);
-    if (name !== undefined) {
-      try {
-        return [await this.#updateOne(this.#installed(name), check)];
-      } catch (error) {
-        throw error instanceof CommittedUpdate ? error.error : error;
-      }
-    }
+    const stored = this.store.list().sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+    const selected = name === undefined ? stored : stored.filter((s) => nameOf(s) === name);
+    if (name !== undefined && selected.length === 0) throw notInstalled(name);
     const results: PluginUpdateResult[] = [];
     let firstFailure: CliError | undefined;
-    for (const stored of this.store.list().sort((a, b) => nameOf(a).localeCompare(nameOf(b)))) {
+    for (const item of selected) {
       try {
-        if (stored.state === "unreadable") {
+        if (item.state === "unreadable") {
           throw new ExecutionError(
             "plugin_load_failed",
-            `the active manifest of plugin ${stored.name} cannot be read: ${stored.reason}; remove and install it again`,
+            `the active manifest of plugin ${item.name} cannot be read: ${item.reason}; remove and install it again`,
           );
         }
-        results.push(await this.#updateOne(stored.plugin, check));
+        results.push(await this.#updateOne(item.plugin, check));
       } catch (error) {
         if (error instanceof CommittedUpdate) {
           firstFailure ??= error.error;
@@ -196,7 +193,7 @@ export class PluginService {
         const failure = classifyError(error);
         firstFailure ??= failure;
         results.push({
-          name: nameOf(stored),
+          name: nameOf(item),
           status: "failed",
           code: failure.code,
           message: failure.message,
@@ -220,18 +217,6 @@ export class PluginService {
         },
       };
     });
-  }
-
-  #installed(name: string): InstalledPlugin {
-    const stored = this.store.list().find((s) => nameOf(s) === name);
-    if (stored === undefined) throw notInstalled(name);
-    if (stored.state === "unreadable") {
-      throw new ExecutionError(
-        "plugin_load_failed",
-        `the active manifest of plugin ${name} cannot be read: ${stored.reason}; remove and install it again`,
-      );
-    }
-    return stored.plugin;
   }
 
   async #updateOne(current: InstalledPlugin, check: DispatchCheck): Promise<PluginUpdateResult> {

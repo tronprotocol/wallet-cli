@@ -148,7 +148,7 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
     positionals: [{ field: "name" }],
     summary: "Update installed plugins from their sources",
     description:
-      "Fetch each installed plugin again from the source it was installed from. A registry package pinned to an exact version stays unchanged. Without a name every installed plugin is updated; one failure does not stop the others, and the command fails with every result in error.details.results.",
+      "Fetch each installed plugin again from the source it was installed from. A registry package pinned to an exact version stays unchanged. Without a name every installed plugin is updated, and one failure does not stop the others. A failed update, with or without a name, carries every result in error.details.results, including an update that was installed before the failure.",
     fields: updateFields,
     input: updateFields,
     examples: [{ cmd: "wallet-cli plugin update" }, { cmd: "wallet-cli plugin update sunswap" }],

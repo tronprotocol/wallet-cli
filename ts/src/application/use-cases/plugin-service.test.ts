@@ -317,41 +317,49 @@ describe("PluginService.update and remove", () => {
     const update = service.update("demo", DEADLINE);
     service.remove("demo");
     release();
+    const message =
+      "plugin demo was removed while it was being updated; run plugin install to install it again";
     await expect(update).rejects.toMatchObject({
       code: "plugin_conflict",
-      message:
-        "plugin demo was removed while it was being updated; run plugin install to install it again",
+      message,
+      details: { results: [{ name: "demo", status: "failed", code: "plugin_conflict", message }] },
     });
     expect(service.list().map((e) => e.name)).not.toContain("demo");
   });
 
-  it("reports an update whose durability step failed after the rename as updated and incomplete", async () => {
-    let version = "1.0.0";
-    const injected = failAfter("rename");
-    const { service } = setup({ "/p": () => pkg({ version }) }, { ops: injected.ops });
-    await service.install(dir("/p"), "", DEADLINE);
-    version = "1.1.0";
-    injected.state.armed = true;
-    const error = await service.update(undefined, DEADLINE).catch((e: unknown) => e);
-    expect(error).toMatchObject({
-      code: "io_error",
-      details: {
-        results: [
-          {
-            name: "demo",
-            status: "updated",
-            from: "1.0.0",
-            to: "1.1.0",
-            incomplete: expect.stringContaining("demo 1.1.0 is installed"),
-          },
-        ],
-      },
-    });
-    expect(service.list().find((e) => e.name === "demo")?.version).toBe("1.1.0");
-    expect(await service.update("demo", DEADLINE)).toEqual([
-      { name: "demo", status: "unchanged", version: "1.1.0" },
-    ]);
-  });
+  it.each([
+    ["every plugin", undefined],
+    ["the named plugin", "demo"],
+  ])(
+    "reports an update of %s whose durability step failed after the rename as updated and incomplete",
+    async (_label, name) => {
+      let version = "1.0.0";
+      const injected = failAfter("rename");
+      const { service } = setup({ "/p": () => pkg({ version }) }, { ops: injected.ops });
+      await service.install(dir("/p"), "", DEADLINE);
+      version = "1.1.0";
+      injected.state.armed = true;
+      const error = await service.update(name, DEADLINE).catch((e: unknown) => e);
+      expect(error).toMatchObject({
+        code: "io_error",
+        details: {
+          results: [
+            {
+              name: "demo",
+              status: "updated",
+              from: "1.0.0",
+              to: "1.1.0",
+              incomplete: expect.stringContaining("demo 1.1.0 is installed"),
+            },
+          ],
+        },
+      });
+      expect(service.list().find((e) => e.name === "demo")?.version).toBe("1.1.0");
+      expect(await service.update("demo", DEADLINE)).toEqual([
+        { name: "demo", status: "unchanged", version: "1.1.0" },
+      ]);
+    },
+  );
 
   it("reports a removal whose durability step failed after the unlink as removed", async () => {
     const injected = failAfter("unlink");
