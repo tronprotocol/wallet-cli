@@ -174,7 +174,6 @@ export function register(host) {
   host.capabilities({ "qaprobe.read": () => "supported" });
   const readCommand = {
     path: [group, "read"],
-    network: "optional",
     wallet: "optional",
     auth: "none",
     capability: "qaprobe.read",
@@ -225,7 +224,6 @@ export function register(host) {
   }
   const signCommand = {
     path: [group, "sign"],
-    network: "optional",
     wallet: "optional",
     auth: "required",
     summary: "Sign a message through the host signing service",
@@ -253,7 +251,6 @@ export function register(host) {
   );
   const transferCommand = {
     path: [group, "transfer"],
-    network: "optional",
     wallet: "optional",
     auth: "conditional",
     broadcasts: true,
@@ -330,7 +327,6 @@ export function register(host) {
   });
   const inspectCommand = {
     path: [group, "inspect"],
-    network: "optional",
     wallet: "optional",
     auth: "conditional",
     summary: "Show what the plugin can reach and what the last transfer did",

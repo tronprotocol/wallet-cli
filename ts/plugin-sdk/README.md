@@ -93,18 +93,18 @@ to stdout or stderr. Capability keys start with the plugin name or a group word,
 and validation come from it. An optional `refine(value, ctx)` adds checks across fields. A command then
 has one of two forms:
 
-- `run(ctx, network, input)`: one implementation. `network` is `"none"` or `"optional"`, and the network
-  passed to `run` is `undefined` when none is selected. `refine` runs before the `exclusive` groups. Only this form takes
-  `requiresAfterAuth` and `commandIdFor`.
-- `families`: one handler per chain family it supports, for example `{ tron: { run }, evm: { run } }`,
-  all in the same declaration. `network` is `"optional"`, and the core resolves the network and runs the
-  handler of its family. A handler may add `fields`, merged onto the command's, and a `refine`. The
-  `exclusive` groups are checked first, then the command's `refine`, then the handler's. Only this form takes `rejectsAccount`, `rejectsWaitWith` and `stdinFamily`.
+- `RunCommand`, with `run(ctx, network, input)`: one implementation. `network` is `"none"` or
+  `"optional"`, and the network passed to `run` is `undefined` when none is selected. `refine` runs before
+  the `exclusive` groups. Only this form takes `requiresAfterAuth` and `commandIdFor`.
+- `FamilyCommand`, with `families`: one handler per chain family it supports, for example
+  `{ tron: { run }, evm: { run } }`, all in the same declaration. It has no `network`: the core resolves
+  the network and runs the handler of its family. A handler (`FamilyHandler`) may add `fields`, merged onto
+  the command's, and a `refine`. The `exclusive` groups are checked first, then the command's `refine`,
+  then the handler's. Only this form takes `rejectsAccount`, `rejectsWaitWith` and `stdinFamily`.
 
 ```ts
 host.command({
   path: ["hello", "balance"],
-  network: "optional",
   wallet: "optional",
   auth: "none",
   summary: "Show a greeting with the account's chain",
@@ -117,11 +117,14 @@ host.command({
 });
 ```
 
-`Command<I, O>` and `FamilyHandler<I, O>` take the input and result types as parameters; they
-are not inferred from `fields`. The host refuses the whole plugin, naming the plugin and the command, for a
-declaration with both `run` and `families` or neither, an empty `families`, an unknown family, a `run` or
-handler `run` that is not a function, a wallet management field, a path outside the plugin's groups, or a
-path declared twice.
+`Command` is `RunCommand | FamilyCommand`. A plugin whose handlers need services built in `register` can
+declare the rest of a command as `Omit<FamilyCommand, "families">` and add `families` there.
+
+`Command<I, O>`, `RunCommand<I, O>`, `FamilyCommand<I, O>` and `FamilyHandler<I, O>` take the input and
+result types as parameters; they are not inferred from `fields`. The host refuses the whole plugin, naming
+the plugin and the command, for a declaration with both `run` and `families` or neither, an empty
+`families`, an unknown family, a `run` or handler `run` that is not a function, a wallet management field,
+a path outside the plugin's groups, or a path declared twice.
 
 `build.mjs` bundles the module with its dependencies, keeps the four runtime entries external, and then
 stamps the manifest:

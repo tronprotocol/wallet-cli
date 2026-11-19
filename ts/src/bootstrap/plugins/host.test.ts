@@ -78,7 +78,6 @@ function command(
 ): PluginCommand {
   return {
     path,
-    network: "optional",
     wallet: "none",
     auth: "none",
     fields: z.object({}),
@@ -462,6 +461,15 @@ describe("host.command", () => {
     const cmd = t.commands.resolveNeutral(["demo", "show"])!;
     const result = neutralInputSchema(cmd).safeParse({ a: "1", b: "2" });
     expect(result.error!.issues[0]!.message).toBe("refine");
+  });
+
+  it("gives a command with families the network option the core resolves", () => {
+    const t = targets();
+    publish(
+      plugin((host) => host.command(command(["demo", "show"]))),
+      t,
+    );
+    expect(t.commands.resolveChain(["demo", "show"])!.spec.network).toBe("optional");
   });
 
   it("binds every family of one declaration to one command", () => {

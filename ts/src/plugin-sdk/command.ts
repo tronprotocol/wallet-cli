@@ -39,8 +39,8 @@ interface CommandSchema {
   refine?: (value: any, ctx: RefinementCtx) => void;
 }
 
-// A command that runs one way; the network is optional and may be absent.
-type RunCommand<I, O> = Omit<
+// A command with one `run`. Its network is "none" or "optional", so `run` may receive none.
+export type RunCommand<I = any, O = any> = Omit<
   CommandDefinition<I, O>,
   WalletManagementField | "fields" | "input" | "run"
 > &
@@ -49,10 +49,11 @@ type RunCommand<I, O> = Omit<
     families?: never;
   };
 
-// A command with one handler per chain family it supports; the network is always resolved.
-type FamilyCommand<I, O> = Omit<
+// A command with one handler per chain family it supports. The core resolves the network and runs the
+// handler of its family.
+export type FamilyCommand<I = any, O = any> = Omit<
   ChainSpec<I, O>,
-  WalletManagementField | "baseFields" | "baseRefine"
+  WalletManagementField | "baseFields" | "baseRefine" | "network"
 > &
   CommandSchema & {
     families: Partial<Record<ChainFamily, FamilyHandler<I, O>>>;

@@ -393,7 +393,8 @@ export function pluginCommandForms(
   }
   // One spec for every family: the registry binds the families of a path to the same object.
   const spec: ChainSpec = snapshot({
-    ...(described as Omit<ChainSpec, "baseFields" | "baseRefine">),
+    ...(described as Omit<ChainSpec, "baseFields" | "baseRefine" | "network">),
+    network: "optional",
     baseFields: fields,
     ...(refine ? { baseRefine: refine } : {}),
   });
