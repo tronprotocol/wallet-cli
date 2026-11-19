@@ -12,8 +12,8 @@ import type { DispatchCheck } from "../application/contracts/deadline.js";
 import type { DiagnosticLevel } from "./command.js";
 import type { TransactionScope } from "../application/contracts/execution-scope.js";
 import type { BroadcastGuard } from "../application/contracts/broadcast-guard.js";
-import type { TronGateway } from "../application/ports/chain/tron/tron-gateway.js";
-import type { EvmGateway } from "../application/ports/chain/evm/evm-gateway.js";
+import type { TronGateway as TronGatewayPort } from "../application/ports/chain/tron/tron-gateway.js";
+import type { EvmGateway as EvmGatewayPort } from "../application/ports/chain/evm/evm-gateway.js";
 import type { TokenRepository } from "../application/ports/token-repository.js";
 import type { TronContractCalls } from "../application/services/plugins/tron-contract-calls.js";
 import type {
@@ -23,14 +23,14 @@ import type {
 } from "../application/services/signing/signing-service.js";
 import type { TronContractService } from "../application/use-cases/tron/contract-service.js";
 import type { EvmContractService } from "../application/use-cases/evm/contract-service.js";
-import type { PluginSignRequest } from "../application/services/plugins/plugin-signing.js";
+import type { PluginSignRequest as SignRequest } from "../application/services/plugins/plugin-signing.js";
 import type { RecipientResolver } from "../application/services/recipient-resolver.js";
 import type { DetachedCli, DetachedCliStart } from "../application/ports/cli-launcher.js";
 
-export type { MessagePayload, PluginSignRequest, TransactionPayload, TypedDataSignPayload };
+export type { MessagePayload, SignRequest, TransactionPayload, TypedDataSignPayload };
 
 // Signs inside the core; a plugin never receives the signer.
-export interface PluginSigningService {
+export interface SigningService {
   assertCanSign(account: AccountSelector, family: ChainFamily): void;
   // Unlocks a software signer before the command's network work starts.
   prepare(account: AccountSelector, family: ChainFamily): void;
@@ -38,24 +38,24 @@ export interface PluginSigningService {
   // A transaction a service built for the account to sign.
   sign<T extends UnsignedTx>(
     scope: TransactionScope,
-    request: PluginSignRequest<TransactionPayload<T>>,
+    request: SignRequest<TransactionPayload<T>>,
   ): Promise<SignedTxOf<T>>;
   // A personal message, signed as `message sign` signs it.
-  sign(scope: TransactionScope, request: PluginSignRequest<MessagePayload>): Promise<string>;
+  sign(scope: TransactionScope, request: SignRequest<MessagePayload>): Promise<string>;
   sign(
     scope: TransactionScope,
-    request: PluginSignRequest<TypedDataSignPayload>,
+    request: SignRequest<TypedDataSignPayload>,
   ): Promise<TypedDataSignature>;
 }
 
 // Contract reads and writes with the transaction lifecycle of `contract call` and `contract send`.
-export interface PluginContracts {
+export interface Contracts {
   readonly tron: Pick<TronContractService, "call" | "send">;
   readonly evm: Pick<EvmContractService, "call" | "send">;
 }
 
-export type PluginTronGateway = Pick<
-  TronGateway,
+export type TronGateway = Pick<
+  TronGatewayPort,
   | "getTrc20Balance"
   | "getTokenInfo"
   | "getAccount"
@@ -64,45 +64,45 @@ export type PluginTronGateway = Pick<
   | "triggerConstantContract"
 >;
 
-export type PluginEvmGateway = Pick<EvmGateway, "getTransactionReceipt" | "getErc20Balance">;
+export type EvmGateway = Pick<EvmGatewayPort, "getTransactionReceipt" | "getErc20Balance">;
 
 // One TRON contract call through the transaction lifecycle; the core builds, signs and sends it.
-export type PluginTronCalls = Pick<TronContractCalls, "run">;
+export type TronCalls = Pick<TronContractCalls, "run">;
 
 // The token book: curated tokens, and the tokens an account added.
-export type PluginTokens = Pick<TokenRepository, "official" | "effective">;
+export type Tokens = Pick<TokenRepository, "official" | "effective">;
 
-export interface PluginNetworks {
+export interface Networks {
   // Network aliases from the configuration, alias to canonical id.
   aliases(): Readonly<Record<string, string>>;
   // A configured network by id or alias; refuses an unknown one.
   resolve(id: string | undefined): NetworkDescriptor;
 }
 
-export interface PluginAccounts {
+export interface Accounts {
   // Refuses a selector that names no account of the family, or more than one.
   checkAccount(account: AccountSelector, family: ChainFamily): void;
 }
 
-export interface PluginLifetime {
+export interface Lifetime {
   // Keeps the process alive after the command returns and ends the command deadline.
   keepAlive(): void;
   // Starts a detached copy of this CLI, however the core is installed.
   startDetached(start: DetachedCliStart): DetachedCli;
   // Lines on stderr for a command that keeps serving after it returns.
-  readonly log: PluginServerLog;
+  readonly log: ServerLog;
 }
 
-export interface PluginServerLog {
+export interface ServerLog {
   // One line: `text` in text output mode, `JSON.stringify(data)` in JSON output mode.
   record(text: string, data: JsonValue): void;
   diagnostic(level: DiagnosticLevel, text: string): void;
 }
 
 // Every call on a returned gateway runs under `check`.
-export interface PluginGateways {
-  get(network: NetworkDescriptor, family: "tron", check: DispatchCheck): PluginTronGateway;
-  get(network: NetworkDescriptor, family: "evm", check: DispatchCheck): PluginEvmGateway;
+export interface Gateways {
+  get(network: NetworkDescriptor, family: "tron", check: DispatchCheck): TronGateway;
+  get(network: NetworkDescriptor, family: "evm", check: DispatchCheck): EvmGateway;
   // The address's native balance on the network, whatever its family.
   getNativeBalance(
     network: NetworkDescriptor,
@@ -111,24 +111,24 @@ export interface PluginGateways {
   ): Promise<Sun | Wei>;
 }
 
-export type PluginRecipients = Pick<RecipientResolver, "resolve">;
+export type Recipients = Pick<RecipientResolver, "resolve">;
 
-export interface PluginConfig {
+export interface Config {
   // The configured value of a credential key this plugin declares; throws for any other key.
   credential(key: string): string | undefined;
 }
 
 export interface HostServices {
-  readonly signing: PluginSigningService;
-  readonly gateways: PluginGateways;
-  readonly contracts: PluginContracts;
-  readonly tronCalls: PluginTronCalls;
-  readonly tokens: PluginTokens;
-  readonly networks: PluginNetworks;
-  readonly recipients: PluginRecipients;
-  readonly config: PluginConfig;
+  readonly signing: SigningService;
+  readonly gateways: Gateways;
+  readonly contracts: Contracts;
+  readonly tronCalls: TronCalls;
+  readonly tokens: Tokens;
+  readonly networks: Networks;
+  readonly recipients: Recipients;
+  readonly config: Config;
   // Checked before every submit to the plugin's own service.
   readonly broadcastGuard: BroadcastGuard;
-  readonly lifetime: PluginLifetime;
-  readonly accounts: PluginAccounts;
+  readonly lifetime: Lifetime;
+  readonly accounts: Accounts;
 }

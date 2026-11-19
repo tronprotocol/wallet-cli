@@ -3,7 +3,7 @@
 Types and host bindings for wallet-cli plugins. Not published; build it from `ts/` with
 `npm run build:plugin-sdk`, then consume it as a packed tarball (`npm pack ./plugin-sdk`) or a `file:` path.
 
-- The package root `@tron-walletcli/plugin-sdk` holds types only, among them `PluginHost`.
+- The package root `@tron-walletcli/plugin-sdk` holds types only, among them `Host`.
 - `/domain`, `/application`, `/cli` and `/http` hold the errors, schemas, helpers and service types a
   plugin uses. Inside wallet-cli the core answers a plugin's import of these four entries itself, with its
   own objects, so errors, Zod schemas and services are the core's.
@@ -63,12 +63,12 @@ credentials from it, and from nothing else.
 `index.ts`, the entry module. It exports one thing, the function `register`:
 
 ```ts
-import type { PluginHost } from "@tron-walletcli/plugin-sdk";
+import type { Host } from "@tron-walletcli/plugin-sdk";
 import { z } from "@tron-walletcli/plugin-sdk/cli";
 
 const fields = z.object({ name: z.string().min(1).describe("who to greet") });
 
-export function register(host: PluginHost): void {
+export function register(host: Host): void {
   host.command({
     path: ["hello", "greet"],
     network: "none",
@@ -117,7 +117,7 @@ host.command({
 });
 ```
 
-`PluginCommand<I, O>` and `PluginFamilyHandler<I, O>` take the input and result types as parameters; they
+`Command<I, O>` and `FamilyHandler<I, O>` take the input and result types as parameters; they
 are not inferred from `fields`. The host refuses the whole plugin, naming the plugin and the command, for a
 declaration with both `run` and `families` or neither, an empty `families`, an unknown family, a `run` or
 handler `run` that is not a function, a wallet management field, a path outside the plugin's groups, or a
@@ -179,7 +179,7 @@ A plugin that needs an API key or another service credential declares the key in
 ```
 
 ```ts
-export function register(host: PluginHost): void {
+export function register(host: Host): void {
   const key = host.services.config.credential("exampleApiKey");
   // ...
 }
@@ -227,7 +227,7 @@ own copy of the core, so it is for tests only:
   Node takes `--conditions=wallet-cli-testing`. Without the condition, Node and bundlers cannot resolve it.
   Its type declarations resolve without the condition, so test files type-check.
 - A test calls `register` with a host it builds, or reads the manifest with `readFileSync` to check the
-  descriptions it holds. `addPluginCommand(registry, command)` adds a command to a `CommandRegistry` in the
+  descriptions it holds. `addCommand(registry, command)` adds a command to a `CommandRegistry` in the
   form, and with the checks, of `host.command`.
 - A plugin bundle must not include it. Its dry-run guard and signing service would be a second copy, not
   the host's. Make the production build refuse the import. Inside wallet-cli, where the host has published

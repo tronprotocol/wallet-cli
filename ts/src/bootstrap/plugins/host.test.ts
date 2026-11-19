@@ -12,9 +12,12 @@ import { errorCodeEntry, ErrorCodeTable } from "../../domain/errors/codes.js";
 import type { ExecutionContext } from "../../adapters/inbound/cli/contracts/index.js";
 import type { NetworkDescriptor } from "../../domain/types/index.js";
 import type { DispatchCheck } from "../../application/contracts/deadline.js";
-import type { PluginHost } from "../../plugin-sdk/index.js";
+import type { Host as PluginHost } from "../../plugin-sdk/index.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
-import type { PluginCommand, PluginFamilyHandler } from "../../plugin-sdk/cli.js";
+import type {
+  Command as PluginCommand,
+  FamilyHandler as PluginFamilyHandler,
+} from "../../plugin-sdk/cli.js";
 import type { ChainSpec } from "../../adapters/inbound/cli/contracts/index.js";
 import {
   hostServices,

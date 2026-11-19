@@ -30,22 +30,22 @@ import type {
 import { SECRET_KINDS } from "../../adapters/inbound/cli/contracts/index.js";
 import { CommandRegistry, type HelpGroup } from "../../adapters/inbound/cli/registry/index.js";
 import { camelToKebab } from "../../adapters/inbound/cli/arity/index.js";
-import type { PluginHost } from "../../plugin-sdk/index.js";
+import type { Host as PluginHost } from "../../plugin-sdk/index.js";
 import type { CapabilityPredicate } from "../../plugin-sdk/application.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
 import {
   WALLET_MANAGEMENT_FIELDS,
-  type PluginCommand,
-  type PluginCommandContext,
+  type Command as PluginCommand,
+  type CommandContext as PluginCommandContext,
 } from "../../plugin-sdk/command.js";
 import type {
-  PluginEvmGateway,
-  PluginGateways,
-  PluginSigningService,
-  PluginSignRequest,
-  PluginTokens,
-  PluginTronCalls,
-  PluginTronGateway,
+  EvmGateway as PluginEvmGateway,
+  Gateways as PluginGateways,
+  SigningService as PluginSigningService,
+  SignRequest as PluginSignRequest,
+  Tokens as PluginTokens,
+  TronCalls as PluginTronCalls,
+  TronGateway as PluginTronGateway,
 } from "../../plugin-sdk/host-services.js";
 import { PLUGIN_WORD, type PluginManifest } from "../../domain/plugins/index.js";
 import type { JsonValue } from "../../domain/types/index.js";

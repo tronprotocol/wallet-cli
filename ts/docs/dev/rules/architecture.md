@@ -306,7 +306,7 @@ imports only its entry of `plugin-sdk`:
 Checked by the dependency rules of the plugin's repository.
 
 9.3 A plugin declares and the core acts. A plugin registers commands (one Zod schema each, rule 2.3), error
-codes and capability predicates through `PluginHost`. Its commands return typed results and supply a text
+codes and capability predicates through the SDK's `Host`. Its commands return typed results and supply a text
 formatter; the core prints. A plugin does not write to stdout or stderr. A plugin declares the
 credential keys it reads, and the core reads, stores and masks them under 6.6 as it does its own. **review**.
 
@@ -329,6 +329,6 @@ whose minor is not newer. **test**: a snapshot of the export names.
 
 9.8 Sections 2 to 8 apply to plugin code as written. Inside a plugin, its `domain` owns its
 error codes (7.2) and its `application` owns its capability predicates (5.3); both reach the core's registries
-through `PluginHost`. The closed-type rule (3.1) covers a plugin's ports and contracts. No plugin reads a
+through the SDK's `Host`. The closed-type rule (3.1) covers a plugin's ports and contracts. No plugin reads a
 secret; a plugin's `index.ts` may read non-secret environment variables. **review**, plus the checks each
 section names.

@@ -5,7 +5,7 @@
 import { PLUGIN_SDK_GLOBAL, publishPluginSdk } from "../../src/bootstrap/plugins/sdk-object.js";
 import type { CommandRegistry } from "../../src/adapters/inbound/cli/registry/index.js";
 import { pluginCommandForms } from "../../src/bootstrap/plugins/host.js";
-import type { PluginCommand } from "../../src/plugin-sdk/command.js";
+import type { Command } from "../../src/plugin-sdk/command.js";
 
 // Set by this module; a test process may evaluate it more than once.
 const TESTING_PROCESS = Symbol.for("wallet-cli.plugin-sdk.testing");
@@ -24,7 +24,7 @@ export {
   type TronTxPipelineParams,
 } from "../../src/application/services/pipeline/index.js";
 export { SigningService } from "../../src/application/services/signing/signing-service.js";
-export { PluginSigning } from "../../src/application/services/plugins/plugin-signing.js";
+export { PluginSigning as HostSigning } from "../../src/application/services/plugins/plugin-signing.js";
 export { TronContractCalls } from "../../src/application/services/plugins/tron-contract-calls.js";
 export {
   barBroadcasts,
@@ -55,7 +55,7 @@ export { StreamManager } from "../../src/adapters/inbound/cli/stream/index.js";
 export { evmTransactionChainId } from "../../src/adapters/outbound/chain/evm/evm.js";
 export { tronSignStrategy } from "../../src/adapters/outbound/chain/tron/signing-strategy.js";
 export { evmSignStrategy } from "../../src/adapters/outbound/chain/evm/signing-strategy.js";
-export { pluginCommandContext } from "../../src/bootstrap/plugins/host.js";
+export { pluginCommandContext as commandContext } from "../../src/bootstrap/plugins/host.js";
 export { ProcessLifetime } from "../../src/bootstrap/process-lifetime.js";
 export { ConfigLoader, NetworkRegistry } from "../../src/adapters/outbound/config/index.js";
 export { createOutputFormatter } from "../../src/adapters/inbound/cli/output/index.js";
@@ -63,7 +63,7 @@ export { Keystore } from "../../src/adapters/outbound/keystore/index.js";
 export { AtomicFileStore } from "../../src/adapters/outbound/persistence/fs/index.js";
 
 // Adds a plugin command to a registry in the form, and with the checks, of `host.command`.
-export function addPluginCommand(registry: CommandRegistry, command: PluginCommand): void {
+export function addCommand(registry: CommandRegistry, command: Command): void {
   const forms = pluginCommandForms(
     command,
     (problem) => new Error(`plugin command ${command.path.join(" ")} ${problem}`),

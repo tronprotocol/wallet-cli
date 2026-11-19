@@ -161,11 +161,11 @@ function accountAddress(ctx, family) {
 }
 
 // One handler per family, built from the family.
-/** @param {(family: "tron" | "evm") => import("@tron-walletcli/plugin-sdk/cli").PluginFamilyHandler} handler */
+/** @param {(family: "tron" | "evm") => import("@tron-walletcli/plugin-sdk/cli").FamilyHandler} handler */
 const everyFamily = (handler) =>
   Object.fromEntries(FAMILIES.map((family) => [family, handler(family)]));
 
-/** @param {import("@tron-walletcli/plugin-sdk").PluginHost} host */
+/** @param {import("@tron-walletcli/plugin-sdk").Host} host */
 export function register(host) {
   const services = host.services;
   host.errorCodes({

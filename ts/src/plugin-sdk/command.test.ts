@@ -1,10 +1,10 @@
 import { describe, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 import type { NetworkDescriptor } from "../domain/types/index.js";
-import type { PluginCommand, PluginCommandContext, PluginFamilyHandler } from "./cli.js";
+import type { Command, CommandContext, FamilyHandler } from "./cli.js";
 
 // Object literals are checked for excess properties, so each @ts-expect-error marks a refused field.
-const declare = <I = any, O = any>(command: PluginCommand<I, O>) => command;
+const declare = <I = any, O = any>(command: Command<I, O>) => command;
 const fields = z.object({ value: z.string() });
 const run = async () => ({});
 const base = {
@@ -14,10 +14,10 @@ const base = {
   examples: [],
 };
 
-type RunArm<I = any, O = any> = Extract<PluginCommand<I, O>, { run: unknown }>;
-type FamiliesArm<I = any, O = any> = Extract<PluginCommand<I, O>, { families: unknown }>;
+type RunArm<I = any, O = any> = Extract<Command<I, O>, { run: unknown }>;
+type FamiliesArm<I = any, O = any> = Extract<Command<I, O>, { families: unknown }>;
 
-describe("PluginCommand", () => {
+describe("Command", () => {
   it("takes either one run or one handler per family, never both or neither", () => {
     declare({ ...base, network: "none", fields, run });
     declare({ ...base, network: "optional", fields, families: { tron: { run }, evm: { run } } });
@@ -32,8 +32,8 @@ describe("PluginCommand", () => {
     // @ts-expect-error a command with families has a network
     declare({ ...base, network: "none", fields, families: { tron: { run } } });
     expectTypeOf<RunArm["run"]>().parameter(1).toEqualTypeOf<NetworkDescriptor | undefined>();
-    expectTypeOf<PluginFamilyHandler["run"]>().parameter(1).toEqualTypeOf<NetworkDescriptor>();
-    expectTypeOf<PluginFamilyHandler["run"]>().parameter(0).toEqualTypeOf<PluginCommandContext>();
+    expectTypeOf<FamilyHandler["run"]>().parameter(1).toEqualTypeOf<NetworkDescriptor>();
+    expectTypeOf<FamilyHandler["run"]>().parameter(0).toEqualTypeOf<CommandContext>();
   });
 
   it("keeps the options of each form to that form", () => {
@@ -70,9 +70,9 @@ describe("PluginCommand", () => {
     type Output = { shown: boolean };
     expectTypeOf<RunArm<Input, Output>["run"]>().parameter(2).toEqualTypeOf<Input>();
     expectTypeOf<RunArm<Input, Output>["run"]>().returns.toEqualTypeOf<Promise<Output>>();
-    expectTypeOf<PluginFamilyHandler<Input, Output>["run"]>().parameter(2).toEqualTypeOf<Input>();
+    expectTypeOf<FamilyHandler<Input, Output>["run"]>().parameter(2).toEqualTypeOf<Input>();
     expectTypeOf<FamiliesArm<Input, Output>["families"]>().toEqualTypeOf<
-      Partial<Record<"tron" | "evm", PluginFamilyHandler<Input, Output>>>
+      Partial<Record<"tron" | "evm", FamilyHandler<Input, Output>>>
     >();
     expectTypeOf<RunArm["run"]>().parameter(2).toBeAny();
   });
