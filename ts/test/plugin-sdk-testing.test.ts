@@ -93,4 +93,26 @@ describe("@tron-walletcli/plugin-sdk/testing", () => {
     );
     expect(inTest.stdout.trim(), inTest.stderr).toBe("function");
   });
+
+  it("refuses with addCommand a path the registry holds in the other form, as host.command does", () => {
+    const script = `
+      const { addCommand, CommandRegistry } = await import("@tron-walletcli/plugin-sdk/testing");
+      const { z } = await import("@tron-walletcli/plugin-sdk/cli");
+      const described = { path: ["demo", "show"], wallet: "none", auth: "none", fields: z.object({}), examples: [] };
+      const run = async () => ({});
+      const withRun = { ...described, network: "none", run };
+      const withFamilies = { ...described, families: { tron: { run } } };
+      const results = [];
+      for (const [first, second] of [[withRun, withFamilies], [withFamilies, withRun]]) {
+        const registry = new CommandRegistry();
+        addCommand(registry, first);
+        let refused = "";
+        try { addCommand(registry, second); } catch (error) { refused = error.message; }
+        results.push({ refused, commands: registry.all().length });
+      }
+      console.log(JSON.stringify(results));`;
+    const result = node([`--conditions=${CONDITION}`], script);
+    const refusal = { refused: "plugin command demo show is declared twice", commands: 1 };
+    expect(JSON.parse(result.stdout), result.stderr).toEqual([refusal, refusal]);
+  });
 });

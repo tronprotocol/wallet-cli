@@ -4,7 +4,7 @@
 // inside wallet-cli: there the host has published its SDK object, and this module refuses to load.
 import { PLUGIN_SDK_GLOBAL, publishPluginSdk } from "../../src/bootstrap/plugins/sdk-object.js";
 import type { CommandRegistry } from "../../src/adapters/inbound/cli/registry/index.js";
-import { pluginCommandForms } from "../../src/bootstrap/plugins/host.js";
+import { addPluginCommand } from "../../src/bootstrap/plugins/host.js";
 import type { Command } from "../../src/plugin-sdk/command.js";
 
 // Set by this module; a test process may evaluate it more than once.
@@ -62,13 +62,9 @@ export { createOutputFormatter } from "../../src/adapters/inbound/cli/output/ind
 export { Keystore } from "../../src/adapters/outbound/keystore/index.js";
 export { AtomicFileStore } from "../../src/adapters/outbound/persistence/fs/index.js";
 
-// Adds a plugin command to a registry in the form, and with the checks, of `host.command`.
+// Adds a plugin command to a registry in the form, and with the checks, of `host.command`. A test
+// registry has no plugin groups, so the path is not checked against them.
 export function addCommand(registry: CommandRegistry, command: Command): void {
-  const forms = pluginCommandForms(
-    command,
-    (problem) => new Error(`plugin command ${command.path.join(" ")} ${problem}`),
-  );
-  if ("command" in forms) registry.add(forms.command);
-  else
-    for (const [family, binding] of forms.bindings) registry.addChain(forms.spec, family, binding);
+  const path = Array.isArray(command.path) ? command.path.join(" ") : String(command.path);
+  addPluginCommand(registry, command, (problem) => new Error(`plugin command ${path} ${problem}`));
 }

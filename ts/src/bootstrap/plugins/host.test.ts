@@ -18,8 +18,9 @@ import type {
   Command as PluginCommand,
   FamilyHandler as PluginFamilyHandler,
 } from "../../plugin-sdk/cli.js";
-import type { ChainSpec } from "../../adapters/inbound/cli/contracts/index.js";
+import type { ChainSpec, ExclusiveGroup } from "../../adapters/inbound/cli/contracts/index.js";
 import {
+  addPluginCommand,
   hostServices,
   pluginCommandContext,
   registerPlugin,
@@ -391,6 +392,14 @@ describe("registerPlugin", () => {
   });
 });
 
+// Two options that one exclusive group allows only one of, and a refinement that reports its name.
+const TWO_OPTIONS = z.object({ a: z.string().optional(), b: z.string().optional() });
+const A_OR_B: ExclusiveGroup = { label: "a or b", flags: ["a", "b"], select: "at-most-one" };
+const issue = (message: string) => (_value: unknown, ctx: RefinementCtx) =>
+  ctx.addIssue({ code: "custom", message });
+const messages = (result: { error?: { issues: { message: string }[] } }) =>
+  result.error?.issues.map((i) => i.message) ?? [];
+
 describe("host.command", () => {
   const declare = (definition: PluginCommand) =>
     publish(
@@ -420,14 +429,14 @@ describe("host.command", () => {
     expect(seen.mock.calls[0]![2]).toEqual({ value: "a", memo: "b" });
   });
 
-  it("runs the command's refine before the family's", () => {
+  it("checks a command with families by its exclusive groups, then its refine, then the family's", () => {
     const t = targets();
-    const issue = (message: string) => (_value: unknown, ctx: RefinementCtx) =>
-      ctx.addIssue({ code: "custom", message });
     publish(
       plugin((host) =>
         host.command({
           ...command(["demo", "show"], { tron: { run, refine: issue("family") } }),
+          fields: TWO_OPTIONS,
+          exclusive: [A_OR_B],
           refine: issue("command"),
         }),
       ),
@@ -435,12 +444,14 @@ describe("host.command", () => {
     );
     const chain = t.commands.resolveChain(["demo", "show"])!;
     const { input } = chainInputSchema(chain.spec, chain.families.tron!);
-    const result = input.safeParse({});
-    expect(result.success).toBe(false);
-    expect(result.error!.issues.map((i) => i.message)).toEqual(["command", "family"]);
+    expect(messages(input.safeParse({ a: "1", b: "2" }))).toEqual([
+      "cannot be combined with --b",
+      "command",
+      "family",
+    ]);
   });
 
-  it("applies the refine of a command with run before its exclusive groups", () => {
+  it("checks a command with run by its refine, then its exclusive groups", () => {
     const t = targets();
     publish(
       plugin((host) =>
@@ -449,9 +460,9 @@ describe("host.command", () => {
           network: "none",
           wallet: "none",
           auth: "none",
-          fields: z.object({ a: z.string().optional(), b: z.string().optional() }),
-          refine: (_value, ctx) => ctx.addIssue({ code: "custom", message: "refine" }),
-          exclusive: [{ label: "a or b", flags: ["a", "b"], select: "at-most-one" }],
+          fields: TWO_OPTIONS,
+          refine: issue("command"),
+          exclusive: [A_OR_B],
           examples: [],
           run,
         }),
@@ -459,8 +470,10 @@ describe("host.command", () => {
       t,
     );
     const cmd = t.commands.resolveNeutral(["demo", "show"])!;
-    const result = neutralInputSchema(cmd).safeParse({ a: "1", b: "2" });
-    expect(result.error!.issues[0]!.message).toBe("refine");
+    expect(messages(neutralInputSchema(cmd).safeParse({ a: "1", b: "2" }))).toEqual([
+      "command",
+      "cannot be combined with --b",
+    ]);
   });
 
   it("gives a command with families the network option the core resolves", () => {
@@ -554,6 +567,33 @@ describe("host.command", () => {
       );
       expect(result).toEqual({ ok: false, reason: "plugin demo command demo x is declared twice" });
       expect(contents(t)).toEqual(before);
+    }
+  });
+
+  it("adds a command to a registry only when neither form holds its path", () => {
+    const refuse = (problem: string) => new Error(problem);
+    const withRun: PluginCommand = {
+      path: ["demo", "x"],
+      network: "none",
+      wallet: "none",
+      auth: "none",
+      fields: z.object({}),
+      examples: [],
+      run,
+    };
+    for (const [first, second] of [
+      [withRun, command(["demo", "x"])],
+      [command(["demo", "x"]), withRun],
+      [command(["demo", "x"]), command(["demo", "x"], { evm: { run } })],
+    ] as const) {
+      const registry = new CommandRegistry();
+      addPluginCommand(registry, first, refuse);
+      const before = registry.all();
+      expect(() => addPluginCommand(registry, second, refuse)).toThrow("is declared twice");
+      expect(registry.all()).toEqual(before);
+      expect(registry.resolveNeutral(["demo", "x"]) === null).not.toBe(
+        registry.resolveChain(["demo", "x"]) === null,
+      );
     }
   });
 

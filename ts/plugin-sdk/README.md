@@ -231,7 +231,8 @@ own copy of the core, so it is for tests only:
   Its type declarations resolve without the condition, so test files type-check.
 - A test calls `register` with a host it builds, or reads the manifest with `readFileSync` to check the
   descriptions it holds. `addCommand(registry, command)` adds a command to a `CommandRegistry` in the
-  form, and with the checks, of `host.command`.
+  form, and with the checks, of `host.command`, including a path the registry already holds in either form.
+  A test registry has no plugin groups, so it does not check the path against them.
 - A plugin bundle must not include it. Its dry-run guard and signing service would be a second copy, not
   the host's. Make the production build refuse the import. Inside wallet-cli, where the host has published
   its SDK object, the module throws when it is loaded.

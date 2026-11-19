@@ -401,6 +401,29 @@ export function pluginCommandForms(
   return { spec, bindings };
 }
 
+// The path of a declaration as the user types it, for messages.
+function pathWords(path: unknown): string {
+  return Array.isArray(path) ? path.join(" ") : String(path);
+}
+
+// Adds a plugin command to a registry with every check `host.command` makes on one declaration. The
+// registry keeps commands with `run` and with families apart, so a path either form holds is refused.
+export function addPluginCommand(
+  registry: CommandRegistry,
+  declared: PluginCommand,
+  refuse: (problem: string) => Error,
+  ownsPath?: (path: readonly string[]) => void,
+): ReturnType<typeof pluginCommandForms> {
+  const forms = pluginCommandForms(declared, refuse, ownsPath);
+  const path = "command" in forms ? forms.command.path : forms.spec.path;
+  if (registry.resolveNeutral(path) || registry.resolveChain(path))
+    throw refuse("is declared twice");
+  if ("command" in forms) registry.add(forms.command);
+  else
+    for (const [family, binding] of forms.bindings) registry.addChain(forms.spec, family, binding);
+  return forms;
+}
+
 function stage(
   plugin: PluginDescription,
   register: PluginRegisterFunction,
@@ -430,8 +453,7 @@ function stage(
   }
   const ownsPath = (path: readonly string[]) => {
     if (!Array.isArray(path) || !groups.some((g) => g.name === path[0])) {
-      const words = Array.isArray(path) ? path.join(" ") : String(path);
-      throw new Error(`plugin ${name} command ${words} is outside its groups`);
+      throw new Error(`plugin ${name} command ${pathWords(path)} is outside its groups`);
     }
   };
   const declaredKeys = new Set(plugin.credentials.map((c) => c.key));
@@ -456,8 +478,6 @@ function stage(
     codes: new Map(),
     predicates: new Map(),
   };
-  // The registry keeps commands with `run` and with families apart; a path is used once across both.
-  const paths = new Set<string>();
   let open = true;
   let refused: unknown;
   // Every declaration checks its whole input before it stages any of it. A refusal fails the
@@ -476,22 +496,16 @@ function stage(
   const host: PluginHost = facade<PluginHost>({
     services,
     command: declare((declared) => {
-      const path = Array.isArray(declared.path) ? declared.path.join(" ") : String(declared.path);
-      const forms = pluginCommandForms(
+      const forms = addPluginCommand(
+        scratch,
         declared,
-        (problem) => new Error(`plugin ${name} command ${path} ${problem}`),
+        (problem) => new Error(`plugin ${name} command ${pathWords(declared.path)} ${problem}`),
         ownsPath,
       );
-      if (paths.has(path)) throw new Error(`plugin ${name} command ${path} is declared twice`);
-      if ("command" in forms) {
-        scratch.add(forms.command);
-        staged.commands.push(forms.command);
-      } else {
-        const { spec, bindings } = forms;
-        for (const [family, binding] of bindings) scratch.addChain(spec, family, binding);
-        for (const [family, binding] of bindings) staged.chains.push({ spec, family, binding });
-      }
-      paths.add(path);
+      if ("command" in forms) staged.commands.push(forms.command);
+      else
+        for (const [family, binding] of forms.bindings)
+          staged.chains.push({ spec: forms.spec, family, binding });
     }),
     errorCodes: declare((codes) => {
       const accepted = new Map<string, ErrorCodeEntry>();
