@@ -211,18 +211,6 @@ export type TxReceiptKind =
   | "exchange-trade";
 
 export interface TxReceiptView {
-  // Agent identity fields of an Agent registry write.
-  identity?: {
-    agentId?: string;
-    operator?: string;
-    uri?: string;
-    oldURI?: string;
-    requestedURI?: string;
-    newURI?: string;
-    oldOwner?: string;
-    requestedOwner?: string;
-    newOwner?: string;
-  };
   kind: TxReceiptKind;
   mode?: "dry-run" | "build-only" | "sign-only";
   stage?: BroadcastStage;

@@ -29,7 +29,7 @@ const scope = {
 } as TransactionScope;
 
 describe("TronContractService.send — approve", () => {
-  it("reports ERC-721 approval semantics without querying TRC-20 metadata", async () => {
+  it("adds no allowance rows for an ERC-721 approval, without querying TRC-20 metadata", async () => {
     const getTokenInfo = vi.fn(async () => ({ decimals: 6, symbol: "USDT" }));
     const gateway = {
       getTokenInfo,
@@ -48,20 +48,20 @@ describe("TronContractService.send — approve", () => {
       pipeline,
     );
 
-    await expect(
-      service.send(scope, NETWORK, {
-        contract: CONTRACT,
-        method: "approve(address,uint256)",
-        parameters: [
-          { type: "address", value: OPERATOR },
-          { type: "uint256", value: "42" },
-        ],
-        callValueSun: sunAmount("0"),
-        feeLimit: sunAmount("100000000"),
-        dryRun: true,
-        approvalKind: "erc721",
-      }),
-    ).resolves.toMatchObject({ identity: { operator: OPERATOR, agentId: "42" } });
+    const out = await service.send(scope, NETWORK, {
+      contract: CONTRACT,
+      method: "approve(address,uint256)",
+      parameters: [
+        { type: "address", value: OPERATOR },
+        { type: "uint256", value: "42" },
+      ],
+      callValueSun: sunAmount("0"),
+      feeLimit: sunAmount("100000000"),
+      dryRun: true,
+      approvalKind: "erc721",
+    });
+    expect(out).not.toHaveProperty("spender");
+    expect(out).not.toHaveProperty("allowance");
     expect(getTokenInfo).not.toHaveBeenCalled();
   });
 });

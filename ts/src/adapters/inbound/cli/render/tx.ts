@@ -25,8 +25,9 @@ import { type Pair, asObj, query, receipt, ok, fail, pending, unknown } from "./
 import { FAMILY_RENDER, renderFamily, renderSymbol } from "./family.js";
 
 export const TxFormatters = {
-  txReceipt: ((r, ctx?: TextRenderContext) =>
-    renderTxReceipt(r, ctx)) satisfies TextFormatter<TxReceiptView>,
+  // `rows` are a caller's own detail rows, shown after the receipt's detail rows.
+  txReceipt: ((r, ctx?: TextRenderContext, rows: Pair[] = []) =>
+    renderTxReceipt(r, ctx, rows)) satisfies TextFormatter<TxReceiptView>,
   txStatus: ((r) => {
     const status = {
       confirmed: `confirmed ${ok()}`,
@@ -46,13 +47,18 @@ export const TxFormatters = {
   }) satisfies TextFormatter<TxInfoView>,
 };
 
-function renderTxReceipt(r: TxReceiptView, ctx?: TextRenderContext): string {
+function renderTxReceipt(
+  r: TxReceiptView,
+  ctx: TextRenderContext | undefined,
+  rows: Pair[],
+): string {
   const family = renderFamily(ctx);
   const symbol = renderSymbol(ctx);
   if (r.mode === "dry-run") {
     // Multi-sign fees have their own row; do not repeat them as estimates.
     const body = receipt(pending(), `Dry run ${actionLabel(r.kind)}`, [
       ...receiptRows(r),
+      ...rows,
       ...(r.multiSignFeeSun === undefined
         ? [["Fee", formatFee(r.fee, family, symbol)] as Pair]
         : []),
@@ -83,7 +89,11 @@ function renderTxReceipt(r: TxReceiptView, ctx?: TextRenderContext): string {
   const txid = String(r.txId ?? r.hash ?? "");
   const stage = r.stage ?? "submitted";
   const summary = receiptSummary(r, family, symbol);
-  const pairs: Pair[] = [...receiptRows(r), ...FAMILY_RENDER[family].receiptIdentityRows(r)];
+  const pairs: Pair[] = [
+    ...receiptRows(r),
+    ...rows,
+    ...FAMILY_RENDER[family].receiptIdentityRows(r),
+  ];
   if (txid) pairs.push(["TxID", txid]);
 
   // Settlement costs are only available after confirmation.
@@ -366,19 +376,6 @@ function receiptRows(r: TxReceiptView): Pair[] {
     rows.push(["To", r.toContact ? `${r.toContact} (${address})` : address]);
   }
   if (r.kind === "contract-send") rows.push(["Contract", String(r.contract ?? "")]);
-  if (r.identity) {
-    if (r.identity.agentId !== undefined) rows.push(["Agent ID", r.identity.agentId]);
-    if (r.identity.operator !== undefined) rows.push(["Operator", r.identity.operator]);
-    if (r.identity.uri !== undefined) rows.push(["URI", r.identity.uri]);
-    if (r.identity.oldURI !== undefined) rows.push(["Previous URI", r.identity.oldURI]);
-    if (r.identity.requestedURI !== undefined)
-      rows.push(["Requested URI", r.identity.requestedURI]);
-    if (r.identity.newURI !== undefined) rows.push(["Current URI", r.identity.newURI]);
-    if (r.identity.oldOwner !== undefined) rows.push(["Previous owner", r.identity.oldOwner]);
-    if (r.identity.requestedOwner !== undefined)
-      rows.push(["Requested owner", r.identity.requestedOwner]);
-    if (r.identity.newOwner !== undefined) rows.push(["Current owner", r.identity.newOwner]);
-  }
   if (r.spender !== undefined) rows.push(["Spender", String(r.spender)]);
   if (r.allowance !== undefined) rows.push(["Allowance", allowanceLabel(r)]);
   return rows;
