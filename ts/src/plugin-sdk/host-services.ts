@@ -2,19 +2,18 @@ import type {
   AccountSelector,
   ChainFamily,
   JsonValue,
-  NetworkBlock,
   NetworkDescriptor,
   SignedTxOf,
   TypedDataSignature,
   UnsignedTx,
 } from "../domain/types/index.js";
+import type { Sun, Wei } from "../domain/amounts/index.js";
 import type { DispatchCheck } from "../application/contracts/deadline.js";
 import type { DiagnosticLevel } from "./command.js";
 import type { TransactionScope } from "../application/contracts/execution-scope.js";
 import type { BroadcastGuard } from "../application/contracts/broadcast-guard.js";
 import type { TronGateway } from "../application/ports/chain/tron/tron-gateway.js";
 import type { EvmGateway } from "../application/ports/chain/evm/evm-gateway.js";
-import type { NativeBalanceReader } from "../application/ports/chain/native-balance-reader.js";
 import type { TokenRepository } from "../application/ports/token-repository.js";
 import type { TronContractCalls } from "../application/services/plugins/tron-contract-calls.js";
 import type {
@@ -67,8 +66,6 @@ export type PluginTronGateway = Pick<
 
 export type PluginEvmGateway = Pick<EvmGateway, "getTransactionReceipt" | "getErc20Balance">;
 
-export type PluginNativeBalance = Pick<NativeBalanceReader, "getNativeBalance">;
-
 // One TRON contract call through the transaction lifecycle; the core builds, signs and sends it.
 export type PluginTronCalls = Pick<TronContractCalls, "run">;
 
@@ -106,15 +103,17 @@ export interface PluginServerLog {
 export interface PluginGateways {
   get(network: NetworkDescriptor, family: "tron", check: DispatchCheck): PluginTronGateway;
   get(network: NetworkDescriptor, family: "evm", check: DispatchCheck): PluginEvmGateway;
-  // The network's native balance, whatever its family.
-  client(network: NetworkDescriptor, check: DispatchCheck): PluginNativeBalance;
+  // The address's native balance on the network, whatever its family.
+  getNativeBalance(
+    network: NetworkDescriptor,
+    address: string,
+    check: DispatchCheck,
+  ): Promise<Sun | Wei>;
 }
 
 export type PluginRecipients = Pick<RecipientResolver, "resolve">;
 
 export interface PluginConfig {
-  // The user's block of that name on the network; the plugin applies its own defaults and checks.
-  networkBlock(network: NetworkDescriptor, name: string): NetworkBlock;
   // The configured value of a credential key this plugin declares; throws for any other key.
   credential(key: string): string | undefined;
 }

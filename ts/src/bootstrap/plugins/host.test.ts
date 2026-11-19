@@ -6,6 +6,7 @@ import { CapabilityRegistry } from "../../application/services/capability/index.
 import { errorCodeEntry, ErrorCodeTable } from "../../domain/errors/codes.js";
 import type { ExecutionContext } from "../../adapters/inbound/cli/contracts/index.js";
 import type { NetworkDescriptor } from "../../domain/types/index.js";
+import type { DispatchCheck } from "../../application/contracts/deadline.js";
 import type { PluginHost } from "../../plugin-sdk/index.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
 import type { PluginChainSpec } from "../../plugin-sdk/cli.js";
@@ -397,6 +398,22 @@ function reachable(value: object): string[] {
   return names;
 }
 
+describe("the native balance", () => {
+  it("is read through the core's gateway, under the caller's check", async () => {
+    const getNativeBalance = vi.fn(async () => "5");
+    const client = vi.fn(() => ({ getNativeBalance }));
+    const services = hostServices({
+      gateways: { client },
+      config: { credentials: new Map() },
+    } as never);
+    const network = { id: "tron:1" } as NetworkDescriptor;
+    const check = { assertDispatchable: vi.fn() } as unknown as DispatchCheck;
+    expect(await services.gateways.getNativeBalance(network, "TAddr", check)).toBe("5");
+    expect(client).toHaveBeenCalledWith(network, check);
+    expect(getNativeBalance).toHaveBeenCalledWith("TAddr");
+  });
+});
+
 describe("the lifetime log", () => {
   function lifetimeLog(output: "text" | "json") {
     const streams = { errorLine: vi.fn(), diagnostic: vi.fn() };
@@ -566,10 +583,7 @@ describe("objects handed to a plugin", () => {
       "signerAddress",
       "sign",
     ]);
-    expect(reachable(services.gateways)).toEqual(["get", "client"]);
-    expect(reachable(services.gateways.client({} as never, {} as never))).toEqual([
-      "getNativeBalance",
-    ]);
+    expect(reachable(services.gateways)).toEqual(["get", "getNativeBalance"]);
     expect(reachable(services.gateways.get({} as never, "tron", {} as never))).toEqual([
       "getTrc20Balance",
       "getTokenInfo",
@@ -592,7 +606,7 @@ describe("objects handed to a plugin", () => {
     expect(services.networks.aliases()).toEqual({ nile: "tron:3448148188" });
     expect(Object.isFrozen(services.networks.aliases())).toBe(true);
     expect(reachable(services.recipients)).toEqual(["resolve"]);
-    expect(reachable(services.config)).toEqual(["networkBlock", "credential"]);
+    expect(reachable(services.config)).toEqual(["credential"]);
     expect(reachable(services.broadcastGuard)).toEqual(["assertAllowed"]);
     expect(reachable(services.lifetime)).toEqual(["keepAlive", "startDetached", "log"]);
     const started = services.lifetime.startDetached({
@@ -636,7 +650,7 @@ describe("plugin credentials", () => {
   const credentialTargets = () => ({
     ...targets(),
     services: {
-      config: { credential: (key: string) => `value of ${key}`, networkBlock: vi.fn() },
+      config: { credential: (key: string) => `value of ${key}` },
     } as unknown as HostServices,
   });
 

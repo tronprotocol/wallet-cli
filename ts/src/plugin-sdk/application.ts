@@ -62,7 +62,6 @@ export type {
   PluginEvmGateway,
   PluginGateways,
   PluginLifetime,
-  PluginNativeBalance,
   PluginNetworks,
   PluginRecipients,
   PluginSigningService,

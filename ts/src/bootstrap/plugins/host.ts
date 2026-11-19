@@ -5,7 +5,6 @@ import type {
   NetworkDescriptor,
   OutputMode,
 } from "../../domain/types/index.js";
-import { networkBlock } from "../../domain/types/index.js";
 import type { ErrorCodeEntry, ErrorCodeTable } from "../../domain/errors/codes.js";
 import { UsageError } from "../../domain/errors/index.js";
 import { FAMILIES } from "../../domain/family/index.js";
@@ -119,10 +118,8 @@ export function hostServices(deps: HostServiceDependencies): HostServices {
           ) => gateway.triggerConstantContract(contract, method, parameters, owner),
         } satisfies PluginTronGateway);
       }) as PluginGateways["get"],
-      client: (network, check) => {
-        const client = gateways.client(network, check);
-        return facade({ getNativeBalance: (address: string) => client.getNativeBalance(address) });
-      },
+      getNativeBalance: (network, address, check) =>
+        gateways.client(network, check).getNativeBalance(address),
     }),
     contracts: facade({
       tron: facade({
@@ -149,7 +146,6 @@ export function hostServices(deps: HostServiceDependencies): HostServices {
     }),
     recipients: facade({ resolve: (family, input) => recipients.resolve(family, input) }),
     config: facade({
-      networkBlock: (network, name) => networkBlock(network, name),
       // Each plugin receives this behind its own check of the keys it declared.
       credential: (key) => config.credentials.get(key),
     }),
@@ -391,8 +387,6 @@ function stage(
   const services = facade<HostServices>({
     ...targets.services,
     config: facade({
-      networkBlock: (network: NetworkDescriptor, block: string) =>
-        targets.services.config.networkBlock(network, block),
       credential: (key: string) => {
         if (!declaredKeys.has(key)) {
           throw new Error(`plugin ${name} did not declare the credential ${String(key)}`);
