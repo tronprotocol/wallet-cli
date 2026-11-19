@@ -152,6 +152,33 @@ describe("PluginLoader", () => {
     expect(t.warnings).toEqual([expect.stringContaining("plugin broken is broken")]);
   });
 
+  it("marks a plugin broken when register returns a promise, and handles its rejection", async () => {
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown) => rejections.push(reason);
+    process.on("unhandledRejection", onRejection);
+    try {
+      const source = moduleSource(["late"]).replace(
+        "export function register(host) {",
+        `export async function register(host) {
+          await Promise.resolve();
+          host.errorCodes({ late_error: { exit: 1, retry: "never", meaning: "Late" } });`,
+      );
+      const t = setup([plugin("late", { source }), plugin("healthy")]);
+      await t.loader.load({ all: true }, t.warn);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(t.loader.state("late")).toEqual({
+        state: "broken",
+        reason: expect.stringContaining("register must be synchronous"),
+      });
+      expect(t.loader.state("healthy")).toEqual({ state: "ok" });
+      expect(t.commands.resolveNeutral(["late", "run"])).toBeNull();
+      expect(t.commands.resolveNeutral(["healthy", "run"])).not.toBeNull();
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onRejection);
+    }
+  });
+
   it("does not import an incompatible plugin, and names the side to update", async () => {
     const t = setup([plugin("newer", { sdkVersion: "1.2.0" })]);
     await t.loader.load({ all: false, word: "newer" }, t.warn);

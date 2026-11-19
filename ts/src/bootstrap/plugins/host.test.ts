@@ -337,6 +337,20 @@ describe("registerPlugin", () => {
     expect(() => kept!.errorCodes({ demo_late: ENTRY })).toThrow(/after its registration/);
   });
 
+  it("refuses a register that returns a thenable, and publishes none of its declarations", () => {
+    const t = targets();
+    const before = contents(t);
+    const result = publish(
+      plugin(((host: PluginHost) => {
+        host.chainCommand(spec(["demo", "show"]), "tron", { run });
+        return { then: () => undefined };
+      }) as never),
+      t,
+    );
+    expect(result).toEqual({ ok: false, reason: expect.stringContaining("must be synchronous") });
+    expect(contents(t)).toEqual(before);
+  });
+
   it("runs a plugin command with the plugin context instead of the execution context", async () => {
     const t = targets();
     const seen = vi.fn(async (ctx: object) => Object.keys(ctx));

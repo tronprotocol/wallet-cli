@@ -479,13 +479,29 @@ function stage(
       for (const [key, predicate] of accepted) staged.predicates.set(key, predicate);
     }),
   });
+  let returned: unknown;
   try {
-    register(host);
+    returned = (register as (host: PluginHost) => unknown)(host);
   } finally {
     open = false;
   }
   if (refused !== undefined) throw refused;
+  if (isThenable(returned)) {
+    // Its later declarations throw; the rejection must not reach the process as unhandled.
+    Promise.resolve(returned).catch(() => undefined);
+    throw new Error(
+      `plugin ${name} returned a promise from register; register must be synchronous`,
+    );
+  }
   return staged;
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    (typeof value === "object" || typeof value === "function") &&
+    value !== null &&
+    typeof (value as { then?: unknown }).then === "function"
+  );
 }
 
 function sameEntry(a: ErrorCodeEntry, b: ErrorCodeEntry): boolean {
