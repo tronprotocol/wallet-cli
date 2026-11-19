@@ -121,6 +121,27 @@ describe("pluginCompatibility", () => {
     expect(PLUGIN_SDK_VERSION).toBe("1.1.0");
   });
 
+  it.each(["01.1.0", "1.01.0", "1.1.00", "1.1.0-01", "1.1.0-a..b", "1.1.0+..", "1.1.0-", "1.1.0+"])(
+    "refuses the malformed version %s as a plugin version and as an SDK version",
+    (version) => {
+      const refused = expect.objectContaining({ code: "plugin_invalid" });
+      expect(() => parsePluginManifest(manifest({}, version) as never)).toThrow(refused);
+      expect(() => parsePluginManifest(manifest({ sdkVersion: version }) as never)).toThrow(
+        refused,
+      );
+    },
+  );
+
+  it.each(["1.0.3-beta.1", "1.1.0+build.5", "1.1.0-0.3.7", "1.1.0-x-y.1+001"])(
+    "reads the version %s",
+    (version) => {
+      expect(parsePluginManifest(manifest({ sdkVersion: version }, version))).toMatchObject({
+        version,
+        sdkVersion: version,
+      });
+    },
+  );
+
   it.each(["1.1.0", "1.0.0", "1.1.7", "1.0.3-beta.1", "1.1.0+build.5"])("loads %s", (version) => {
     expect(pluginCompatibility(version)).toEqual({ compatible: true });
   });
@@ -152,6 +173,36 @@ describe("parseRegistrySpec", () => {
     ["@acme/thing", { name: "@acme/thing" }],
   ])("reads %s", (spec, expected) => {
     expect(parseRegistrySpec(spec)).toEqual(expected);
+  });
+
+  it.each(["@scope/-plugin", "x", "a.b_c-d", "@a~b/c", "x".repeat(214)])(
+    "accepts the npm package name %s",
+    (name) => {
+      expect(parseRegistrySpec(name)).toEqual({ name });
+    },
+  );
+
+  it.each([
+    "node_modules",
+    "favicon.ico",
+    "-plugin",
+    ".plugin",
+    "_plugin",
+    "@scope/.plugin",
+    "@scope/_plugin",
+    "@.scope/plugin",
+    "@_scope/plugin",
+    "Plugin",
+    "@scope/Plugin",
+    "plug in",
+    "plug~in",
+    "scope/plugin",
+    "@scope/",
+    "x".repeat(215),
+  ])("refuses %s as a package name", (name) => {
+    expect(() => parseRegistrySpec(name)).toThrow(
+      expect.objectContaining({ code: "invalid_value" }),
+    );
   });
 
   it("refuses ranges and bad names; only an exact version is pinned", () => {

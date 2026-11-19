@@ -20,7 +20,14 @@ export function assertPluginName(name: string): void {
   }
 }
 
-const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+// semver.org 2.0.0: no leading zero in a numeric identifier, no empty identifier.
+const NUMERIC = "(?:0|[1-9]\\d*)";
+const PRERELEASE_ID = `(?:${NUMERIC}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const BUILD_ID = "[0-9A-Za-z-]+";
+const SEMVER = new RegExp(
+  `^${NUMERIC}\\.${NUMERIC}\\.${NUMERIC}` +
+    `(?:-${PRERELEASE_ID}(?:\\.${PRERELEASE_ID})*)?(?:\\+${BUILD_ID}(?:\\.${BUILD_ID})*)?$`,
+);
 const FAMILIES: readonly ChainFamily[] = ["tron", "evm"];
 const MAX_TEXT = 2000;
 
@@ -230,7 +237,18 @@ export interface RegistrySpec {
   readonly version?: string;
 }
 
-const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+// npm's rules for a new package name: lower case, URL-safe, an optional scope, neither part
+// starting with "." or "_", and the special characters ~'!()* only in the scope.
+const PACKAGE_SCOPE = /^@[a-z0-9~'!()*-][a-z0-9._~'!()*-]*$/;
+const PACKAGE_PART = /^[a-z0-9-][a-z0-9._-]*$/;
+const EXCLUDED_PACKAGE_NAMES = new Set(["node_modules", "favicon.ico"]);
+
+function isPackageName(name: string): boolean {
+  if (name.length > 214 || EXCLUDED_PACKAGE_NAMES.has(name)) return false;
+  const slash = name.indexOf("/");
+  if (slash === -1) return !name.startsWith("-") && PACKAGE_PART.test(name);
+  return PACKAGE_SCOPE.test(name.slice(0, slash)) && PACKAGE_PART.test(name.slice(slash + 1));
+}
 const DIST_TAG = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
 
 // An npm package name as npm spells it, with an optional exact version or dist-tag: `pkg`,
@@ -240,7 +258,7 @@ export function parseRegistrySpec(text: string): RegistrySpec {
   const hasVersion = at > 0;
   const name = hasVersion ? text.slice(0, at) : text;
   const version = hasVersion ? text.slice(at + 1) : undefined;
-  if (!PACKAGE_NAME.test(name) || name.length > 214) {
+  if (!isPackageName(name)) {
     throw new UsageError(
       "invalid_value",
       `"${text}" is not a package name, directory or .tgz path`,
