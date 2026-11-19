@@ -524,7 +524,7 @@ describe("host.command", () => {
   it("refuses a path outside the plugin's groups", () => {
     expect(declare(command(["other", "x"]))).toMatchObject({
       ok: false,
-      reason: "plugin demo declares other,x outside its groups",
+      reason: "plugin demo command other x is outside its groups",
     });
   });
 

@@ -430,7 +430,8 @@ function stage(
   }
   const ownsPath = (path: readonly string[]) => {
     if (!Array.isArray(path) || !groups.some((g) => g.name === path[0])) {
-      throw new Error(`plugin ${name} declares ${String(path)} outside its groups`);
+      const words = Array.isArray(path) ? path.join(" ") : String(path);
+      throw new Error(`plugin ${name} command ${words} is outside its groups`);
     }
   };
   const declaredKeys = new Set(plugin.credentials.map((c) => c.key));
