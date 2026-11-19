@@ -160,6 +160,11 @@ function accountAddress(ctx, family) {
   }
 }
 
+// One handler per family, built from the family.
+/** @param {(family: "tron" | "evm") => import("@tron-walletcli/plugin-sdk/cli").PluginFamilyHandler} handler */
+const everyFamily = (handler) =>
+  Object.fromEntries(FAMILIES.map((family) => [family, handler(family)]));
+
 /** @param {import("@tron-walletcli/plugin-sdk").PluginHost} host */
 export function register(host) {
   const services = host.services;
@@ -167,47 +172,50 @@ export function register(host) {
     qaprobe_refused: { exit: 1, retry: "never", meaning: "the QA probe refused the value" },
   });
   host.capabilities({ "qaprobe.read": () => "supported" });
-  const readSpec = {
+  const readCommand = {
     path: [group, "read"],
     network: "optional",
     wallet: "optional",
     auth: "none",
     capability: "qaprobe.read",
     summary: "Echo a value with the selected network and account, or read a token name",
-    baseFields: readFields,
+    fields: readFields,
     examples: [{ cmd: "wallet-cli qaprobe read --value hello" }],
     formatText: (/** @type {any} */ data) =>
       [`value: ${data.value}`, `network: ${data.network}`, `address: ${data.address ?? "-"}`]
         .concat(data.token === undefined ? [] : [`token: ${data.token}`])
         .join("\n"),
   };
-  for (const family of FAMILIES) {
-    host.chainCommand(/** @type {any} */ (readSpec), family, {
-      async run(ctx, net, input) {
-        if (input.value === "failure") {
-          throw new ChainError(
-            "qaprobe_refused",
-            "the probe refuses this value; try qaprobe read --value ok",
-          );
-        }
-        if (input.value === "slow" && !(await sleepWithin(ctx.deadline, 600_000))) {
-          ctx.deadline.assertActive();
-        }
-        const token = input.contract
-          ? await services.contracts[family].call(ctx.deadline, net, input.contract, "name()", [])
-          : undefined;
-        const address = accountAddress(ctx, family);
-        return {
-          value: input.value,
-          network: net.id,
-          ...(address === undefined ? {} : { address }),
-          ...(token ? { token: token.result } : {}),
-          // Text-only data under the reserved key, which the envelope never publishes.
-          view: { echoed: true },
-        };
-      },
-    });
-  }
+  host.command(
+    /** @type {any} */ ({
+      ...readCommand,
+      families: everyFamily((family) => ({
+        async run(ctx, net, input) {
+          if (input.value === "failure") {
+            throw new ChainError(
+              "qaprobe_refused",
+              "the probe refuses this value; try qaprobe read --value ok",
+            );
+          }
+          if (input.value === "slow" && !(await sleepWithin(ctx.deadline, 600_000))) {
+            ctx.deadline.assertActive();
+          }
+          const token = input.contract
+            ? await services.contracts[family].call(ctx.deadline, net, input.contract, "name()", [])
+            : undefined;
+          const address = accountAddress(ctx, family);
+          return {
+            value: input.value,
+            network: net.id,
+            ...(address === undefined ? {} : { address }),
+            ...(token ? { token: token.result } : {}),
+            // Text-only data under the reserved key, which the envelope never publishes.
+            view: { echoed: true },
+          };
+        },
+      })),
+    }),
+  );
   if (VARIANT === "register-failure") {
     try {
       host.capabilities({ "elsewhere.read": () => "supported" });
@@ -215,39 +223,42 @@ export function register(host) {
       // The refusal must fail the registration even though it is caught here.
     }
   }
-  const signSpec = {
+  const signCommand = {
     path: [group, "sign"],
     network: "optional",
     wallet: "optional",
     auth: "required",
     summary: "Sign a message through the host signing service",
-    baseFields: signFields,
+    fields: signFields,
     examples: [{ cmd: "wallet-cli qaprobe sign --message hello" }],
   };
-  for (const family of FAMILIES) {
-    host.chainCommand(/** @type {any} */ (signSpec), family, {
-      async run(ctx, net, input) {
-        const signature = await services.signing.sign(ctx, {
-          network: net,
-          family,
-          payload: { kind: "message", message: input.message },
-        });
-        return {
-          address: services.signing.signerAddress(ctx.activeAccount, family),
-          message: input.message,
-          signature,
-        };
-      },
-    });
-  }
-  const transferSpec = {
+  host.command(
+    /** @type {any} */ ({
+      ...signCommand,
+      families: everyFamily((family) => ({
+        async run(ctx, net, input) {
+          const signature = await services.signing.sign(ctx, {
+            network: net,
+            family,
+            payload: { kind: "message", message: input.message },
+          });
+          return {
+            address: services.signing.signerAddress(ctx.activeAccount, family),
+            message: input.message,
+            signature,
+          };
+        },
+      })),
+    }),
+  );
+  const transferCommand = {
     path: [group, "transfer"],
     network: "optional",
     wallet: "optional",
     auth: "conditional",
     broadcasts: true,
     summary: "Send a token transfer through the host contract service",
-    baseFields: transferFields,
+    fields: transferFields,
     exclusive: [txModeExclusive],
     examples: [{ cmd: "wallet-cli qaprobe transfer --contract T... --to T... --amount 1" }],
   };
@@ -282,17 +293,20 @@ export function register(host) {
         buildOnly: input.buildOnly,
       }),
   };
-  for (const family of FAMILIES) {
-    host.chainCommand(/** @type {any} */ (transferSpec), family, {
-      ...(family === "tron" ? { fields: z.object(tronTxModeFields) } : {}),
-      async run(ctx, net, input) {
-        if (observations) writeFileSync(observations, "");
-        const result = await send[family](ctx, net, input);
-        recordResult(result);
-        return result;
-      },
-    });
-  }
+  host.command(
+    /** @type {any} */ ({
+      ...transferCommand,
+      families: everyFamily((family) => ({
+        ...(family === "tron" ? { fields: z.object(tronTxModeFields) } : {}),
+        async run(ctx, net, input) {
+          if (observations) writeFileSync(observations, "");
+          const result = await send[family](ctx, net, input);
+          recordResult(result);
+          return result;
+        },
+      })),
+    }),
+  );
   host.command({
     path: [group, "credential"],
     network: "none",
@@ -300,7 +314,6 @@ export function register(host) {
     auth: "none",
     summary: "Report whether the probe's credential is configured",
     fields: credentialFields,
-    input: credentialFields,
     examples: [{ cmd: "wallet-cli qaprobe credential --echo" }],
     async run(ctx, _net, input) {
       const value = services.config.credential(CREDENTIAL_KEY);
@@ -315,36 +328,39 @@ export function register(host) {
       };
     },
   });
-  const inspectSpec = {
+  const inspectCommand = {
     path: [group, "inspect"],
     network: "optional",
     wallet: "optional",
     auth: "conditional",
     summary: "Show what the plugin can reach and what the last transfer did",
-    baseFields: inspectFields,
+    fields: inspectFields,
     examples: [{ cmd: "wallet-cli qaprobe inspect --sign" }],
   };
-  for (const family of FAMILIES) {
-    host.chainCommand(/** @type {any} */ (inspectSpec), family, {
-      async run(ctx, net, input) {
-        const signature = input.sign
-          ? await services.signing.sign(ctx, {
-              network: net,
-              family,
-              payload: { kind: "message", message: "qaprobe inspect" },
-            })
-          : undefined;
-        return {
-          imports,
-          context: Object.keys(ctx).sort(),
-          services: Object.keys(services).sort(),
-          signing: Object.keys(services.signing).sort(),
-          host: Object.keys(host).sort(),
-          secretsReachable: secretsReachable([ctx, net, services, host]),
-          observed: observed(),
-          ...(signature === undefined ? {} : { signature }),
-        };
-      },
-    });
-  }
+  host.command(
+    /** @type {any} */ ({
+      ...inspectCommand,
+      families: everyFamily((family) => ({
+        async run(ctx, net, input) {
+          const signature = input.sign
+            ? await services.signing.sign(ctx, {
+                network: net,
+                family,
+                payload: { kind: "message", message: "qaprobe inspect" },
+              })
+            : undefined;
+          return {
+            imports,
+            context: Object.keys(ctx).sort(),
+            services: Object.keys(services).sort(),
+            signing: Object.keys(services.signing).sort(),
+            host: Object.keys(host).sort(),
+            secretsReachable: secretsReachable([ctx, net, services, host]),
+            observed: observed(),
+            ...(signature === undefined ? {} : { signature }),
+          };
+        },
+      })),
+    }),
+  );
 }

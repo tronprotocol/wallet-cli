@@ -1,5 +1,5 @@
 import type { ZodObject, ZodRawShape, RefinementCtx } from "zod";
-import type { NetworkDescriptor } from "../domain/types/index.js";
+import type { ChainFamily, NetworkDescriptor } from "../domain/types/index.js";
 import type { TransactionScope } from "../application/contracts/execution-scope.js";
 import type { ChainSpec, CommandDefinition } from "../adapters/inbound/cli/contracts/command.js";
 
@@ -23,19 +23,41 @@ export const WALLET_MANAGEMENT_FIELDS = [
 
 type WalletManagementField = (typeof WALLET_MANAGEMENT_FIELDS)[number];
 
-export type PluginChainSpec<I = any, O = any> = Omit<ChainSpec<I, O>, WalletManagementField>;
-
-export interface PluginFamilyBinding<I = any, O = any> {
+// One implementation of a command for a chain family.
+export interface PluginFamilyHandler<I = any, O = any> {
   run(ctx: PluginCommandContext, net: NetworkDescriptor, input: I): Promise<O>;
-  // Extra fields merged onto baseFields.
+  // Options only this family has, merged onto the command's fields.
   fields?: ZodObject<ZodRawShape>;
-  // Runs after baseRefine.
+  // Checks only this family has; runs after the command's refine.
   refine?: (value: any, ctx: RefinementCtx) => void;
 }
 
-export interface PluginCommand<I = any, O = any> extends Omit<
-  CommandDefinition<I, O>,
-  WalletManagementField | "run"
-> {
-  run(ctx: PluginCommandContext, net: NetworkDescriptor | undefined, input: I): Promise<O>;
+interface PluginCommandSchema {
+  // The one schema of the command: arity, help, --json-schema and validation derive from it.
+  fields: ZodObject<ZodRawShape>;
+  // Cross-field checks over the parsed fields.
+  refine?: (value: any, ctx: RefinementCtx) => void;
 }
+
+// A command that runs one way; the network is optional and may be absent.
+type PluginRunCommand<I, O> = Omit<
+  CommandDefinition<I, O>,
+  WalletManagementField | "fields" | "input" | "run"
+> &
+  PluginCommandSchema & {
+    run(ctx: PluginCommandContext, net: NetworkDescriptor | undefined, input: I): Promise<O>;
+    families?: never;
+  };
+
+// A command with one handler per chain family it supports; the network is always resolved.
+type PluginFamiliesCommand<I, O> = Omit<
+  ChainSpec<I, O>,
+  WalletManagementField | "baseFields" | "baseRefine"
+> &
+  PluginCommandSchema & {
+    families: Partial<Record<ChainFamily, PluginFamilyHandler<I, O>>>;
+    run?: never;
+  };
+
+// A command of a plugin. It has either one `run`, or one handler per chain family it supports.
+export type PluginCommand<I = any, O = any> = PluginRunCommand<I, O> | PluginFamiliesCommand<I, O>;

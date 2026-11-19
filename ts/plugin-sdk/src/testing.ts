@@ -3,6 +3,9 @@
 // It inlines its own copy of the core, including its own dry-run guard state, so it must never run
 // inside wallet-cli: there the host has published its SDK object, and this module refuses to load.
 import { PLUGIN_SDK_GLOBAL, publishPluginSdk } from "../../src/bootstrap/plugins/sdk-object.js";
+import type { CommandRegistry } from "../../src/adapters/inbound/cli/registry/index.js";
+import { pluginCommandForms } from "../../src/bootstrap/plugins/host.js";
+import type { PluginCommand } from "../../src/plugin-sdk/command.js";
 
 // Set by this module; a test process may evaluate it more than once.
 const TESTING_PROCESS = Symbol.for("wallet-cli.plugin-sdk.testing");
@@ -46,7 +49,6 @@ export { MonotonicClock } from "../../src/application/services/command-deadline.
 export type { EvmGateway } from "../../src/application/ports/chain/evm/evm-gateway.js";
 export type { Signer } from "../../src/domain/types/index.js";
 export { tronHexAddress } from "../../src/domain/address/index.js";
-export type { FamilyBinding } from "../../src/adapters/inbound/cli/contracts/index.js";
 export { CommandRegistry } from "../../src/adapters/inbound/cli/registry/index.js";
 export { neutralInputSchema } from "../../src/adapters/inbound/cli/shell/index.js";
 export { StreamManager } from "../../src/adapters/inbound/cli/stream/index.js";
@@ -59,3 +61,14 @@ export { ConfigLoader, NetworkRegistry } from "../../src/adapters/outbound/confi
 export { createOutputFormatter } from "../../src/adapters/inbound/cli/output/index.js";
 export { Keystore } from "../../src/adapters/outbound/keystore/index.js";
 export { AtomicFileStore } from "../../src/adapters/outbound/persistence/fs/index.js";
+
+// Adds a plugin command to a registry in the form, and with the checks, of `host.command`.
+export function addPluginCommand(registry: CommandRegistry, command: PluginCommand): void {
+  const forms = pluginCommandForms(
+    command,
+    (problem) => new Error(`plugin command ${command.path.join(" ")} ${problem}`),
+  );
+  if ("command" in forms) registry.add(forms.command);
+  else
+    for (const [family, binding] of forms.bindings) registry.addChain(forms.spec, family, binding);
+}

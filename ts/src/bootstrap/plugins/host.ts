@@ -33,7 +33,11 @@ import { camelToKebab } from "../../adapters/inbound/cli/arity/index.js";
 import type { PluginHost } from "../../plugin-sdk/index.js";
 import type { CapabilityPredicate } from "../../plugin-sdk/application.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
-import { WALLET_MANAGEMENT_FIELDS, type PluginCommandContext } from "../../plugin-sdk/command.js";
+import {
+  WALLET_MANAGEMENT_FIELDS,
+  type PluginCommand,
+  type PluginCommandContext,
+} from "../../plugin-sdk/command.js";
 import type {
   PluginEvmGateway,
   PluginGateways,
@@ -346,6 +350,56 @@ function snapshot<T>(value: T): T {
   return Object.freeze(copy) as T;
 }
 
+// The core registry form of a plugin command: one command with `run`, or one spec that every family
+// handler is bound to. Each run receives the plugin context. `refuse` names the problem.
+export function pluginCommandForms(
+  declared: PluginCommand,
+  refuse: (problem: string) => Error,
+  ownsPath: (path: readonly string[]) => void = () => undefined,
+):
+  | { command: CommandDefinition }
+  | { spec: ChainSpec; bindings: readonly [ChainFamily, FamilyBinding][] } {
+  // Checked on a copy, so the plugin cannot change the declaration after the check.
+  const definition = snapshot({ ...declared }) as PluginCommand;
+  ownsPath(definition.path);
+  // `in` also finds a field the declaration inherits.
+  const field = WALLET_MANAGEMENT_FIELDS.find((f) => f in declared);
+  if (field) throw refuse(`sets ${field}`);
+  const { fields, refine, families, run: direct, ...described } = definition;
+  if (families !== undefined && direct !== undefined) throw refuse("has both run and families");
+  const wrap =
+    <I, O>(handler: (ctx: PluginCommandContext, net: any, input: I) => Promise<O>) =>
+    (ctx: ExecutionContext, net: any, input: I) =>
+      handler(pluginCommandContext(ctx), net, input);
+  if (families === undefined) {
+    if (direct === undefined) throw refuse("has neither run nor families");
+    if (typeof direct !== "function") throw refuse("has a run that is not a function");
+    return {
+      command: snapshot({
+        ...(described as Omit<CommandDefinition, "fields" | "input" | "run">),
+        fields,
+        input: refine ? fields.superRefine(refine) : fields,
+        run: wrap(direct),
+      }),
+    };
+  }
+  const entries = typeof families === "object" && families !== null ? Object.entries(families) : [];
+  if (entries.length === 0) throw refuse("has no families");
+  const bindings: [ChainFamily, FamilyBinding][] = [];
+  for (const [family, handler] of entries) {
+    if (!Object.hasOwn(FAMILIES, family)) throw refuse(`names the unknown family ${family}`);
+    if (typeof handler?.run !== "function") throw refuse(`has no run for the family ${family}`);
+    bindings.push([family as ChainFamily, snapshot({ ...handler, run: wrap(handler.run) })]);
+  }
+  // One spec for every family: the registry binds the families of a path to the same object.
+  const spec: ChainSpec = snapshot({
+    ...(described as Omit<ChainSpec, "baseFields" | "baseRefine">),
+    baseFields: fields,
+    ...(refine ? { baseRefine: refine } : {}),
+  });
+  return { spec, bindings };
+}
+
 function stage(
   plugin: PluginDescription,
   register: PluginRegisterFunction,
@@ -378,11 +432,6 @@ function stage(
       throw new Error(`plugin ${name} declares ${String(path)} outside its groups`);
     }
   };
-  // `in` also finds a field the declaration inherits.
-  const noWalletFields = (definition: object, path: readonly string[]) => {
-    const field = WALLET_MANAGEMENT_FIELDS.find((f) => f in definition);
-    if (field) throw new Error(`plugin command ${path.join(" ")} sets ${field}`);
-  };
   const declaredKeys = new Set(plugin.credentials.map((c) => c.key));
   const services = facade<HostServices>({
     ...targets.services,
@@ -396,11 +445,6 @@ function stage(
     }),
   });
   const capabilityPrefixes = [name, ...groups.map((g) => g.name)].map((p) => `${p}.`);
-  const run =
-    <I, O>(handler: (ctx: PluginCommandContext, net: any, input: I) => Promise<O>) =>
-    (ctx: ExecutionContext, net: any, input: I) =>
-      handler(pluginCommandContext(ctx), net, input);
-
   // Rejects duplicate paths within the plugin before anything is published.
   const scratch = new CommandRegistry();
   const staged: StagedPlugin = {
@@ -410,8 +454,8 @@ function stage(
     codes: new Map(),
     predicates: new Map(),
   };
-  // One snapshot per declared spec, so families bound to one spec share it.
-  const specs = new Map<object, ChainSpec>();
+  // The registry keeps commands with `run` and with families apart; a path is used once across both.
+  const paths = new Set<string>();
   let open = true;
   let refused: unknown;
   // Every declaration checks its whole input before it stages any of it. A refusal fails the
@@ -429,25 +473,23 @@ function stage(
     };
   const host: PluginHost = facade<PluginHost>({
     services,
-    command: declare((definition) => {
-      noWalletFields(definition, definition.path);
-      const command: CommandDefinition = snapshot({ ...definition, run: run(definition.run) });
-      ownsPath(command.path);
-      scratch.add(command);
-      staged.commands.push(command);
-    }),
-    chainCommand: declare((declared, family, binding) => {
-      if (!Object.hasOwn(FAMILIES, family)) throw new Error(`unknown family ${family}`);
-      let spec = specs.get(declared);
-      if (spec === undefined) {
-        noWalletFields(declared, declared.path);
-        spec = snapshot({ ...declared }) as ChainSpec;
-        ownsPath(spec.path);
+    command: declare((declared) => {
+      const path = Array.isArray(declared.path) ? declared.path.join(" ") : String(declared.path);
+      const forms = pluginCommandForms(
+        declared,
+        (problem) => new Error(`plugin ${name} command ${path} ${problem}`),
+        ownsPath,
+      );
+      if (paths.has(path)) throw new Error(`plugin ${name} command ${path} is declared twice`);
+      if ("command" in forms) {
+        scratch.add(forms.command);
+        staged.commands.push(forms.command);
+      } else {
+        const { spec, bindings } = forms;
+        for (const [family, binding] of bindings) scratch.addChain(spec, family, binding);
+        for (const [family, binding] of bindings) staged.chains.push({ spec, family, binding });
       }
-      const coreBinding: FamilyBinding = snapshot({ ...binding, run: run(binding.run) });
-      scratch.addChain(spec, family, coreBinding);
-      specs.set(declared, spec);
-      staged.chains.push({ spec, family, binding: coreBinding });
+      paths.add(path);
     }),
     errorCodes: declare((codes) => {
       const accepted = new Map<string, ErrorCodeEntry>();

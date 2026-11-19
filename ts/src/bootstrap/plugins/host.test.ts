@@ -1,7 +1,12 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { z } from "zod";
+import { z, type RefinementCtx } from "zod";
 import { CommandRegistry } from "../../adapters/inbound/cli/registry/index.js";
+import {
+  chainInputSchema,
+  neutralInputSchema,
+  parseInputSchema,
+} from "../../adapters/inbound/cli/shell/index.js";
 import { CapabilityRegistry } from "../../application/services/capability/index.js";
 import { errorCodeEntry, ErrorCodeTable } from "../../domain/errors/codes.js";
 import type { ExecutionContext } from "../../adapters/inbound/cli/contracts/index.js";
@@ -9,7 +14,8 @@ import type { NetworkDescriptor } from "../../domain/types/index.js";
 import type { DispatchCheck } from "../../application/contracts/deadline.js";
 import type { PluginHost } from "../../plugin-sdk/index.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
-import type { PluginChainSpec } from "../../plugin-sdk/cli.js";
+import type { PluginCommand, PluginFamilyHandler } from "../../plugin-sdk/cli.js";
+import type { ChainSpec } from "../../adapters/inbound/cli/contracts/index.js";
 import {
   hostServices,
   pluginCommandContext,
@@ -31,7 +37,7 @@ function targets(): PluginTargets & {
   capabilities: CapabilityRegistry;
 } {
   const commands = new CommandRegistry();
-  commands.addChain(spec(["tx", "send"]), "tron", { run: async () => ({}) });
+  commands.addChain(coreSpec(["tx", "send"]), "tron", { run: async () => ({}) });
   return {
     commands,
     capabilities: new CapabilityRegistry(),
@@ -51,7 +57,7 @@ function contents(t: PluginTargets & { capabilities: CapabilityRegistry }) {
   };
 }
 
-function spec(path: string[]): PluginChainSpec {
+function coreSpec(path: string[]): ChainSpec {
   return {
     path,
     network: "optional",
@@ -59,6 +65,22 @@ function spec(path: string[]): PluginChainSpec {
     auth: "none",
     baseFields: z.object({}),
     examples: [],
+  };
+}
+
+// A plugin command with one handler per family; TRON alone unless the test names the families.
+function command(
+  path: string[],
+  families: Partial<Record<"tron" | "evm", PluginFamilyHandler>> = { tron: { run } },
+): PluginCommand {
+  return {
+    path,
+    network: "optional",
+    wallet: "none",
+    auth: "none",
+    fields: z.object({}),
+    examples: [],
+    families,
   };
 }
 
@@ -90,7 +112,7 @@ describe("registerPlugin", () => {
     const t = targets();
     const result = publish(
       plugin((host) => {
-        host.chainCommand(spec(["demo", "show"]), "tron", { run });
+        host.command(command(["demo", "show"]));
         host.errorCodes({ demo_publish_failed: ENTRY });
         host.capabilities({ "demo.read": () => "unsupported" });
       }),
@@ -108,7 +130,7 @@ describe("registerPlugin", () => {
   it("refuses a command outside the plugin's groups", () => {
     const t = targets();
     const result = publish(
-      plugin((host) => host.chainCommand(spec(["other", "show"]), "tron", { run })),
+      plugin((host) => host.command(command(["other", "show"]))),
       t,
     );
     expect(result).toMatchObject({
@@ -182,7 +204,7 @@ describe("registerPlugin", () => {
     const t = targets();
     const result = publish(
       plugin((host) => {
-        host.chainCommand(spec(["demo", "show"]), "tron", { run });
+        host.command(command(["demo", "show"]));
         host.errorCodes({ demo_partial_failed: ENTRY });
         host.capabilities({ "demo.partial": () => "supported" });
         throw new Error("register failed");
@@ -201,7 +223,7 @@ describe("registerPlugin", () => {
     const before = contents(t);
     const result = publish(
       plugin((host) => {
-        host.chainCommand(spec(["demo", "show"]), "tron", { run });
+        host.command(command(["demo", "show"]));
         host.capabilities({ "demo.read": () => "supported" });
         try {
           host.errorCodes({ demo_caught: ENTRY, timeout: { ...ENTRY } });
@@ -219,15 +241,15 @@ describe("registerPlugin", () => {
   it("publishes what the plugin declared, not what it changed afterwards", () => {
     const t = targets();
     const path = ["demo", "first"];
-    const shared = spec(["demo", "chain"]);
+    const shared = command(["demo", "chain"], { tron: { run }, evm: { run } });
     const result = publish(
       plugin((host) => {
         host.command({ path, network: "none", schema: z.object({}), examples: [], run } as never);
         path[1] = "second";
         host.command({ path, network: "none", schema: z.object({}), examples: [], run } as never);
-        host.chainCommand(shared, "tron", { run });
-        host.chainCommand(shared, "evm", { run });
+        host.command(shared);
         shared.path[1] = "moved";
+        delete shared.families!.evm;
         (shared as { passwordMode?: string }).passwordMode = "verify";
       }),
       t,
@@ -242,10 +264,13 @@ describe("registerPlugin", () => {
   });
 
   it("refuses a wallet-management field the declaration inherits", () => {
-    const inherited = Object.assign(Object.create({ passwordMode: "verify" }), spec(["demo", "x"]));
+    const inherited = Object.assign(
+      Object.create({ passwordMode: "verify" }),
+      command(["demo", "x"]),
+    );
     expect(
       publish(
-        plugin((host) => host.chainCommand(inherited, "tron", { run })),
+        plugin((host) => host.command(inherited)),
         targets(),
       ),
     ).toMatchObject({ ok: false, reason: expect.stringContaining("passwordMode") });
@@ -271,7 +296,7 @@ describe("registerPlugin", () => {
     const t = targets();
     const result = publish(
       plugin((host) => {
-        host.chainCommand(spec(["demo", "show"]), "tron", { run });
+        host.command(command(["demo", "show"]));
         host.capabilities({
           "demo.read": (network) => {
             if (network.id === "tron:2") throw new Error("bad demo block");
@@ -322,9 +347,7 @@ describe("registerPlugin", () => {
     expect(
       publish(
         plugin((host) =>
-          host.chainCommand({ ...spec(["demo", "x"]), passwordMode: "verify" } as never, "tron", {
-            run,
-          }),
+          host.command({ ...command(["demo", "x"]), passwordMode: "verify" } as never),
         ),
         targets(),
       ),
@@ -342,7 +365,7 @@ describe("registerPlugin", () => {
     const before = contents(t);
     const result = publish(
       plugin(((host: PluginHost) => {
-        host.chainCommand(spec(["demo", "show"]), "tron", { run });
+        host.command(command(["demo", "show"]));
         return { then: () => undefined };
       }) as never),
       t,
@@ -355,7 +378,7 @@ describe("registerPlugin", () => {
     const t = targets();
     const seen = vi.fn(async (ctx: object) => Object.keys(ctx));
     publish(
-      plugin((host) => host.chainCommand(spec(["demo", "show"]), "tron", { run: seen })),
+      plugin((host) => host.command(command(["demo", "show"], { tron: { run: seen } }))),
       t,
     );
     const ctx = executionContext();
@@ -363,6 +386,182 @@ describe("registerPlugin", () => {
       .resolveChain(["demo", "show"])!
       .families.tron!.run(ctx, {} as NetworkDescriptor, {});
     expect(result).toEqual(CONTEXT_MEMBERS);
+  });
+});
+
+describe("host.command", () => {
+  const declare = (definition: PluginCommand) =>
+    publish(
+      plugin((host) => host.command(definition)),
+      targets(),
+    );
+
+  it("merges a family's fields onto the command's and hands the parsed input to its handler", async () => {
+    const t = targets();
+    const seen = vi.fn(async (_ctx: object, _net: NetworkDescriptor, input: object) => input);
+    const definition = {
+      ...command(["demo", "show"], {
+        tron: { fields: z.object({ memo: z.string() }), run: seen },
+      }),
+      fields: z.object({ value: z.string() }),
+    };
+    expect(
+      publish(
+        plugin((host) => host.command(definition)),
+        t,
+      ),
+    ).toEqual({ ok: true });
+    const chain = t.commands.resolveChain(["demo", "show"])!;
+    const { input } = chainInputSchema(chain.spec, chain.families.tron!);
+    const parsed = parseInputSchema(input, { value: "a", memo: "b" });
+    await chain.families.tron!.run(executionContext(), {} as NetworkDescriptor, parsed);
+    expect(seen.mock.calls[0]![2]).toEqual({ value: "a", memo: "b" });
+  });
+
+  it("runs the command's refine before the family's", () => {
+    const t = targets();
+    const issue = (message: string) => (_value: unknown, ctx: RefinementCtx) =>
+      ctx.addIssue({ code: "custom", message });
+    publish(
+      plugin((host) =>
+        host.command({
+          ...command(["demo", "show"], { tron: { run, refine: issue("family") } }),
+          refine: issue("command"),
+        }),
+      ),
+      t,
+    );
+    const chain = t.commands.resolveChain(["demo", "show"])!;
+    const { input } = chainInputSchema(chain.spec, chain.families.tron!);
+    const result = input.safeParse({});
+    expect(result.success).toBe(false);
+    expect(result.error!.issues.map((i) => i.message)).toEqual(["command", "family"]);
+  });
+
+  it("applies the refine of a command with run before its exclusive groups", () => {
+    const t = targets();
+    publish(
+      plugin((host) =>
+        host.command({
+          path: ["demo", "show"],
+          network: "none",
+          wallet: "none",
+          auth: "none",
+          fields: z.object({ a: z.string().optional(), b: z.string().optional() }),
+          refine: (_value, ctx) => ctx.addIssue({ code: "custom", message: "refine" }),
+          exclusive: [{ label: "a or b", flags: ["a", "b"], select: "at-most-one" }],
+          examples: [],
+          run,
+        }),
+      ),
+      t,
+    );
+    const cmd = t.commands.resolveNeutral(["demo", "show"])!;
+    const result = neutralInputSchema(cmd).safeParse({ a: "1", b: "2" });
+    expect(result.error!.issues[0]!.message).toBe("refine");
+  });
+
+  it("binds every family of one declaration to one command", () => {
+    const t = targets();
+    publish(
+      plugin((host) => host.command(command(["demo", "show"], { tron: { run }, evm: { run } }))),
+      t,
+    );
+    const chain = t.commands.resolveChain(["demo", "show"])!;
+    expect(Object.keys(chain.families)).toEqual(["tron", "evm"]);
+  });
+
+  it.each<[string, PluginCommand, string]>([
+    [
+      "both run and families",
+      { ...command(["demo", "x"]), run } as never,
+      "has both run and families",
+    ],
+    [
+      "neither",
+      { ...command(["demo", "x"]), families: undefined } as never,
+      "has neither run nor families",
+    ],
+    ["an empty families", command(["demo", "x"], {}), "has no families"],
+    [
+      "an unknown family",
+      command(["demo", "x"], { solana: { run } } as never),
+      "names the unknown family solana",
+    ],
+    [
+      "a run that is not a function",
+      { ...command(["demo", "x"]), families: undefined, run: "go" } as never,
+      "has a run that is not a function",
+    ],
+    [
+      "a handler without run",
+      command(["demo", "x"], { tron: {} } as never),
+      "has no run for the family tron",
+    ],
+    [
+      "a wallet field",
+      { ...command(["demo", "x"]), interactive: true } as never,
+      "sets interactive",
+    ],
+  ])("refuses a command with %s, naming the plugin and the command", (_, definition, problem) => {
+    expect(declare(definition)).toEqual({
+      ok: false,
+      reason: `plugin demo command demo x ${problem}`,
+    });
+  });
+
+  it("refuses a path outside the plugin's groups", () => {
+    expect(declare(command(["other", "x"]))).toMatchObject({
+      ok: false,
+      reason: "plugin demo declares other,x outside its groups",
+    });
+  });
+
+  it("refuses a path declared twice, also once with run and once with families", () => {
+    const neutral = {
+      path: ["demo", "x"],
+      network: "none",
+      wallet: "none",
+      auth: "none",
+      fields: z.object({}),
+      examples: [],
+      run,
+    } satisfies PluginCommand;
+    for (const [first, second] of [
+      [command(["demo", "x"]), command(["demo", "x"])],
+      [neutral, command(["demo", "x"])],
+      [command(["demo", "x"]), neutral],
+    ] as const) {
+      const t = targets();
+      const before = contents(t);
+      const result = publish(
+        plugin((host) => {
+          host.command(first);
+          host.command(second);
+        }),
+        t,
+      );
+      expect(result).toEqual({ ok: false, reason: "plugin demo command demo x is declared twice" });
+      expect(contents(t)).toEqual(before);
+    }
+  });
+
+  it("fails a plugin that catches a refused command", () => {
+    const t = targets();
+    const before = contents(t);
+    const result = publish(
+      plugin((host) => {
+        host.command(command(["demo", "show"]));
+        try {
+          host.command(command(["demo", "x"], {}));
+        } catch {
+          // the plugin ignores the refusal
+        }
+      }),
+      t,
+    );
+    expect(result).toEqual({ ok: false, reason: "plugin demo command demo x has no families" });
+    expect(contents(t)).toEqual(before);
   });
 });
 
@@ -656,7 +855,7 @@ describe("objects handed to a plugin", () => {
       plugin((host) => (members = reachable(host))),
       targets(),
     );
-    expect(members).toEqual(["services", "command", "chainCommand", "errorCodes", "capabilities"]);
+    expect(members).toEqual(["services", "command", "errorCodes", "capabilities"]);
   });
 });
 

@@ -76,7 +76,6 @@ export function register(host: PluginHost): void {
     auth: "none",
     summary: "Greet someone",
     fields,
-    input: fields,
     examples: [{ cmd: "wallet-cli hello greet --name Ada" }],
     formatText: (data: { greeting: string }) => data.greeting,
     run: async (_ctx, _network, input) => ({ greeting: `hello, ${input.name}` }),
@@ -87,6 +86,42 @@ export function register(host: PluginHost): void {
 `register` is synchronous and only declares: commands, error codes and capability predicates, through
 `host`. It performs no I/O. A command returns its result and the core prints it; a plugin does not write
 to stdout or stderr. Capability keys start with the plugin name or a group word, followed by a dot.
+
+### Commands
+
+`host.command(definition)` declares one command. `fields` is its one schema: arity, help, `--json-schema`
+and validation come from it. An optional `refine(value, ctx)` adds checks across fields. A command then
+has one of two forms:
+
+- `run(ctx, network, input)`: one implementation. `network` is `"none"` or `"optional"`, and the network
+  passed to `run` is `undefined` when none is selected. `refine` runs before the `exclusive` groups. Only this form takes
+  `requiresAfterAuth` and `commandIdFor`.
+- `families`: one handler per chain family it supports, for example `{ tron: { run }, evm: { run } }`,
+  all in the same declaration. `network` is `"optional"`, and the core resolves the network and runs the
+  handler of its family. A handler may add `fields`, merged onto the command's, and a `refine`. The
+  `exclusive` groups are checked first, then the command's `refine`, then the handler's. Only this form takes `rejectsAccount`, `rejectsWaitWith` and `stdinFamily`.
+
+```ts
+host.command({
+  path: ["hello", "balance"],
+  network: "optional",
+  wallet: "optional",
+  auth: "none",
+  summary: "Show a greeting with the account's chain",
+  fields: z.object({}),
+  examples: [{ cmd: "wallet-cli hello balance --network nile" }],
+  families: {
+    tron: { run: async (_ctx, network) => ({ chain: network.id }) },
+    evm: { run: async (_ctx, network) => ({ chain: network.id }) },
+  },
+});
+```
+
+`PluginCommand<I, O>` and `PluginFamilyHandler<I, O>` take the input and result types as parameters; they
+are not inferred from `fields`. The host refuses the whole plugin, naming the plugin and the command, for a
+declaration with both `run` and `families` or neither, an empty `families`, an unknown family, a `run` or
+handler `run` that is not a function, a wallet management field, a path outside the plugin's groups, or a
+path declared twice.
 
 `build.mjs` bundles the module with its dependencies, keeps the four runtime entries external, and then
 stamps the manifest:
@@ -192,7 +227,8 @@ own copy of the core, so it is for tests only:
   Node takes `--conditions=wallet-cli-testing`. Without the condition, Node and bundlers cannot resolve it.
   Its type declarations resolve without the condition, so test files type-check.
 - A test calls `register` with a host it builds, or reads the manifest with `readFileSync` to check the
-  descriptions it holds.
+  descriptions it holds. `addPluginCommand(registry, command)` adds a command to a `CommandRegistry` in the
+  form, and with the checks, of `host.command`.
 - A plugin bundle must not include it. Its dry-run guard and signing service would be a second copy, not
   the host's. Make the production build refuse the import. Inside wallet-cli, where the host has published
   its SDK object, the module throws when it is loaded.

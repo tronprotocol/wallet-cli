@@ -1,11 +1,6 @@
 // Command types, schema fields and the text kit.
 export { z } from "zod";
-export type {
-  PluginChainSpec,
-  PluginCommand,
-  PluginCommandContext,
-  PluginFamilyBinding,
-} from "./command.js";
+export type { PluginCommand, PluginCommandContext, PluginFamilyHandler } from "./command.js";
 export type {
   ExclusiveGroup,
   TextFormatter,
