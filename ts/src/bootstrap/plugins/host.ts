@@ -485,14 +485,14 @@ function stage(
   } finally {
     open = false;
   }
-  if (refused !== undefined) throw refused;
   if (isThenable(returned)) {
-    // Its later declarations throw; the rejection must not reach the process as unhandled.
+    // It rejects when a declaration was or is later refused; that must not reach the process as unhandled.
     Promise.resolve(returned).catch(() => undefined);
     throw new Error(
       `plugin ${name} returned a promise from register; register must be synchronous`,
     );
   }
+  if (refused !== undefined) throw refused;
   return staged;
 }
 
