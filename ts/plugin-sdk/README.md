@@ -210,8 +210,9 @@ The package contains a runtime module for each of the four entries, which reads 
 the core's answer to the import.
 
 `@tron-walletcli/plugin-sdk/testing` publishes the real plugin SDK in a test process and exports the core
-pieces that plugin tests construct (pipeline, signing service, broadcast guard and others). It inlines its
-own copy of the core, so it is for tests only:
+pieces that plugin tests construct (pipeline, signing service, broadcast guard and others). The core types
+that `/application` narrows have their own names here: `CoreSigningService`, `TronGatewayPort` and
+`EvmGatewayPort`. It inlines its own copy of the core, so it is for tests only:
 
 - It resolves only under the `wallet-cli-testing` export condition. A test runner opts in, for example in
   Vitest:

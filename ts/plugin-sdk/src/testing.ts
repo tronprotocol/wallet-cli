@@ -23,7 +23,7 @@ export {
   TxPipeline,
   type TronTxPipelineParams,
 } from "../../src/application/services/pipeline/index.js";
-export { SigningService } from "../../src/application/services/signing/signing-service.js";
+export { SigningService as CoreSigningService } from "../../src/application/services/signing/signing-service.js";
 export { PluginSigning as HostSigning } from "../../src/application/services/plugins/plugin-signing.js";
 export { TronContractCalls } from "../../src/application/services/plugins/tron-contract-calls.js";
 export {
@@ -31,7 +31,7 @@ export {
   processBroadcastGuard,
 } from "../../src/application/services/broadcast-guard.js";
 export type { ChainGatewayProvider } from "../../src/application/ports/chain/gateway-provider.js";
-export type { TronGateway } from "../../src/application/ports/chain/tron/tron-gateway.js";
+export type { TronGateway as TronGatewayPort } from "../../src/application/ports/chain/tron/tron-gateway.js";
 export { SignerResolver } from "../../src/application/services/signer/index.js";
 export type { ExecutionContext } from "../../src/adapters/inbound/cli/contracts/execution-context.js";
 export {
@@ -46,7 +46,7 @@ export {
   expiringCheck,
 } from "../../src/adapters/outbound/http/__test-support__/dispatch.js";
 export { MonotonicClock } from "../../src/application/services/command-deadline.js";
-export type { EvmGateway } from "../../src/application/ports/chain/evm/evm-gateway.js";
+export type { EvmGateway as EvmGatewayPort } from "../../src/application/ports/chain/evm/evm-gateway.js";
 export type { Signer } from "../../src/domain/types/index.js";
 export { tronHexAddress } from "../../src/domain/address/index.js";
 export { CommandRegistry } from "../../src/adapters/inbound/cli/registry/index.js";
