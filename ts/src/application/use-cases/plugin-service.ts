@@ -6,6 +6,7 @@ import {
   UsageError,
 } from "../../domain/errors/index.js";
 import {
+  assertPluginName,
   incompatiblePlugin,
   isPinned,
   parsePluginManifest,
@@ -169,6 +170,7 @@ export class PluginService {
     name: string | undefined,
     deadline: ExecutionDeadline,
   ): Promise<PluginUpdateResult[]> {
+    if (name !== undefined) assertPluginName(name);
     const check = requestDispatchCheck(deadline);
     const stored = this.store.list().sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
     const selected = name === undefined ? stored : stored.filter((s) => nameOf(s) === name);
@@ -205,6 +207,7 @@ export class PluginService {
   }
 
   remove(name: string): PluginRemoveResult {
+    assertPluginName(name);
     return this.store.update(name, (installed) => {
       const stored = installed.find((s) => nameOf(s) === name);
       if (stored === undefined) throw notInstalled(name);

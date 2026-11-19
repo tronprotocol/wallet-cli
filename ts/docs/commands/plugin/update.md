@@ -62,7 +62,7 @@ wallet-cli plugin update -o json
 
 ## Exit status
 
-`0` every plugin updated or unchanged · `1` execution failure (`plugin_invalid`, `plugin_incompatible`, `plugin_integrity`, `not_found`, `provider_error` / `provider_rate_limited` / `timeout`, `io_error`) · `2` usage error (`plugin_not_installed`, `plugin_conflict` — the plugin is built in, a command group of the new version is taken, or the installed plugin changed during the update).
+`0` every plugin updated or unchanged · `1` execution failure (`plugin_invalid`, `plugin_incompatible`, `plugin_integrity`, `not_found`, `provider_error` / `provider_rate_limited` / `timeout`, `io_error`) · `2` usage error (`invalid_value` — the name is not a plugin name; `plugin_not_installed`; `plugin_conflict` — a command group of the new version is taken, the source now holds another plugin, or the installed plugin changed during the update).
 
 ## See also
 

@@ -161,7 +161,7 @@ export const ERROR_CODES = {
   contract_not_found: { exit: 1, retry: "never", meaning: "no contract at that address" },
   not_contract_deployer: { exit: 1, retry: "never", meaning: "the account did not deploy this contract" },
 
-  plugin_conflict: { exit: 2, retry: "never", meaning: "the plugin's name or command group is taken, already installed, or built in" },
+  plugin_conflict: { exit: 2, retry: "never", meaning: "a plugin of that name is already installed, a command group belongs to wallet-cli or another installed plugin, or the plugin changed while it was being updated" },
   plugin_not_installed: { exit: 2, retry: "never", meaning: "no installed plugin by that name" },
   plugin_invalid: { exit: 1, retry: "never", meaning: "the plugin package is malformed, incomplete, or holds an unsafe archive entry" },
   plugin_incompatible: { exit: 1, retry: "never", meaning: "the plugin was built with a plugin SDK version this wallet-cli does not support" },

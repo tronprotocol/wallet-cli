@@ -713,7 +713,7 @@
     "plugin_conflict": {
       "exit": 2,
       "retry": "never",
-      "meaning": "the plugin's name or command group is taken, already installed, or built in"
+      "meaning": "a plugin of that name is already installed, a command group belongs to wallet-cli or another installed plugin, or the plugin changed while it was being updated"
     },
     "plugin_not_installed": {
       "exit": 2,
@@ -4041,7 +4041,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "installed plugin to remove"
+            "description": "installed name of the plugin to remove, as plugin list shows it"
           }
         },
         "required": [
@@ -4073,7 +4073,7 @@
         "type": "object",
         "properties": {
           "name": {
-            "description": "installed plugin to update; omit to update all",
+            "description": "installed name of the plugin to update, as plugin list shows it; omit to update all",
             "type": "string",
             "minLength": 1
           }

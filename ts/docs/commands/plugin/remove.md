@@ -52,7 +52,7 @@ wallet-cli plugin remove sunpump -o json
 
 ## Exit status
 
-`0` success · `1` execution failure (`io_error` — the plugin could not be removed, or it was removed and the change could not be confirmed on disk; the message says which) · `2` usage error (`plugin_not_installed`, `plugin_conflict` — the plugin is built in).
+`0` success · `1` execution failure (`io_error` — the plugin could not be removed, or it was removed and the change could not be confirmed on disk; the message says which) · `2` usage error (`invalid_value` — the name is not a plugin name; `plugin_not_installed`).
 
 ## See also
 

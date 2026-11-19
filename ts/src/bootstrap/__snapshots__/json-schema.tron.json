@@ -713,7 +713,7 @@
     "plugin_conflict": {
       "exit": 2,
       "retry": "never",
-      "meaning": "the plugin's name or command group is taken, already installed, or built in"
+      "meaning": "a plugin of that name is already installed, a command group belongs to wallet-cli or another installed plugin, or the plugin changed while it was being updated"
     },
     "plugin_not_installed": {
       "exit": 2,

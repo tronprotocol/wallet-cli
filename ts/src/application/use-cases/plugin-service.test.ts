@@ -252,6 +252,19 @@ describe("PluginService.update and remove", () => {
     });
   });
 
+  it.each(["../x", "Demo", "@example/plugin-demo", "a".repeat(65)])(
+    "refuses %s as a name to update or remove",
+    async (name) => {
+      const { service } = setup({});
+      expect(() => service.remove(name)).toThrow(
+        expect.objectContaining({ code: "invalid_value" }),
+      );
+      await expect(service.update(name, DEADLINE)).rejects.toMatchObject({
+        code: "invalid_value",
+      });
+    },
+  );
+
   it("refuses a name that is not installed", async () => {
     const { service } = setup({});
     expect(() => service.remove("demo")).toThrow(

@@ -140,7 +140,13 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
   } satisfies CommandDefinition<z.infer<typeof empty>, PluginListEntry[]>);
 
   const updateFields = z.object({
-    name: z.string().min(1).optional().describe("installed plugin to update; omit to update all"),
+    name: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "installed name of the plugin to update, as plugin list shows it; omit to update all",
+      ),
   });
   registry.add({
     path: ["plugin", "update"],
@@ -159,7 +165,10 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
   } satisfies CommandDefinition<z.infer<typeof updateFields>, PluginUpdateResult[]>);
 
   const removeFields = z.object({
-    name: z.string().min(1).describe("installed plugin to remove"),
+    name: z
+      .string()
+      .min(1)
+      .describe("installed name of the plugin to remove, as plugin list shows it"),
   });
   registry.add({
     path: ["plugin", "remove"],
