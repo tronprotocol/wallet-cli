@@ -15,7 +15,7 @@ export interface InstalledPlugin {
   readonly entryPath: string;
   readonly source: PluginSourceRecord;
   readonly integrity?: string;
-  // Hex SHA-256 of the entry file; an update with the same version and digest changes nothing.
+  // Hex SHA-256 of the entry file.
   readonly entrySha256: string;
   // ISO 8601.
   readonly installedAt: string;

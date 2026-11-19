@@ -13,7 +13,7 @@ wallet-cli plugin update [<name>] [options]
 Fetches each installed plugin again from the source it was installed from: the registry package, the local directory, or the local archive. The new package passes the same checks as an install.
 
 - A registry package installed with an exact version is pinned and stays unchanged. To move it, remove it and install the version you want.
-- A plugin whose source yields the same build is reported as `unchanged`.
+- A plugin whose source yields the same version, the same entry file and the same manifest description (groups, credentials, SDK version) is reported as `unchanged`. A change to any of them is published, also with the same version.
 - An update replaces the plugin in one step. A failure before that step leaves the installed version in place. A failure after it is reported, and the new version is installed (`incomplete` below).
 - If the installed plugin changed while its update was being fetched (removed, or reinstalled from another source), the update is refused with `plugin_conflict`. If it was removed, install it again; otherwise run the update again.
 

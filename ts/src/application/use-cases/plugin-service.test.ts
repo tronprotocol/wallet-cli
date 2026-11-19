@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { FilePluginStore, type StoreFileOps } from "../../adapters/outbound/plugins/store.js";
 import { AtomicFileStore } from "../../adapters/outbound/persistence/fs/index.js";
 import type { PluginPackage, PluginSource } from "../ports/plugin-source.js";
+import type { InstalledPlugin } from "../ports/plugin-store.js";
 import type { ExecutionDeadline } from "../contracts/deadline.js";
 import { PLUGIN_SDK_VERSION } from "../../domain/plugins/index.js";
 import { PLUGIN_TRUST_NOTICE, PluginService, type PluginInstallSource } from "./plugin-service.js";
@@ -36,6 +37,9 @@ interface Spec {
   groups?: string[];
   sdkVersion?: string;
   entry?: string | null;
+  summary?: string;
+  families?: string[];
+  credentials?: { key: string; summary: string }[];
 }
 
 function pkg(
@@ -55,7 +59,12 @@ function pkg(
           name: spec.name ?? "demo",
           sdkVersion: spec.sdkVersion ?? PLUGIN_SDK_VERSION,
           entry: "dist/index.mjs",
-          groups: (spec.groups ?? ["demo"]).map((name) => ({ name, summary: "S", families: [] })),
+          groups: (spec.groups ?? ["demo"]).map((name) => ({
+            name,
+            summary: spec.summary ?? "S",
+            families: spec.families ?? [],
+          })),
+          ...(spec.credentials === undefined ? {} : { credentials: spec.credentials }),
         },
       },
     },
@@ -212,6 +221,34 @@ describe("PluginService.update and remove", () => {
       { name: "demo", status: "updated", from: "1.0.0", to: "1.1.0" },
     ]);
   });
+
+  it.each<[string, Spec, (p: InstalledPlugin) => unknown, unknown]>([
+    ["a group summary", { summary: "New help" }, (p) => p.groups[0]!.summary, "New help"],
+    ["the families", { families: ["tron"] }, (p) => p.groups[0]!.families, ["tron"]],
+    [
+      "the credentials",
+      { credentials: [{ key: "demoKey", summary: "Demo key" }] },
+      (p) => p.credentials,
+      [{ key: "demoKey", summary: "Demo key" }],
+    ],
+    ["the SDK version", { sdkVersion: "1.0.0" }, (p) => p.sdkVersion, "1.0.0"],
+  ])(
+    "publishes a change of %s with the same entry and version",
+    async (_label, change, read, expected) => {
+      let spec: Spec = {};
+      const { service, store } = setup({ "/p": () => pkg(spec) });
+      await service.install(dir("/p"), "", DEADLINE);
+      spec = change;
+      expect(await service.update("demo", DEADLINE)).toEqual([
+        { name: "demo", status: "updated", from: "1.0.0", to: "1.0.0" },
+      ]);
+      const [stored] = store.list();
+      expect(stored?.state === "installed" && read(stored.plugin)).toEqual(expected);
+      expect(await service.update("demo", DEADLINE)).toEqual([
+        { name: "demo", status: "unchanged", version: "1.0.0" },
+      ]);
+    },
+  );
 
   it("does not fetch a registry package pinned to an exact version", async () => {
     const { service, source } = setup({

@@ -257,10 +257,7 @@ export class PluginService {
             `plugin ${current.name} changed while it was being updated; run plugin update ${current.name} again`,
           );
         }
-        if (
-          stored.plugin.version === record.version &&
-          stored.plugin.entrySha256 === record.entrySha256
-        ) {
+        if (sameContent(stored.plugin, record)) {
           return {
             change: { kind: "none" },
             result: { name: current.name, status: "unchanged", version: current.version },
@@ -344,12 +341,29 @@ function isCommitted(error: CliError): boolean {
   return details?.committed === true;
 }
 
+type PluginContent = Pick<
+  InstalledPlugin,
+  "name" | "version" | "sdkVersion" | "groups" | "credentials" | "entrySha256"
+>;
+
+// The manifest's description and the entry bytes; where and when the plugin was installed is left out.
+function sameContent(a: PluginContent, b: PluginContent): boolean {
+  return JSON.stringify(contentKey(a)) === JSON.stringify(contentKey(b));
+}
+
+function contentKey(p: PluginContent): readonly unknown[] {
+  return [
+    p.name,
+    p.version,
+    p.sdkVersion,
+    p.entrySha256,
+    p.groups.map((g) => [g.name, g.summary, g.description ?? null, [...g.families]]),
+    p.credentials.map((c) => [c.key, c.summary]),
+  ];
+}
+
 function sameInstallation(a: InstalledPlugin, b: InstalledPlugin): boolean {
-  return (
-    a.version === b.version &&
-    a.entrySha256 === b.entrySha256 &&
-    JSON.stringify(a.source) === JSON.stringify(b.source)
-  );
+  return sameContent(a, b) && JSON.stringify(a.source) === JSON.stringify(b.source);
 }
 
 function nameOf(stored: StoredPlugin): string {
