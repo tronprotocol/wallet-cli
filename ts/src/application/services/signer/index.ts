@@ -47,7 +47,7 @@ export class SignerResolver {
     }
   }
 
-  /** Preflight credentials before creating an external payment order. */
+  /** Unlocks a software signer before the command's network work starts. */
   prepare(refOrLabel: string, family: ChainFamily): void {
     this.assertCanSign(refOrLabel, family);
     const signer = this.resolve(refOrLabel, family);
