@@ -141,7 +141,7 @@ describe("every registered positional command rejects its --<field> spelling", (
       "exchange withdraw",
       "import keystore",
       "plugin install",
-      "plugin remove",
+      "plugin uninstall",
       "plugin update",
       "proposal approve",
       "proposal delete",

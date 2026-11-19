@@ -332,7 +332,7 @@ describe("FilePluginStore", () => {
     expect(installed(store().list())[0]?.version).toBe("2.0.0");
   });
 
-  it("reports a failure after the unlink as removed, and the next read sees no plugin", () => {
+  it("reports a failure after the unlink as uninstalled, and the next read sees no plugin", () => {
     store().update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
     let unlinked = false;
     const failing = observed((op) => {
@@ -344,7 +344,7 @@ describe("FilePluginStore", () => {
     ).toThrow(
       expect.objectContaining({
         code: "io_error",
-        message: expect.stringContaining("demo is removed"),
+        message: expect.stringContaining("demo is uninstalled"),
         details: expect.objectContaining({ committed: true }),
       }),
     );

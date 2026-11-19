@@ -139,3 +139,18 @@ describe("plugin install text", () => {
     ]);
   });
 });
+
+describe("plugin uninstall text", () => {
+  it("names the plugin and its version, and only the name when the installation had none", () => {
+    const registry = new CommandRegistry();
+    registerPluginCommands(registry, {} as PluginService);
+    const uninstall = registry.resolveNeutral(["plugin", "uninstall"])!;
+    expect(
+      uninstall.formatText!({ name: "example", version: "1.2.0", uninstalled: true }, {} as never),
+    ).toBe("uninstalled example 1.2.0");
+    expect(uninstall.formatText!({ name: "lost", uninstalled: true }, {} as never)).toBe(
+      "uninstalled lost",
+    );
+    expect(registry.resolveNeutral(["plugin", "remove"])).toBeNull();
+  });
+});

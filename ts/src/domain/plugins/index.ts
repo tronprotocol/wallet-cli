@@ -10,7 +10,7 @@ export const PLUGIN_SDK_VERSION = "1.1.0";
 // Plugin names and command group words; a name is also the install directory name.
 export const PLUGIN_WORD = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-// The name `plugin update` and `plugin remove` take: the installed name, not a path or a package.
+// The name `plugin update` and `plugin uninstall` take: the installed name, not a path or a package.
 export function assertPluginName(name: string): void {
   if (!PLUGIN_WORD.test(name)) {
     throw new UsageError(

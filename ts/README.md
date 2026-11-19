@@ -180,7 +180,7 @@ More command groups are added by plugins. SunSwap (swaps and V2/V3/V4 liquidity)
 
 | Command | Description |
 |---|---|
-| [`plugin`](docs/commands/plugin/index.md) | Install, list, update and remove plugins ([install](docs/commands/plugin/install.md) · [list](docs/commands/plugin/list.md) · [update](docs/commands/plugin/update.md) · [remove](docs/commands/plugin/remove.md)) |
+| [`plugin`](docs/commands/plugin/index.md) | Install, list, update and uninstall plugins ([install](docs/commands/plugin/install.md) · [list](docs/commands/plugin/list.md) · [update](docs/commands/plugin/update.md) · [uninstall](docs/commands/plugin/uninstall.md)) |
 
 ### Local tools and configuration
 

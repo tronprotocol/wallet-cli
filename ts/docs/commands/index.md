@@ -168,7 +168,7 @@ The catalog is the authority on all of this: `wallet-cli --json-schema` reports 
 | `plugin install` | [plugin/install.md](plugin/install.md) |
 | `plugin list` | [plugin/list.md](plugin/list.md) |
 | `plugin update` | [plugin/update.md](plugin/update.md) |
-| `plugin remove` | [plugin/remove.md](plugin/remove.md) |
+| `plugin uninstall` | [plugin/uninstall.md](plugin/uninstall.md) |
 
 The command groups of an installed plugin are documented by the plugin. Their `--help` and their entries in `wallet-cli --json-schema` are available once the plugin is installed. See the [plugin guide](../guide/plugins.md).
 

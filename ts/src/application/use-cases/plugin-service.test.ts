@@ -208,7 +208,7 @@ describe("PluginService.install", () => {
   });
 });
 
-describe("PluginService.update and remove", () => {
+describe("PluginService.update and uninstall", () => {
   it("updates from the recorded source and reports unchanged when nothing changed", async () => {
     let version = "1.0.0";
     const { service } = setup({ "/p": () => pkg({ version }) });
@@ -290,10 +290,10 @@ describe("PluginService.update and remove", () => {
   });
 
   it.each(["../x", "Demo", "@example/plugin-demo", "a".repeat(65)])(
-    "refuses %s as a name to update or remove",
+    "refuses %s as a name to update or uninstall",
     async (name) => {
       const { service } = setup({});
-      expect(() => service.remove(name)).toThrow(
+      expect(() => service.uninstall(name)).toThrow(
         expect.objectContaining({ code: "invalid_value" }),
       );
       await expect(service.update(name, DEADLINE)).rejects.toMatchObject({
@@ -304,7 +304,7 @@ describe("PluginService.update and remove", () => {
 
   it("refuses a name that is not installed", async () => {
     const { service } = setup({});
-    expect(() => service.remove("demo")).toThrow(
+    expect(() => service.uninstall("demo")).toThrow(
       expect.objectContaining({ code: "plugin_not_installed" }),
     );
     await expect(service.update("demo", DEADLINE)).rejects.toMatchObject({
@@ -312,15 +312,19 @@ describe("PluginService.update and remove", () => {
     });
   });
 
-  it("updates nothing when nothing is installed, and removes an installed plugin", async () => {
+  it("updates nothing when nothing is installed, and uninstalls an installed plugin", async () => {
     const { service } = setup({ "/p": () => pkg() });
     expect(await service.update(undefined, DEADLINE)).toEqual([]);
     await service.install(dir("/p"), "", DEADLINE);
-    expect(service.remove("demo")).toEqual({ name: "demo", version: "1.0.0", removed: true });
+    expect(service.uninstall("demo")).toEqual({
+      name: "demo",
+      version: "1.0.0",
+      uninstalled: true,
+    });
     expect(service.list()).toEqual([]);
   });
 
-  it("refuses an update whose plugin was removed and reinstalled from another source meanwhile", async () => {
+  it("refuses an update whose plugin was uninstalled and reinstalled from another source meanwhile", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let slow = false;
@@ -341,7 +345,7 @@ describe("PluginService.update and remove", () => {
     );
     slow = true;
     const update = service.update("demo", DEADLINE);
-    service.remove("demo");
+    service.uninstall("demo");
     await service.install(dir("/b"), "", DEADLINE);
     release();
     await expect(update).rejects.toMatchObject({
@@ -354,7 +358,7 @@ describe("PluginService.update and remove", () => {
     });
   });
 
-  it("refuses an update whose plugin was removed while it was being fetched", async () => {
+  it("refuses an update whose plugin was uninstalled while it was being fetched", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let slow = false;
@@ -374,10 +378,10 @@ describe("PluginService.update and remove", () => {
     );
     slow = true;
     const update = service.update("demo", DEADLINE);
-    service.remove("demo");
+    service.uninstall("demo");
     release();
     const message =
-      "plugin demo was removed while it was being updated; run plugin install to install it again";
+      "plugin demo was uninstalled while it was being updated; run plugin install to install it again";
     await expect(update).rejects.toMatchObject({
       code: "plugin_conflict",
       message,
@@ -420,19 +424,19 @@ describe("PluginService.update and remove", () => {
     },
   );
 
-  it("reports a removal whose durability step failed after the unlink as removed", async () => {
+  it("reports an uninstall whose durability step failed after the unlink as uninstalled", async () => {
     const injected = failAfter("unlink");
     const { service } = setup({ "/p": () => pkg() }, { ops: injected.ops });
     await service.install(dir("/p"), "", DEADLINE);
     injected.state.armed = true;
-    expect(() => service.remove("demo")).toThrow(
+    expect(() => service.uninstall("demo")).toThrow(
       expect.objectContaining({
         code: "io_error",
-        message: expect.stringContaining("demo is removed"),
+        message: expect.stringContaining("demo is uninstalled"),
         details: expect.objectContaining({ committed: true }),
       }),
     );
-    expect(() => service.remove("demo")).toThrow(
+    expect(() => service.uninstall("demo")).toThrow(
       expect.objectContaining({ code: "plugin_not_installed" }),
     );
   });

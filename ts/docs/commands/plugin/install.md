@@ -84,4 +84,4 @@ wallet-cli plugin install ./packages/sunpump -o json
 
 ## See also
 
-[`plugin list`](list.md) · [`plugin update`](update.md) · [`plugin remove`](remove.md) · [Plugin guide](../../guide/plugins.md) · [`config`](../config.md)
+[`plugin list`](list.md) · [`plugin update`](update.md) · [`plugin uninstall`](uninstall.md) · [Plugin guide](../../guide/plugins.md) · [`config`](../config.md)

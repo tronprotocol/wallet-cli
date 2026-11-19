@@ -608,7 +608,7 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
   encoding: "Convert and validate addresses and encodings across formats.",
   address: "Generate a random secp256k1 keypair locally without storing it in the wallet.",
   contact: "Manage the recipient address book.",
-  plugin: `Install, list, update and remove plugins.\n${PLUGIN_TRUST_NOTICE}`,
+  plugin: `Install, list, update and uninstall plugins.\n${PLUGIN_TRUST_NOTICE}`,
 };
 
 function globalFlagHead(g: GlobalFlag): string {

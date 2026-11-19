@@ -68,4 +68,4 @@ wallet-cli plugin list -o json
 
 ## See also
 
-[`plugin install`](install.md) · [`plugin update`](update.md) · [`plugin remove`](remove.md)
+[`plugin install`](install.md) · [`plugin update`](update.md) · [`plugin uninstall`](uninstall.md)

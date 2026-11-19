@@ -1,10 +1,10 @@
 # Plugins
 
-A plugin adds command groups to wallet-cli. This guide shows how to install one, keep it up to date, remove it, and what to check before you trust it.
+A plugin adds command groups to wallet-cli. This guide shows how to install one, keep it up to date, uninstall it, and what to check before you trust it.
 
 ## What a plugin is
 
-wallet-cli ships with no plugins. You add one with `wallet-cli plugin install` (for example `@tron-walletcli/plugin-sunswap`), and you update and remove it yourself.
+wallet-cli ships with no plugins. You add one with `wallet-cli plugin install` (for example `@tron-walletcli/plugin-sunswap`), and you update and uninstall it yourself.
 
 An installed plugin behaves like any other command group: the same global options, the same JSON envelope, the same exit codes. wallet-cli keeps your wallets, accounts, configuration and signing; a plugin supplies the commands of one protocol.
 
@@ -90,10 +90,10 @@ An update fetches the plugin again from where it was installed. A plugin install
 
 After you upgrade wallet-cli itself, run `wallet-cli plugin list`. A plugin built with an older minor version of the plugin SDK keeps working; one built with another major version, or with a newer minor than this wallet-cli provides, shows as `incompatible` until the side the reason names is updated.
 
-## Remove
+## Uninstall
 
 ```bash
-wallet-cli plugin remove sunswap
+wallet-cli plugin uninstall sunswap
 ```
 
 The group is gone from the next command on. Settings the plugin read from `config.yaml` stay as written, credentials included: they stay in the file until you delete their lines, and the plugin finds them again when you install it again. While no plugin declares a credential key, `config` does not know it, and wallet-cli no longer checks the file's mode for it or masks its value.
@@ -104,7 +104,7 @@ The group is gone from the next command on. Settings the plugin read from `confi
 error [unknown_command]: unknown command: sunswap price; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <source>'
 ```
 
-The first word is not a wallet-cli command and not the group of an installed plugin. Install the package that provides that command group, by its npm package name or from a directory or archive; the plugin's documentation names it. If you did install it, run `wallet-cli plugin list`: a plugin shown as `broken` because its installation record cannot be read no longer provides its commands; remove it and install it again.
+The first word is not a wallet-cli command and not the group of an installed plugin. Install the package that provides that command group, by its npm package name or from a directory or archive; the plugin's documentation names it. If you did install it, run `wallet-cli plugin list`: a plugin shown as `broken` because its installation record cannot be read no longer provides its commands; uninstall it and install it again.
 
 ## For scripts and agents
 
@@ -116,7 +116,7 @@ See [machine interface: plugins](../machine-interface.md#plugins).
 
 ## Where plugins are stored
 
-Installed plugins live under the wallet-cli home directory (`~/.wallet-cli` unless `WALLET_CLI_HOME` is set), in `plugins/<name>/`. `active.json` names the version in use, and `versions/` holds the files. Removing or updating a plugin leaves its earlier version files in place; delete `plugins/<name>/versions/` entries you no longer need, or the whole `plugins/<name>/` directory after a removal.
+Installed plugins live under the wallet-cli home directory (`~/.wallet-cli` unless `WALLET_CLI_HOME` is set), in `plugins/<name>/`. `active.json` names the version in use, and `versions/` holds the files. Uninstalling or updating a plugin leaves its earlier version files in place; delete `plugins/<name>/versions/` entries you no longer need, or the whole `plugins/<name>/` directory after an uninstall.
 
 ## Writing a plugin
 

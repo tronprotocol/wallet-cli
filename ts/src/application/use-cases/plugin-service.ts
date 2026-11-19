@@ -83,10 +83,10 @@ export type PluginUpdateResult =
       readonly message: string;
     };
 
-export interface PluginRemoveResult {
+export interface PluginUninstallResult {
   readonly name: string;
   readonly version?: string;
-  readonly removed: true;
+  readonly uninstalled: true;
 }
 
 interface ValidPackage {
@@ -182,7 +182,7 @@ export class PluginService {
         if (item.state === "unreadable") {
           throw new ExecutionError(
             "plugin_load_failed",
-            `the active manifest of plugin ${item.name} cannot be read: ${item.reason}; remove and install it again`,
+            `the active manifest of plugin ${item.name} cannot be read: ${item.reason}; uninstall and install it again`,
           );
         }
         results.push(await this.#updateOne(item.plugin, check));
@@ -206,7 +206,7 @@ export class PluginService {
     return results;
   }
 
-  remove(name: string): PluginRemoveResult {
+  uninstall(name: string): PluginUninstallResult {
     assertPluginName(name);
     return this.store.update(name, (installed) => {
       const stored = installed.find((s) => nameOf(s) === name);
@@ -216,7 +216,7 @@ export class PluginService {
         result: {
           name,
           ...(stored.state === "installed" ? { version: stored.plugin.version } : {}),
-          removed: true as const,
+          uninstalled: true as const,
         },
       };
     });
@@ -233,7 +233,7 @@ export class PluginService {
     const valid = this.#validate(await this.#fetch(request, registry, check));
     if (valid.manifest.name !== current.name) {
       throw pluginConflict(
-        `the source of plugin ${current.name} now holds plugin ${valid.manifest.name}; remove ${current.name} and install the new package`,
+        `the source of plugin ${current.name} now holds plugin ${valid.manifest.name}; uninstall ${current.name} and install the new package`,
       );
     }
     const record = this.#record(valid);
@@ -248,7 +248,7 @@ export class PluginService {
         const stored = installed.find((s) => nameOf(s) === current.name);
         if (stored === undefined) {
           throw pluginConflict(
-            `plugin ${current.name} was removed while it was being updated; run plugin install to install it again`,
+            `plugin ${current.name} was uninstalled while it was being updated; run plugin install to install it again`,
           );
         }
         // The fetch was based on `current`; a plugin replaced meanwhile is not overwritten.

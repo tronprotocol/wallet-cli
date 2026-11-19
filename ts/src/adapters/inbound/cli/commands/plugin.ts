@@ -8,8 +8,8 @@ import {
   type PluginInstallResult,
   type PluginInstallSource,
   type PluginListEntry,
-  type PluginRemoveResult,
   type PluginService,
+  type PluginUninstallResult,
   type PluginUpdateResult,
 } from "../../../../application/use-cases/plugin-service.js";
 import type { PluginSourceRecord } from "../../../../domain/plugins/index.js";
@@ -86,8 +86,8 @@ function formatUpdate(results: PluginUpdateResult[]): string {
     .join("\n");
 }
 
-function formatRemove(result: PluginRemoveResult): string {
-  return sanitizeText(`removed ${result.name}${result.version ? ` ${result.version}` : ""}`);
+function formatUninstall(result: PluginUninstallResult): string {
+  return sanitizeText(`uninstalled ${result.name}${result.version ? ` ${result.version}` : ""}`);
 }
 
 const SOURCES =
@@ -164,25 +164,25 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
     run: async (ctx, _network, input) => service.update(input.name, ctx.deadline),
   } satisfies CommandDefinition<z.infer<typeof updateFields>, PluginUpdateResult[]>);
 
-  const removeFields = z.object({
+  const uninstallFields = z.object({
     name: z
       .string()
       .min(1)
-      .describe("installed name of the plugin to remove, as plugin list shows it"),
+      .describe("installed name of the plugin to uninstall, as plugin list shows it"),
   });
   registry.add({
-    path: ["plugin", "remove"],
+    path: ["plugin", "uninstall"],
     network: "none",
     wallet: "none",
     auth: "none",
     positionals: [{ field: "name" }],
-    summary: "Remove an installed plugin",
+    summary: "Uninstall a plugin",
     description:
-      "Remove an installed plugin and its command groups. The result of removing an installation that cannot be read has no version.",
-    fields: removeFields,
-    input: removeFields,
-    examples: [{ cmd: "wallet-cli plugin remove example" }],
-    formatText: formatRemove,
-    run: async (_ctx, _network, input) => service.remove(input.name),
-  } satisfies CommandDefinition<z.infer<typeof removeFields>, PluginRemoveResult>);
+      "Uninstall a plugin and its command groups. The result of uninstalling an installation that cannot be read has no version.",
+    fields: uninstallFields,
+    input: uninstallFields,
+    examples: [{ cmd: "wallet-cli plugin uninstall example" }],
+    formatText: formatUninstall,
+    run: async (_ctx, _network, input) => service.uninstall(input.name),
+  } satisfies CommandDefinition<z.infer<typeof uninstallFields>, PluginUninstallResult>);
 }

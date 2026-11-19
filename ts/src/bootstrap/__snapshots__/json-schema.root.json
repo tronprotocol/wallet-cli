@@ -4018,21 +4018,21 @@
       }
     },
     {
-      "id": "plugin.remove",
+      "id": "plugin.uninstall",
       "kind": "neutral",
       "path": [
         "plugin",
-        "remove"
+        "uninstall"
       ],
-      "usage": "wallet-cli plugin remove [options]",
-      "summary": "Remove an installed plugin",
+      "usage": "wallet-cli plugin uninstall [options]",
+      "summary": "Uninstall a plugin",
       "requires": {
         "network": "none",
         "auth": "none",
         "wallet": "none"
       },
       "examples": [
-        "wallet-cli plugin remove example"
+        "wallet-cli plugin uninstall example"
       ],
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4041,7 +4041,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "installed name of the plugin to remove, as plugin list shows it"
+            "description": "installed name of the plugin to uninstall, as plugin list shows it"
           }
         },
         "required": [

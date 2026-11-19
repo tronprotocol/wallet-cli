@@ -49,7 +49,7 @@ credentials from it, and from nothing else.
 }
 ```
 
-- `name` is the installed name that `plugin update` and `plugin remove` take: lower-case letters, digits
+- `name` is the installed name that `plugin update` and `plugin uninstall` take: lower-case letters, digits
   and `-`, starting with a letter or digit, at most 64 characters. It is also the first part of the
   plugin's capability keys.
 - `version` is the plugin's own version, separate from the SDK version.

@@ -504,10 +504,10 @@ describe("a plugin's credential", () => {
     expect(probe.json.error.code).toBe("insecure_config");
   });
 
-  it("stays in the file after the plugin is removed, and is found again on reinstall", () => {
+  it("stays in the file after the plugin is uninstalled, and is found again on reinstall", () => {
     install();
     expect(writeKey().status).toBe(0);
-    expect(json(["plugin", "remove", "qaprobe"]).status).toBe(0);
+    expect(json(["plugin", "uninstall", "qaprobe"]).status).toBe(0);
     expect(Object.keys(json(["config"]).json.data)).not.toContain("qaprobeApiKey");
     expect(json(["config", "qaprobeApiKey"]).status).toBe(2);
     expect(json(["list"]).status).toBe(0);

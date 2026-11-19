@@ -1,4 +1,4 @@
-// plugin install / list / update / remove against a registry stub served from this process and
+// plugin install / list / update / uninstall against a registry stub served from this process and
 // local sources. The CLI runs asynchronously so the stub can answer it.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
@@ -165,7 +165,7 @@ describe("plugin install from a registry", () => {
       name: "qaprobe",
       version: "1.1.0",
     });
-    await cli(["plugin", "remove", "qaprobe"]);
+    await cli(["plugin", "uninstall", "qaprobe"]);
     await cli(["plugin", "install", `${PACKAGE}@1.0.0`]);
     expect((await cli(["plugin", "update", "qaprobe"])).json.data).toEqual([
       { name: "qaprobe", status: "unchanged", version: "1.0.0" },
@@ -174,7 +174,7 @@ describe("plugin install from a registry", () => {
 });
 
 describe("plugin install from local sources", () => {
-  it("installs a directory, refuses a second install, and removes it", async () => {
+  it("installs a directory, refuses a second install, and uninstalls it", async () => {
     const dir = await cli(["plugin", "install", dirs.get("1.0.0")!]);
     expect(dir.json.data.source).toEqual({ type: "directory", path: dirs.get("1.0.0") });
     const again = await cli(["plugin", "install", join(work, "1.1.0.tgz")]);
@@ -183,10 +183,10 @@ describe("plugin install from local sources", () => {
       code: "plugin_conflict",
       message: expect.stringContaining("plugin update qaprobe"),
     });
-    expect((await cli(["plugin", "remove", "qaprobe"])).json.data).toEqual({
+    expect((await cli(["plugin", "uninstall", "qaprobe"])).json.data).toEqual({
       name: "qaprobe",
       version: "1.0.0",
-      removed: true,
+      uninstalled: true,
     });
     const gone = await cli(["qaprobe", "read", "--value", "ok"]);
     expect(gone.status).toBe(2);
@@ -207,8 +207,8 @@ describe("plugin install from local sources", () => {
     expect(await installed()).toEqual(["qaprobe@1.0.0"]);
   });
 
-  it("refuses to update or remove a missing plugin", async () => {
-    const missing = await cli(["plugin", "remove", "qaprobe"]);
+  it("refuses to update or uninstall a missing plugin", async () => {
+    const missing = await cli(["plugin", "uninstall", "qaprobe"]);
     expect(missing.status).toBe(2);
     expect(missing.json.error.code).toBe("plugin_not_installed");
   });

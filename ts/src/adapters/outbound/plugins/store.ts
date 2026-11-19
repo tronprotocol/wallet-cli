@@ -252,8 +252,8 @@ export class FilePluginStore implements PluginStore {
       throw new ExecutionError(
         "io_error",
         removed
-          ? `plugin ${name} is removed, but the removal could not be confirmed on disk`
-          : `could not remove plugin ${name}; it is still installed`,
+          ? `plugin ${name} is uninstalled, but the removal could not be confirmed on disk`
+          : `could not uninstall plugin ${name}; it is still installed`,
         { committed: removed, error: String(error) },
       );
     }

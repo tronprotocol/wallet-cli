@@ -226,7 +226,7 @@ Common codes at exit **2** (usage — fix the call):
 | `limit_exceeded` | A bounded input (file size, list length, page size) was over its limit |
 | `unknown_command` | No such command. The first word may be the command group of a plugin that is not installed — see [plugins](#plugins) |
 | `plugin_conflict` | `plugin install`: a plugin of that name is already installed, or a command group belongs to wallet-cli or another installed plugin. `plugin update`: a command group of the new version is taken, the source now holds another plugin, or the installed plugin changed while its update was being fetched — run the update again |
-| `plugin_not_installed` | `plugin update` / `plugin remove`: no installed plugin by that name |
+| `plugin_not_installed` | `plugin update` / `plugin uninstall`: no installed plugin by that name |
 | `output_exists` | Target file already exists and is never overwritten (`backup --out`, `address generate --out`, `tx sign --out`). Deterministic — retrying the same path always fails |
 | `file_not_found` | An input file named by a flag does not exist (`contract deploy --artifact` / `--code-file`, `contract create2 --code-file`) |
 | `keystore_not_found` | `import keystore`: no file at the given path |
