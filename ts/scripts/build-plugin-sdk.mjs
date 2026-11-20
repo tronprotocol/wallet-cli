@@ -13,8 +13,8 @@ const OUT = process.argv[2] ?? "plugin-sdk/dist";
 const DECLARATION_ENTRIES = ["index", "domain", "application", "cli", "http"];
 const RUNTIME_ENTRIES = ["domain", "application", "cli", "http"];
 
-// The stamp tool writes the package version into a plugin's manifest, and the core checks it against
-// its own constant, so the two must be the same.
+// The stamp tool derives a plugin's SDK range from the package version, and the core checks ranges
+// against its own constant, so the two must be the same.
 const { version } = JSON.parse(readFileSync("plugin-sdk/package.json", "utf8"));
 if (version !== PLUGIN_SDK_VERSION) {
   throw new Error(

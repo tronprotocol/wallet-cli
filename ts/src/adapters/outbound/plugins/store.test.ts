@@ -164,16 +164,19 @@ describe("FilePluginStore", () => {
     expect(installed(s.list())[0]?.sdkVersion).toBe("^1.1.0");
   });
 
-  it("reads a valid SDK range that this wallet-cli does not satisfy as installed", () => {
-    const s = store();
-    s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
-    const path = join(home, "plugins/demo/active.json");
-    writeFileSync(
-      path,
-      JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), sdkVersion: "^9.0.0" }),
-    );
-    expect(installed(s.list())[0]?.sdkVersion).toBe("^9.0.0");
-  });
+  it.each(["^9.0.0", " >=1.1.0   <2 "])(
+    "reads the valid SDK range %j as installed, as written",
+    (range) => {
+      const s = store();
+      s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
+      const path = join(home, "plugins/demo/active.json");
+      writeFileSync(
+        path,
+        JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), sdkVersion: range }),
+      );
+      expect(installed(s.list())[0]?.sdkVersion).toBe(range);
+    },
+  );
 
   it("reports a record of schema 1 as one to reinstall, and converts nothing", () => {
     const s = store();

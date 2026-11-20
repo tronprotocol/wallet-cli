@@ -6,7 +6,7 @@ import type { HostServices } from "./host-services.js";
 import type { Command } from "./command.js";
 
 // A plugin's entry module exports one function, `register(host: Host): void`: synchronous, it
-// declares only and performs no I/O. Name, version, SDK version, groups and credentials come from the
+// declares only and performs no I/O. Name, version, SDK range, groups and credentials come from the
 // plugin's manifest.
 export interface Host {
   readonly services: HostServices;

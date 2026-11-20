@@ -156,6 +156,7 @@ describe("pluginCompatibility", () => {
     ["*", true],
     [">=1.1.0", true],
     ["^1.0.0 || ^3.0.0", true],
+    [" >=1.1.0   <2 ", true],
     ["^1.2.0", false],
     ["1.1.4", false],
   ])("reads the SDK range %s as declared; loads it: %s", (range, compatible) => {

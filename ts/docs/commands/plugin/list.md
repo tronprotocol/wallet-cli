@@ -15,12 +15,12 @@ Shows every installed plugin with its version, its state and where it was instal
 | State | Meaning |
 |---|---|
 | `ok` | The plugin loads and its commands are available |
-| `incompatible` | The plugin was built with a plugin SDK version this wallet-cli does not support; `reason` names the side to update |
+| `incompatible` | The plugin SDK version of this wallet-cli is outside the range the plugin declares; `reason` names the range, this wallet-cli's SDK version and, when one is sure to help, the side to update |
 | `broken` | The plugin could not be read, loaded or registered; `reason` says why |
 
 A plugin that is not `ok` affects only its own command groups. This command loads every installed plugin to report its state.
 
-In text output, the columns are `NAME`, `VERSION`, `STATE` and `SOURCE`, and a line under the table gives the reason of each plugin that is not `ok`. `SOURCE` is `registry <spec>`, `directory <path>` or `archive <path>`. The plugin SDK version, the command groups and the SHA-512 integrity value of a registry install are in the JSON output only (`sdkVersion`, `groups`, `integrity`).
+In text output, the columns are `NAME`, `VERSION`, `STATE` and `SOURCE`, and a line under the table gives the reason of each plugin that is not `ok`. `SOURCE` is `registry <spec>`, `directory <path>` or `archive <path>`. The plugin SDK range, the command groups and the SHA-512 integrity value of a registry install are in the JSON output only (`sdkVersion`, `groups`, `integrity`).
 
 ## Options
 

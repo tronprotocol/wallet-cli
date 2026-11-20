@@ -10,14 +10,15 @@ Types and host bindings for wallet-cli plugins. Not published; build it from `ts
 - `/testing` is for plugin tests only (see [Testing a plugin](#testing-a-plugin)).
 - `zod` is a peer dependency for the types only; at run time `z` comes from wallet-cli.
 
-The SDK version is the version of this package. A plugin built with SDK `1.1.0` loads in a wallet-cli that
-provides SDK `1.x` with a minor of 1 or more; the patch is not compared. A removed or changed export raises
-the major, an added one raises the minor.
+The SDK version is the version of this package. A removed or changed export raises the major, an added one
+raises the minor. A plugin declares the SDK versions it works with as a semver range in
+`walletCli.plugin.sdkVersion`, and wallet-cli loads it when the SDK version it provides satisfies that range.
+By default the stamp step writes `^1.1.0` for this SDK (see [A complete plugin](#a-complete-plugin)).
 
 ## A complete plugin
 
 A plugin is an npm package with a `walletCli.plugin` manifest and one bundled ES module. The manifest is the
-one description of the plugin: wallet-cli reads the plugin's name, version, SDK version, command groups and
+one description of the plugin: wallet-cli reads the plugin's name, version, SDK range, command groups and
 credentials from it, and from nothing else.
 
 `package.json`:

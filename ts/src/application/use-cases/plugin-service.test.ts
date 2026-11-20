@@ -232,6 +232,12 @@ describe("PluginService.update and uninstall", () => {
       [{ key: "demoKey", summary: "Demo key" }],
     ],
     ["the SDK range", { sdkVersion: "^1.0.0" }, (p) => p.sdkVersion, "^1.0.0"],
+    [
+      "the SDK range to a padded one",
+      { sdkVersion: " >=1.1.0   <2 " },
+      (p) => p.sdkVersion,
+      " >=1.1.0   <2 ",
+    ],
   ])(
     "publishes a change of %s with the same entry and version",
     async (_label, change, read, expected) => {
