@@ -101,7 +101,7 @@ describe("@tron-walletcli/plugin-sdk/testing", () => {
       const described = { path: ["demo", "show"], wallet: "none", auth: "none", fields: z.object({}), examples: [] };
       const run = async () => ({});
       const withRun = { ...described, network: "none", run };
-      const withFamilies = { ...described, families: { tron: { run } } };
+      const withFamilies = { ...described, families: ["tron"], run };
       const results = [];
       for (const [first, second] of [[withRun, withFamilies], [withFamilies, withRun]]) {
         const registry = new CommandRegistry();

@@ -1,12 +1,6 @@
 // Command types, schema fields and the text kit.
 export { z } from "zod";
-export type {
-  Command,
-  CommandContext,
-  FamilyCommand,
-  FamilyHandler,
-  RunCommand,
-} from "./command.js";
+export type { ChainCommand, Command, CommandContext, NeutralCommand } from "./command.js";
 export type {
   ExclusiveGroup,
   TextFormatter,

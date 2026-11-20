@@ -15,8 +15,9 @@ import type { DispatchCheck } from "../../application/contracts/deadline.js";
 import type { Host as PluginHost } from "../../plugin-sdk/index.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
 import type {
+  ChainCommand as PluginChainCommand,
   Command as PluginCommand,
-  FamilyHandler as PluginFamilyHandler,
+  NeutralCommand as PluginNeutralCommand,
 } from "../../plugin-sdk/cli.js";
 import type { ChainSpec, ExclusiveGroup } from "../../adapters/inbound/cli/contracts/index.js";
 import {
@@ -72,18 +73,33 @@ function coreSpec(path: string[]): ChainSpec {
   };
 }
 
-// A plugin command with one handler per family; TRON alone unless the test names the families.
+// A plugin command for chain families; TRON alone unless the test names the families.
 function command(
   path: string[],
-  families: Partial<Record<"tron" | "evm", PluginFamilyHandler>> = { tron: { run } },
-): PluginCommand {
+  families: readonly string[] = ["tron"],
+  handler: PluginChainCommand["run"] = run,
+): PluginChainCommand {
   return {
     path,
+    families: families as PluginChainCommand["families"],
     wallet: "none",
     auth: "none",
     fields: z.object({}),
     examples: [],
-    families,
+    run: handler,
+  };
+}
+
+// A plugin command of no chain family.
+function neutralCommand(path: string[]): PluginNeutralCommand {
+  return {
+    path,
+    network: "none",
+    wallet: "none",
+    auth: "none",
+    fields: z.object({}),
+    examples: [],
+    run,
   };
 }
 
@@ -244,7 +260,7 @@ describe("registerPlugin", () => {
   it("publishes what the plugin declared, not what it changed afterwards", () => {
     const t = targets();
     const path = ["demo", "first"];
-    const shared = command(["demo", "chain"], { tron: { run }, evm: { run } });
+    const shared = command(["demo", "chain"], ["tron", "evm"]);
     const result = publish(
       plugin((host) => {
         host.command({ path, network: "none", schema: z.object({}), examples: [], run } as never);
@@ -252,7 +268,7 @@ describe("registerPlugin", () => {
         host.command({ path, network: "none", schema: z.object({}), examples: [], run } as never);
         host.command(shared);
         shared.path[1] = "moved";
-        delete shared.families!.evm;
+        (shared.families as string[]).pop();
         (shared as { passwordMode?: string }).passwordMode = "verify";
       }),
       t,
@@ -286,7 +302,7 @@ describe("registerPlugin", () => {
     const result = publish(
       plugin((host) => {
         host.errorCodes({ demo_refused: ENTRY });
-        host.command({ path: ["demo", "show"], examples: [], run } as never);
+        host.command(neutralCommand(["demo", "show"]));
       }),
       // Taken words are checked against the group; the command path is only found by the target.
       { ...t, commands: Object.assign(t.commands, { topLevelWords: () => new Set<string>() }) },
@@ -381,7 +397,7 @@ describe("registerPlugin", () => {
     const t = targets();
     const seen = vi.fn(async (ctx: object) => Object.keys(ctx));
     publish(
-      plugin((host) => host.command(command(["demo", "show"], { tron: { run: seen } }))),
+      plugin((host) => host.command(command(["demo", "show"], ["tron"], seen))),
       t,
     );
     const ctx = executionContext();
@@ -410,11 +426,10 @@ describe("host.command", () => {
   it("merges a family's fields onto the command's and hands the parsed input to its handler", async () => {
     const t = targets();
     const seen = vi.fn(async (_ctx: object, _net: NetworkDescriptor, input: object) => input);
-    const definition = {
-      ...command(["demo", "show"], {
-        tron: { fields: z.object({ memo: z.string() }), run: seen },
-      }),
+    const definition: PluginCommand = {
+      ...command(["demo", "show"], ["tron"], seen),
       fields: z.object({ value: z.string() }),
+      familyFields: { tron: { fields: z.object({ memo: z.string() }) } },
     };
     expect(
       publish(
@@ -434,7 +449,8 @@ describe("host.command", () => {
     publish(
       plugin((host) =>
         host.command({
-          ...command(["demo", "show"], { tron: { run, refine: issue("family") } }),
+          ...command(["demo", "show"]),
+          familyFields: { tron: { refine: issue("family") } },
           fields: TWO_OPTIONS,
           exclusive: [A_OR_B],
           refine: issue("command"),
@@ -488,47 +504,151 @@ describe("host.command", () => {
   it("binds every family of one declaration to one command", () => {
     const t = targets();
     publish(
-      plugin((host) => host.command(command(["demo", "show"], { tron: { run }, evm: { run } }))),
+      plugin((host) =>
+        host.command({
+          ...command(["demo", "show"], ["evm", "tron"]),
+          familyFields: { tron: { fields: z.object({ memo: z.string() }) } },
+        }),
+      ),
       t,
     );
     const chain = t.commands.resolveChain(["demo", "show"])!;
-    expect(Object.keys(chain.families)).toEqual(["tron", "evm"]);
+    expect(Object.keys(chain.families)).toEqual(["evm", "tron"]);
+    expect(chain.families.evm!.run).toBe(chain.families.tron!.run);
+    expect(Object.keys(chainInputSchema(chain.spec, chain.families.tron!).fields.shape)).toEqual([
+      "memo",
+    ]);
+    expect(Object.keys(chainInputSchema(chain.spec, chain.families.evm!).fields.shape)).toEqual([]);
   });
 
-  it.each<[string, PluginCommand, string]>([
-    [
-      "both run and families",
-      { ...command(["demo", "x"]), run } as never,
-      "has both run and families",
-    ],
-    [
-      "neither",
-      { ...command(["demo", "x"]), families: undefined } as never,
-      "has neither run nor families",
-    ],
-    ["an empty families", command(["demo", "x"], {}), "has no families"],
-    [
-      "an unknown family",
-      command(["demo", "x"], { solana: { run } } as never),
-      "names the unknown family solana",
-    ],
+  it("takes a declaration whose families are undefined as a command of no family", () => {
+    const t = targets();
+    expect(
+      publish(
+        plugin((host) =>
+          host.command({ ...neutralCommand(["demo", "show"]), families: undefined }),
+        ),
+        t,
+      ),
+    ).toEqual({ ok: true });
+    expect(t.commands.resolveNeutral(["demo", "show"])).not.toBeNull();
+  });
+
+  const x = ["demo", "x"];
+  it.each<[string, object, string]>([
+    ["no run", { ...command(x), run: undefined }, "has no run"],
     [
       "a run that is not a function",
-      { ...command(["demo", "x"]), families: undefined, run: "go" } as never,
+      { ...neutralCommand(x), run: "go" },
       "has a run that is not a function",
     ],
     [
-      "a handler without run",
-      command(["demo", "x"], { tron: {} } as never),
-      "has no run for the family tron",
+      "a handler per family",
+      { ...command(x), families: { tron: { run } } },
+      "has families that are not a list",
     ],
     [
-      "a wallet field",
-      { ...command(["demo", "x"]), interactive: true } as never,
-      "sets interactive",
+      "families as a string",
+      { ...command(x), families: "tron" },
+      "has families that are not a list",
     ],
+    ["null families", { ...command(x), families: null }, "has families that are not a list"],
+    ["an empty families", command(x, []), "has no families"],
+    ["an unknown family", command(x, ["solana"]), "names the unknown family solana"],
+    [
+      "a family that is not a string",
+      { ...command(x), families: [42] },
+      "names the unknown family 42",
+    ],
+    ["a family named twice", command(x, ["tron", "tron"]), "names the family tron twice"],
+    [
+      "no network and no families",
+      { ...neutralCommand(x), network: undefined },
+      'has a network that is not "none" or "optional"',
+    ],
+    [
+      "a required network",
+      { ...neutralCommand(x), network: "required" },
+      'has a network that is not "none" or "optional"',
+    ],
+    [
+      "families and a network",
+      { ...command(x), network: "optional" },
+      "sets network with families",
+    ],
+    [
+      "families and requiresAfterAuth",
+      { ...command(x), requiresAfterAuth: [] },
+      "sets requiresAfterAuth with families",
+    ],
+    [
+      "families and commandIdFor",
+      { ...command(x), commandIdFor: () => "demo.x" },
+      "sets commandIdFor with families",
+    ],
+    [
+      "familyFields without families",
+      { ...neutralCommand(x), familyFields: {} },
+      "sets familyFields without families",
+    ],
+    [
+      "rejectsAccount without families",
+      { ...neutralCommand(x), rejectsAccount: "no" },
+      "sets rejectsAccount without families",
+    ],
+    [
+      "rejectsWaitWith without families",
+      { ...neutralCommand(x), rejectsWaitWith: "quote" },
+      "sets rejectsWaitWith without families",
+    ],
+    [
+      "stdinFamily without families",
+      { ...neutralCommand(x), stdinFamily: "tron" },
+      "sets stdinFamily without families",
+    ],
+    [
+      "familyFields as a list",
+      { ...command(x), familyFields: [] },
+      "has familyFields that are not an object",
+    ],
+    [
+      "familyFields for an unknown family",
+      { ...command(x), familyFields: { solana: {} } },
+      "names the unknown family solana in familyFields",
+    ],
+    [
+      "familyFields for an undeclared family",
+      { ...command(x), familyFields: { evm: {} } },
+      "has familyFields for the undeclared family evm",
+    ],
+    [
+      "a familyFields entry that is not an object",
+      { ...command(x), familyFields: { tron: 5 } },
+      "has familyFields.tron that is not an object",
+    ],
+    [
+      "a run in familyFields",
+      { ...command(x), familyFields: { tron: { run } } },
+      "has run in familyFields.tron; it takes only fields and refine",
+    ],
+    [
+      "a family refine that is not a function",
+      { ...command(x), familyFields: { tron: { refine: true } } },
+      "has familyFields.tron.refine that is not a function",
+    ],
+    [
+      "family fields that are not a schema",
+      { ...command(x), familyFields: { tron: { fields: { memo: "x" } } } },
+      "has familyFields.tron.fields that is not a schema object",
+    ],
+    [
+      "null family fields",
+      { ...command(x), familyFields: { tron: { fields: null } } },
+      "has familyFields.tron.fields that is not a schema object",
+    ],
+    ["a wallet field", { ...command(x), interactive: true }, "sets interactive"],
   ])("refuses a command with %s, naming the plugin and the command", (_, definition, problem) => {
-    expect(declare(definition)).toEqual({
+    expect(declare(definition as PluginCommand)).toEqual({
       ok: false,
       reason: `plugin demo command demo x ${problem}`,
     });
@@ -584,7 +704,7 @@ describe("host.command", () => {
     for (const [first, second] of [
       [withRun, command(["demo", "x"])],
       [command(["demo", "x"]), withRun],
-      [command(["demo", "x"]), command(["demo", "x"], { evm: { run } })],
+      [command(["demo", "x"]), command(["demo", "x"], ["evm"])],
     ] as const) {
       const registry = new CommandRegistry();
       addPluginCommand(registry, first, refuse);
@@ -597,6 +717,19 @@ describe("host.command", () => {
     }
   });
 
+  it.each<[string, PluginCommand]>([
+    ["a family named twice", command(["demo", "x"], ["tron", "tron"])],
+    [
+      "a bad entry for its second family",
+      { ...command(["demo", "x"], ["tron", "evm"]), familyFields: { evm: { refine: 1 as never } } },
+    ],
+  ])("adds no part of a declaration with %s to a registry", (_, definition) => {
+    const registry = new CommandRegistry();
+    expect(() => addPluginCommand(registry, definition, (p) => new Error(p))).toThrow();
+    expect(registry.all()).toEqual([]);
+    expect(registry.resolveChain(["demo", "x"])).toBeNull();
+  });
+
   it("fails a plugin that catches a refused command", () => {
     const t = targets();
     const before = contents(t);
@@ -604,7 +737,7 @@ describe("host.command", () => {
       plugin((host) => {
         host.command(command(["demo", "show"]));
         try {
-          host.command(command(["demo", "x"], {}));
+          host.command(command(["demo", "x"], []));
         } catch {
           // the plugin ignores the refusal
         }

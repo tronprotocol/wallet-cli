@@ -23,15 +23,6 @@ export const WALLET_MANAGEMENT_FIELDS = [
 
 type WalletManagementField = (typeof WALLET_MANAGEMENT_FIELDS)[number];
 
-// One implementation of a command for a chain family.
-export interface FamilyHandler<I = any, O = any> {
-  run(ctx: CommandContext, net: NetworkDescriptor, input: I): Promise<O>;
-  // Options only this family has, merged onto the command's fields.
-  fields?: ZodObject<ZodRawShape>;
-  // Checks only this family has; runs after the command's refine.
-  refine?: (value: any, ctx: RefinementCtx) => void;
-}
-
 interface CommandSchema {
   // The one schema of the command: arity, help, --json-schema and validation derive from it.
   fields: ZodObject<ZodRawShape>;
@@ -39,26 +30,36 @@ interface CommandSchema {
   refine?: (value: any, ctx: RefinementCtx) => void;
 }
 
-// A command with one `run`. Its network is "none" or "optional", so `run` may receive none.
-export type RunCommand<I = any, O = any> = Omit<
-  CommandDefinition<I, O>,
-  WalletManagementField | "fields" | "input" | "run"
-> &
-  CommandSchema & {
-    run(ctx: CommandContext, net: NetworkDescriptor | undefined, input: I): Promise<O>;
-    families?: never;
-  };
+// Options and checks only one family of a chain command has.
+interface FamilyFields {
+  // Merged onto the command's fields on this family.
+  fields?: ZodObject<ZodRawShape>;
+  // Runs after the command's refine.
+  refine?: (value: any, ctx: RefinementCtx) => void;
+}
 
-// A command with one handler per chain family it supports. The core resolves the network and runs the
-// handler of its family.
-export type FamilyCommand<I = any, O = any> = Omit<
+// A command for the chain families it names. The core resolves the network before `run`.
+export type ChainCommand<I = any, O = any> = Omit<
   ChainSpec<I, O>,
   WalletManagementField | "baseFields" | "baseRefine" | "network"
 > &
   CommandSchema & {
-    families: Partial<Record<ChainFamily, FamilyHandler<I, O>>>;
-    run?: never;
+    families: readonly ChainFamily[];
+    familyFields?: Partial<Record<ChainFamily, FamilyFields>>;
+    // The host sets it; without this, TypeScript cannot tell the two cases apart in a literal.
+    network?: never;
+    run(ctx: CommandContext, net: NetworkDescriptor, input: I): Promise<O>;
   };
 
-// A command of a plugin. It has either one `run`, or one handler per chain family it supports.
-export type Command<I = any, O = any> = RunCommand<I, O> | FamilyCommand<I, O>;
+// A command of no chain family. Its network is "none" or "optional", so `run` may receive none.
+export type NeutralCommand<I = any, O = any> = Omit<
+  CommandDefinition<I, O>,
+  WalletManagementField | "fields" | "input" | "run"
+> &
+  CommandSchema & {
+    families?: undefined;
+    run(ctx: CommandContext, net: NetworkDescriptor | undefined, input: I): Promise<O>;
+  };
+
+// A command of a plugin: one `run`, for the chain families it names or for none.
+export type Command<I = any, O = any> = ChainCommand<I, O> | NeutralCommand<I, O>;

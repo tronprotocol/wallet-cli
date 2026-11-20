@@ -160,11 +160,6 @@ function accountAddress(ctx, family) {
   }
 }
 
-// One handler per family, built from the family.
-/** @param {(family: "tron" | "evm") => import("@tron-walletcli/plugin-sdk/cli").FamilyHandler} handler */
-const everyFamily = (handler) =>
-  Object.fromEntries(FAMILIES.map((family) => [family, handler(family)]));
-
 /** @param {import("@tron-walletcli/plugin-sdk").Host} host */
 export function register(host) {
   const services = host.services;
@@ -188,31 +183,31 @@ export function register(host) {
   host.command(
     /** @type {any} */ ({
       ...readCommand,
-      families: everyFamily((family) => ({
-        async run(ctx, net, input) {
-          if (input.value === "failure") {
-            throw new ChainError(
-              "qaprobe_refused",
-              "the probe refuses this value; try qaprobe read --value ok",
-            );
-          }
-          if (input.value === "slow" && !(await sleepWithin(ctx.deadline, 600_000))) {
-            ctx.deadline.assertActive();
-          }
-          const token = input.contract
-            ? await services.contracts[family].call(ctx.deadline, net, input.contract, "name()", [])
-            : undefined;
-          const address = accountAddress(ctx, family);
-          return {
-            value: input.value,
-            network: net.id,
-            ...(address === undefined ? {} : { address }),
-            ...(token ? { token: token.result } : {}),
-            // Text-only data under the reserved key, which the envelope never publishes.
-            view: { echoed: true },
-          };
-        },
-      })),
+      families: FAMILIES,
+      async run(ctx, net, input) {
+        const family = net.family;
+        if (input.value === "failure") {
+          throw new ChainError(
+            "qaprobe_refused",
+            "the probe refuses this value; try qaprobe read --value ok",
+          );
+        }
+        if (input.value === "slow" && !(await sleepWithin(ctx.deadline, 600_000))) {
+          ctx.deadline.assertActive();
+        }
+        const token = input.contract
+          ? await services.contracts[family].call(ctx.deadline, net, input.contract, "name()", [])
+          : undefined;
+        const address = accountAddress(ctx, family);
+        return {
+          value: input.value,
+          network: net.id,
+          ...(address === undefined ? {} : { address }),
+          ...(token ? { token: token.result } : {}),
+          // Text-only data under the reserved key, which the envelope never publishes.
+          view: { echoed: true },
+        };
+      },
     }),
   );
   if (VARIANT === "register-failure") {
@@ -233,20 +228,20 @@ export function register(host) {
   host.command(
     /** @type {any} */ ({
       ...signCommand,
-      families: everyFamily((family) => ({
-        async run(ctx, net, input) {
-          const signature = await services.signing.sign(ctx, {
-            network: net,
-            family,
-            payload: { kind: "message", message: input.message },
-          });
-          return {
-            address: services.signing.signerAddress(ctx.activeAccount, family),
-            message: input.message,
-            signature,
-          };
-        },
-      })),
+      families: FAMILIES,
+      async run(ctx, net, input) {
+        const family = net.family;
+        const signature = await services.signing.sign(ctx, {
+          network: net,
+          family,
+          payload: { kind: "message", message: input.message },
+        });
+        return {
+          address: services.signing.signerAddress(ctx.activeAccount, family),
+          message: input.message,
+          signature,
+        };
+      },
     }),
   );
   const transferCommand = {
@@ -293,15 +288,15 @@ export function register(host) {
   host.command(
     /** @type {any} */ ({
       ...transferCommand,
-      families: everyFamily((family) => ({
-        ...(family === "tron" ? { fields: z.object(tronTxModeFields) } : {}),
-        async run(ctx, net, input) {
-          if (observations) writeFileSync(observations, "");
-          const result = await send[family](ctx, net, input);
-          recordResult(result);
-          return result;
-        },
-      })),
+      families: FAMILIES,
+      familyFields: { tron: { fields: z.object(tronTxModeFields) } },
+      async run(ctx, net, input) {
+        const family = net.family;
+        if (observations) writeFileSync(observations, "");
+        const result = await send[family](ctx, net, input);
+        recordResult(result);
+        return result;
+      },
     }),
   );
   host.command({
@@ -336,27 +331,27 @@ export function register(host) {
   host.command(
     /** @type {any} */ ({
       ...inspectCommand,
-      families: everyFamily((family) => ({
-        async run(ctx, net, input) {
-          const signature = input.sign
-            ? await services.signing.sign(ctx, {
-                network: net,
-                family,
-                payload: { kind: "message", message: "qaprobe inspect" },
-              })
-            : undefined;
-          return {
-            imports,
-            context: Object.keys(ctx).sort(),
-            services: Object.keys(services).sort(),
-            signing: Object.keys(services.signing).sort(),
-            host: Object.keys(host).sort(),
-            secretsReachable: secretsReachable([ctx, net, services, host]),
-            observed: observed(),
-            ...(signature === undefined ? {} : { signature }),
-          };
-        },
-      })),
+      families: FAMILIES,
+      async run(ctx, net, input) {
+        const family = net.family;
+        const signature = input.sign
+          ? await services.signing.sign(ctx, {
+              network: net,
+              family,
+              payload: { kind: "message", message: "qaprobe inspect" },
+            })
+          : undefined;
+        return {
+          imports,
+          context: Object.keys(ctx).sort(),
+          services: Object.keys(services).sort(),
+          signing: Object.keys(services.signing).sort(),
+          host: Object.keys(host).sort(),
+          secretsReachable: secretsReachable([ctx, net, services, host]),
+          observed: observed(),
+          ...(signature === undefined ? {} : { signature }),
+        };
+      },
     }),
   );
 }

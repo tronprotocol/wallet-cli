@@ -350,8 +350,13 @@ function snapshot<T>(value: T): T {
   return Object.freeze(copy) as T;
 }
 
-// The core registry form of a plugin command: one command with `run`, or one spec that every family
-// handler is bound to. Each run receives the plugin context. `refuse` names the problem.
+// Fields only one case of a plugin command has.
+const CHAIN_FIELDS = ["familyFields", "rejectsAccount", "rejectsWaitWith", "stdinFamily"] as const;
+const NEUTRAL_FIELDS = ["network", "requiresAfterAuth", "commandIdFor"] as const;
+
+// The core registry form of a plugin command: one command, or one spec with a binding per declared
+// family, every binding calling the same `run`. Each run receives the plugin context. The whole
+// declaration is checked before anything is returned; `refuse` names the problem.
 export function pluginCommandForms(
   declared: PluginCommand,
   refuse: (problem: string) => Error,
@@ -360,37 +365,47 @@ export function pluginCommandForms(
   | { command: CommandDefinition }
   | { spec: ChainSpec; bindings: readonly [ChainFamily, FamilyBinding][] } {
   // Checked on a copy, so the plugin cannot change the declaration after the check.
-  const definition = snapshot({ ...declared }) as PluginCommand;
+  const definition = snapshot({ ...declared }) as PluginCommand & Record<string, unknown>;
   ownsPath(definition.path);
   // `in` also finds a field the declaration inherits.
   const field = WALLET_MANAGEMENT_FIELDS.find((f) => f in declared);
   if (field) throw refuse(`sets ${field}`);
-  const { fields, refine, families, run: direct, ...described } = definition;
-  if (families !== undefined && direct !== undefined) throw refuse("has both run and families");
-  const wrap =
-    <I, O>(handler: (ctx: PluginCommandContext, net: any, input: I) => Promise<O>) =>
-    (ctx: ExecutionContext, net: any, input: I) =>
-      handler(pluginCommandContext(ctx), net, input);
-  if (families === undefined) {
-    if (direct === undefined) throw refuse("has neither run nor families");
-    if (typeof direct !== "function") throw refuse("has a run that is not a function");
+  if (definition.run === undefined) throw refuse("has no run");
+  if (typeof definition.run !== "function") throw refuse("has a run that is not a function");
+  const run = definition.run as (
+    ctx: PluginCommandContext,
+    net: NetworkDescriptor | undefined,
+    input: unknown,
+  ) => Promise<unknown>;
+  const wrapped = (ctx: ExecutionContext, net: NetworkDescriptor | undefined, input: unknown) =>
+    run(pluginCommandContext(ctx), net, input);
+  if (definition.families === undefined) {
+    const misplaced = CHAIN_FIELDS.find((f) => definition[f] !== undefined);
+    if (misplaced) throw refuse(`sets ${misplaced} without families`);
+    if (definition.network !== "none" && definition.network !== "optional")
+      throw refuse('has a network that is not "none" or "optional"');
+    const { fields, refine, families: _families, run: _run, ...described } = definition;
     return {
       command: snapshot({
         ...(described as Omit<CommandDefinition, "fields" | "input" | "run">),
         fields,
         input: refine ? fields.superRefine(refine) : fields,
-        run: wrap(direct),
+        run: wrapped,
       }),
     };
   }
-  const entries = typeof families === "object" && families !== null ? Object.entries(families) : [];
-  if (entries.length === 0) throw refuse("has no families");
-  const bindings: [ChainFamily, FamilyBinding][] = [];
-  for (const [family, handler] of entries) {
-    if (!Object.hasOwn(FAMILIES, family)) throw refuse(`names the unknown family ${family}`);
-    if (typeof handler?.run !== "function") throw refuse(`has no run for the family ${family}`);
-    bindings.push([family as ChainFamily, snapshot({ ...handler, run: wrap(handler.run) })]);
-  }
+  const families = chainFamilies(definition.families, refuse);
+  const misplaced = NEUTRAL_FIELDS.find((f) => definition[f] !== undefined);
+  if (misplaced) throw refuse(`sets ${misplaced} with families`);
+  const perFamily = familyFields(definition.familyFields, families, refuse);
+  const {
+    fields,
+    refine,
+    families: _families,
+    familyFields: _familyFields,
+    run: _run,
+    ...described
+  } = definition as Extract<PluginCommand, { families: readonly ChainFamily[] }>;
   // One spec for every family: the registry binds the families of a path to the same object.
   const spec: ChainSpec = snapshot({
     ...(described as Omit<ChainSpec, "baseFields" | "baseRefine" | "network">),
@@ -398,7 +413,56 @@ export function pluginCommandForms(
     baseFields: fields,
     ...(refine ? { baseRefine: refine } : {}),
   });
+  const bindings = families.map((family): [ChainFamily, FamilyBinding] => [
+    family,
+    snapshot({ ...perFamily[family], run: wrapped }) as FamilyBinding,
+  ]);
   return { spec, bindings };
+}
+
+// The declared families, in order; refused unless a non-empty list of known families, each once.
+function chainFamilies(value: unknown, refuse: (problem: string) => Error): ChainFamily[] {
+  if (!Array.isArray(value)) throw refuse("has families that are not a list");
+  if (value.length === 0) throw refuse("has no families");
+  const families: ChainFamily[] = [];
+  for (const family of value) {
+    if (typeof family !== "string" || !Object.hasOwn(FAMILIES, family))
+      throw refuse(`names the unknown family ${String(family)}`);
+    if (families.includes(family as ChainFamily)) throw refuse(`names the family ${family} twice`);
+    families.push(family as ChainFamily);
+  }
+  return families;
+}
+
+// The extra fields and checks per declared family; refused when malformed or for another family.
+function familyFields(
+  value: unknown,
+  families: readonly ChainFamily[],
+  refuse: (problem: string) => Error,
+): Partial<Record<ChainFamily, { fields?: unknown; refine?: unknown }>> {
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw refuse("has familyFields that are not an object");
+  const entries = value as Record<string, unknown>;
+  for (const [family, entry] of Object.entries(entries)) {
+    if (entry === undefined) continue;
+    if (!Object.hasOwn(FAMILIES, family))
+      throw refuse(`names the unknown family ${family} in familyFields`);
+    if (!families.includes(family as ChainFamily))
+      throw refuse(`has familyFields for the undeclared family ${family}`);
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry))
+      throw refuse(`has familyFields.${family} that is not an object`);
+    for (const [key, item] of Object.entries(entry)) {
+      if (key !== "fields" && key !== "refine")
+        throw refuse(`has ${key} in familyFields.${family}; it takes only fields and refine`);
+      if (item === undefined) continue;
+      if (key === "refine" && typeof item !== "function")
+        throw refuse(`has familyFields.${family}.refine that is not a function`);
+      if (key === "fields" && typeof (item as { shape?: unknown } | null)?.shape !== "object")
+        throw refuse(`has familyFields.${family}.fields that is not a schema object`);
+    }
+  }
+  return entries as Partial<Record<ChainFamily, { fields?: unknown; refine?: unknown }>>;
 }
 
 // The path of a declaration as the user types it, for messages.
