@@ -219,6 +219,82 @@ describe("root help family tags", () => {
   });
 });
 
+describe("root help Plugin Commands section", () => {
+  type Group = { name: string; summary: string; families: ("tron" | "evm")[] };
+  function rootHelp(groups: Group[]): string {
+    const reg = new CommandRegistry();
+    for (const g of groups) reg.addGroup({ ...g, description: `${g.summary}.` });
+    const stream = makeStream();
+    new HelpService(reg, stream, "0.0.0").handleMeta(["--help"]);
+    return stream.last ?? "";
+  }
+  function section(text: string, title: string): string[] {
+    const lines = text.split("\n");
+    const start = lines.indexOf(title);
+    if (start < 0) return [];
+    const end = lines.indexOf("", start);
+    return lines.slice(start + 1, end < 0 ? undefined : end);
+  }
+  const CORE = ["Common Commands:", "Management Commands:", "Commands:"];
+  const groups: Group[] = [
+    {
+      name: "zeta",
+      summary: "A plugin group whose summary is longer than any core one",
+      families: ["tron"],
+    },
+    { name: "alpha", summary: "Short", families: ["evm"] },
+    { name: "mid", summary: "Neutral group", families: [] },
+  ];
+
+  it("has no section when no plugin group is registered", () => {
+    expect(rootHelp([])).not.toContain("Plugin Commands:");
+  });
+
+  it("lists plugin groups in registration order between Management Commands and Commands", () => {
+    const text = rootHelp(groups);
+    const titles = text.split("\n").filter((l) => l.endsWith("Commands:"));
+    expect(titles).toEqual([
+      "Common Commands:",
+      "Management Commands:",
+      "Plugin Commands:",
+      "Commands:",
+    ]);
+    expect(section(text, "Plugin Commands:").map((l) => l.trim().split(/\s+/)[0])).toEqual([
+      "zeta",
+      "alpha",
+      "mid",
+    ]);
+    for (const name of ["zeta", "alpha", "mid"]) {
+      expect(section(text, "Management Commands:").join("\n")).not.toMatch(
+        new RegExp(`^  ${name}\\s`, "m"),
+      );
+    }
+  });
+
+  it("leaves the core sections byte-equal to the help with no plugin", () => {
+    const none = rootHelp([]);
+    const some = rootHelp(groups);
+    for (const title of CORE) expect(section(some, title)).toEqual(section(none, title));
+  });
+
+  it("aligns the family tag per section and keeps one name column", () => {
+    const text = rootHelp(groups);
+    const tagAt = (line: string): number => line.indexOf("(");
+    const plugin = section(text, "Plugin Commands:");
+    const zeta = plugin.find((l) => l.trimStart().startsWith("zeta "))!;
+    const alpha = plugin.find((l) => l.trimStart().startsWith("alpha "))!;
+    expect(zeta).toMatch(/\(TRON only\)$/);
+    expect(alpha).toMatch(/\(EVM only\)$/);
+    expect(tagAt(alpha)).toBe(tagAt(zeta));
+    const permission = section(text, "Management Commands:").find((l) =>
+      l.trimStart().startsWith("permission "),
+    )!;
+    expect(tagAt(permission)).toBeLessThan(tagAt(zeta));
+    const descAt = (line: string): number => line.search(/(?<=^ {2}\S+\s+)\S/);
+    expect(descAt(zeta)).toBe(descAt(permission));
+  });
+});
+
 describe("group help states what a command costs", () => {
   function groupHelp(group: string): string {
     const reg = withPluginGroup(new CommandRegistry());

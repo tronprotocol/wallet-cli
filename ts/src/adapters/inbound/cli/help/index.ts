@@ -117,8 +117,7 @@ export class HelpService {
       ["import", "Import a wallet", ""],
       ["list", "List wallets / accounts", ""],
     ] as const;
-    // Plugin groups follow tx, in registration order.
-    const pluginGroups = this.registry
+    const plugins = this.registry
       .groups()
       .map((g) => [g.name, g.summary, groupRowTag(g.families)] as const);
     const management = [
@@ -126,7 +125,6 @@ export class HelpService {
       ["permission", "View / update account permissions (multi-sig)", "tron"],
       ["token", "Manage the token address book and query tokens", ""],
       ["tx", "Build, send, broadcast, and inspect transactions", ""],
-      ...pluginGroups,
       ["contract", "Call, deploy, govern, and inspect smart contracts", ""],
       ["proposal", "Create / vote on governance proposals", "tron"],
       ["witness", "Register / operate a super representative", "tron"],
@@ -139,7 +137,7 @@ export class HelpService {
       ["message", "Sign arbitrary messages", ""],
       ["typed-data", "Sign EIP-712 / TIP-712 structured data", ""],
       ["block", "Get a block (latest if omitted)", ""],
-    ];
+    ] as const;
     const commands = [
       ["use", "Set the active account", ""],
       ["current", "Show the current (active) account", ""],
@@ -155,15 +153,21 @@ export class HelpService {
       ["contact", "Manage the recipient address book", ""],
       ["plugin", "Install and manage plugins", ""],
     ] as const;
-    const sections = [common, management, commands] as const;
-    const nameWidth = Math.max(...sections.flat().map(([name]) => name.length)) + 2;
-    const tagCol = Math.max(...sections.flat().map(([, desc]) => desc.length)) + 2;
-    const commandRow = (name: string, desc: string, tag: string): string => {
-      const body = `  ${name.padEnd(nameWidth)}${dim(desc)}`;
-      return tag
-        ? `${body}${" ".repeat(Math.max(2, tagCol - desc.length))}(${tag.toUpperCase()} only)`
-        : body.trimEnd();
-    };
+    type Row = readonly [name: string, desc: string, tag: string];
+    const core: readonly (readonly Row[])[] = [common, management, commands];
+    // One name column for every section; the core tag column ignores plugin summaries.
+    const nameWidth = Math.max(...[...core, plugins].flat().map(([name]) => name.length)) + 2;
+    const tagColOf = (rows: readonly Row[]): number =>
+      Math.max(...rows.map(([, desc]) => desc.length)) + 2;
+    const coreTagCol = tagColOf(core.flat());
+    const commandRow =
+      (tagCol: number) =>
+      ([name, desc, tag]: Row): string => {
+        const body = `  ${name.padEnd(nameWidth)}${dim(desc)}`;
+        return tag
+          ? `${body}${" ".repeat(Math.max(2, tagCol - desc.length))}(${tag.toUpperCase()} only)`
+          : body.trimEnd();
+      };
     const row =
       (width: number) =>
       (name: string, desc: string): string =>
@@ -198,13 +202,18 @@ export class HelpService {
       "",
       bold("Common Commands:"),
     ];
-    for (const [name, desc, tag] of common) lines.push(commandRow(name, desc, tag));
+    lines.push(...common.map(commandRow(coreTagCol)));
 
     lines.push("", bold("Management Commands:"));
-    for (const [name, desc, tag] of management) lines.push(commandRow(name, desc, tag));
+    lines.push(...management.map(commandRow(coreTagCol)));
+
+    if (plugins.length > 0) {
+      lines.push("", bold("Plugin Commands:"));
+      lines.push(...plugins.map(commandRow(tagColOf(plugins))));
+    }
 
     lines.push("", bold("Commands:"));
-    for (const [name, desc, tag] of commands) lines.push(commandRow(name, desc, tag));
+    lines.push(...commands.map(commandRow(coreTagCol)));
 
     lines.push("", bold("Global Options:"));
     for (const [name, desc] of optionRows) lines.push(optionRow(name, desc));
