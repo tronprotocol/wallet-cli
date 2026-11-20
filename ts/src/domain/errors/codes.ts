@@ -164,7 +164,7 @@ export const ERROR_CODES = {
   plugin_conflict: { exit: 2, retry: "never", meaning: "a plugin of that name is already installed, a command group belongs to wallet-cli or another installed plugin, or the plugin changed while it was being updated" },
   plugin_not_installed: { exit: 2, retry: "never", meaning: "no installed plugin by that name" },
   plugin_invalid: { exit: 1, retry: "never", meaning: "the plugin package is malformed, incomplete, or holds an unsafe archive entry" },
-  plugin_incompatible: { exit: 1, retry: "never", meaning: "the plugin was built with a plugin SDK version this wallet-cli does not support" },
+  plugin_incompatible: { exit: 1, retry: "never", meaning: "the plugin SDK version of this wallet-cli is outside the range the plugin declares" },
   plugin_integrity: { exit: 1, retry: "same", meaning: "the downloaded plugin package does not match the registry's integrity value" },
   plugin_load_failed: { exit: 1, retry: "never", meaning: "an installed plugin could not be loaded or registered" },
   internal_error: { exit: 1, retry: "never", meaning: "an unexpected internal failure; the message is redacted on purpose" },

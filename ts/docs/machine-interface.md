@@ -291,7 +291,7 @@ Common codes at exit **1** (execution — runtime failure):
 | `signed_payload_mismatch` | The signature covers a different struct than requested. It is raised for every signature from a Ledger (transaction, message or typed data) that is malformed, does not recover to the signing account, or covers other bytes than the ones the device was sent; the signature is not returned, written or submitted |
 | `response_too_large` | A remote response exceeded the CLI's size limit |
 | `plugin_invalid` | The plugin package is malformed or incomplete: no plugin manifest, a missing or oversized file, or an archive entry that leaves the package |
-| `plugin_incompatible` | The plugin was built with a plugin SDK version this wallet-cli does not support: its major differs, or its minor is newer. The message names the side to update: wallet-cli, or the plugin |
+| `plugin_incompatible` | The plugin SDK version of this wallet-cli is outside the semver range the plugin declares in `sdkVersion`. The message names the range and this wallet-cli's SDK version, and the side to update when one is sure to help: wallet-cli when its version is below the whole range, the plugin when it is above |
 | `plugin_integrity` | The downloaded package does not match the SHA-512 integrity value the registry published, or the registry published no SHA-512 value. Nothing is installed |
 | `plugin_load_failed` | An installed plugin could not be loaded or registered. Its commands fail with this code; every other command works. `plugin list` shows the reason |
 | `internal_error` | Unexpected internal failure; message is intentionally generic |

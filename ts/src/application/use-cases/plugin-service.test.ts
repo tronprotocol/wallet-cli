@@ -161,16 +161,16 @@ describe("PluginService.install", () => {
     ],
     ["a reserved group", { name: "x", groups: ["tx"] }, "plugin_conflict", '"tx"'],
     [
-      "a newer SDK minor",
-      { name: "x", groups: ["y"], sdkVersion: "1.2.0" },
+      "a range above this wallet-cli's SDK",
+      { name: "x", groups: ["y"], sdkVersion: "^1.2.0" },
       "plugin_incompatible",
-      "plugin SDK 1.2.0",
+      "plugin SDK ^1.2.0",
     ],
     [
-      "another SDK major",
-      { name: "x", groups: ["y"], sdkVersion: "2.0.0" },
+      "a range of another SDK major",
+      { name: "x", groups: ["y"], sdkVersion: "^2.0.0" },
       "plugin_incompatible",
-      "plugin SDK 2.0.0",
+      "plugin SDK ^2.0.0",
     ],
     ["a missing entry", { name: "x", groups: ["y"], entry: null }, "plugin_invalid", "entry file"],
   ])("refuses %s", async (_label, spec, code, text) => {
@@ -231,7 +231,7 @@ describe("PluginService.update and uninstall", () => {
       (p) => p.credentials,
       [{ key: "demoKey", summary: "Demo key" }],
     ],
-    ["the SDK version", { sdkVersion: "1.0.0" }, (p) => p.sdkVersion, "1.0.0"],
+    ["the SDK range", { sdkVersion: "^1.0.0" }, (p) => p.sdkVersion, "^1.0.0"],
   ])(
     "publishes a change of %s with the same entry and version",
     async (_label, change, read, expected) => {

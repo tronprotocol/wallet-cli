@@ -64,7 +64,7 @@ describe("plugin list text", () => {
         {
           name: "example",
           version: "1.2.0",
-          sdkVersion: "1.1.0",
+          sdkVersion: "^1.1.0",
           groups: ["example"],
           state: "ok",
           source: {
@@ -77,7 +77,7 @@ describe("plugin list text", () => {
         {
           name: "qaprobe",
           version: "0.1.0",
-          sdkVersion: "1.0.2",
+          sdkVersion: "^1.0.2",
           groups: ["qaprobe"],
           state: "ok",
           source: { type: "directory", path: "/p/qaprobe" },
@@ -85,7 +85,7 @@ describe("plugin list text", () => {
         {
           name: "demo",
           version: "2.0.0",
-          sdkVersion: "1.1.0",
+          sdkVersion: "^1.1.0",
           groups: ["demo", "demo-extra"],
           state: "ok",
           source: { type: "archive", path: "/p/demo-2.0.0.tgz" },
@@ -118,7 +118,7 @@ describe("plugin install text", () => {
       {
         name: "example",
         version: "1.2.0",
-        sdkVersion: "1.1.0",
+        sdkVersion: "^1.1.0",
         groups: ["example"],
         source: {
           type: "registry",

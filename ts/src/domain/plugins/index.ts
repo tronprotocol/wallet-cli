@@ -1,4 +1,8 @@
 // Plugin packages: the manifest a package declares, SDK compatibility, and install sources.
+import satisfies from "semver/functions/satisfies.js";
+import gtr from "semver/ranges/gtr.js";
+import ltr from "semver/ranges/ltr.js";
+import validRange from "semver/ranges/valid.js";
 import { ExecutionError, UsageError } from "../errors/index.js";
 import type { ChainFamily } from "../family/chain-family.js";
 import type { JsonValue } from "../types/network.js";
@@ -49,7 +53,7 @@ export interface PluginCredentialManifest {
 export interface PluginManifest {
   readonly name: string;
   readonly version: string;
-  // The version of the plugin SDK the plugin was built with.
+  // The semver range of plugin SDK versions the plugin works with, as declared.
   readonly sdkVersion: string;
   // Relative to the package root.
   readonly entry: string;
@@ -83,6 +87,13 @@ function semver(value: JsonValue | undefined, field: string): string {
   const version = text(value, field)!;
   if (!SEMVER.test(version)) throw invalid(`${field} "${version}" is not a semantic version`);
   return version;
+}
+
+// `text` comes first: the library reads a blank range as "*".
+function semverRange(value: JsonValue | undefined, field: string): string {
+  const range = text(value, field)!;
+  if (validRange(range) === null) throw invalid(`${field} "${range}" is not a semver range`);
+  return range;
 }
 
 // A normalized relative path inside the package: no `..`, `.`, empty or absolute segments.
@@ -172,7 +183,7 @@ export function parsePluginManifest(packageJson: JsonValue): PluginManifest {
   return {
     name,
     version,
-    sdkVersion: semver(plugin.sdkVersion, "walletCli.plugin.sdkVersion"),
+    sdkVersion: semverRange(plugin.sdkVersion, "walletCli.plugin.sdkVersion"),
     entry,
     groups: parsed,
     credentials: parsePluginCredentials(plugin.credentials),
@@ -183,40 +194,28 @@ export type PluginCompatibility =
   | { readonly compatible: true }
   | {
       readonly compatible: false;
-      // Which side must be updated so the two match.
-      readonly update: "wallet-cli" | "plugin";
+      // Which side must be updated so the two match; absent when neither update is sure to help.
+      readonly update?: "wallet-cli" | "plugin";
       readonly reason: string;
     };
 
-// Major and minor of a semantic version; the patch, pre-release and build parts are not compared.
-function majorMinor(version: string): [number, number] {
-  const [major, minor] = version.split(".", 2).map(Number);
-  return [major!, minor!];
-}
-
-// The SDK major must equal this wallet-cli's, and its minor may not be newer.
+// Compatible when this wallet-cli's plugin SDK version satisfies the plugin's declared range.
 export function pluginCompatibility(sdkVersion: string): PluginCompatibility {
-  const [major, minor] = majorMinor(sdkVersion);
-  const [hostMajor, hostMinor] = majorMinor(PLUGIN_SDK_VERSION);
-  const built = `built with plugin SDK ${sdkVersion}; this wallet-cli provides plugin SDK ${PLUGIN_SDK_VERSION}`;
-  if (major > hostMajor || (major === hostMajor && minor > hostMinor)) {
-    return { compatible: false, update: "wallet-cli", reason: built };
+  if (satisfies(PLUGIN_SDK_VERSION, sdkVersion)) return { compatible: true };
+  const reason = `it needs plugin SDK ${sdkVersion}; this wallet-cli provides plugin SDK ${PLUGIN_SDK_VERSION}`;
+  if (gtr(PLUGIN_SDK_VERSION, sdkVersion)) return { compatible: false, update: "plugin", reason };
+  if (ltr(PLUGIN_SDK_VERSION, sdkVersion)) {
+    return { compatible: false, update: "wallet-cli", reason };
   }
-  if (major < hostMajor) {
-    return {
-      compatible: false,
-      update: "plugin",
-      reason: `${built} and loads ${hostMajor}.x only`,
-    };
-  }
-  return { compatible: true };
+  return { compatible: false, reason };
 }
 
-// Both SDK versions and the side to update.
+// The declared range, this wallet-cli's SDK version, and the side to update when one is known.
 export function incompatibleReason(
   name: string,
   compatibility: Extract<PluginCompatibility, { compatible: false }>,
 ): string {
+  if (compatibility.update === undefined) return compatibility.reason;
   const fix =
     compatibility.update === "wallet-cli"
       ? "update wallet-cli to use it"
@@ -231,7 +230,10 @@ export function incompatiblePlugin(
   return new ExecutionError(
     "plugin_incompatible",
     `plugin ${name} is incompatible: ${incompatibleReason(name, compatibility)}`,
-    { plugin: name, update: compatibility.update },
+    {
+      plugin: name,
+      ...(compatibility.update === undefined ? {} : { update: compatibility.update }),
+    },
   );
 }
 

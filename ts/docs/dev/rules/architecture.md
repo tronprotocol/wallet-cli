@@ -46,8 +46,8 @@ use case. Logic that use cases share goes into a helper module in the same direc
 **depcruise**.
 
 1.5 Outside packages (Node and npm) follow an allowlist; 1.1 covers the project's own modules.
-- `domain` and `application` import only pure computation libraries (`@noble/*`, `@scure/*`) and `node:crypto`:
-  no I/O module and no SDK.
+- `domain` and `application` import only pure computation libraries (`@noble/*`, `@scure/*`, `semver`) and
+  `node:crypto`: no I/O module and no SDK.
 - Chain, device, and protocol SDKs (such as `tronweb` or `@ledgerhq/*`) and HTTP clients are imported only in
   `adapters/outbound`. The full package lists are in `ts/.dependency-cruiser.cjs`.
 
@@ -284,7 +284,7 @@ loaded from the wallet-cli home directory; the core's source names no plugin.
 plugin loader. A plugin reaches the core only through the plugin SDK (`plugin-sdk`). A built plugin imports the
 SDK entries `domain`, `application`, `cli` and `http` by name, and the core answers those imports with its own
 objects, so a plugin holds no second copy of the core's errors, schemas or services. The SDK root holds
-types only. A plugin's manifest is its one description: the core takes its name, version, SDK version,
+types only. A plugin's manifest is its one description: the core takes its name, version, SDK version range,
 groups and credentials from the installed manifest, and its entry module exports one function, `register`.
 Plugins do not
 depend on each other: each plugin installs and works with no other plugin installed. Plugins of one
@@ -324,8 +324,9 @@ complete, immutable version directory (3.5). **test**.
 
 9.7 Every export of `plugin-sdk` is part of the contract. Removing or changing one raises the major of the
 SDK version; adding one raises its minor. The SDK version is the version of the `plugin-sdk` package, which
-the SDK build checks against the core's constant; the core loads a plugin whose SDK major equals its own and
-whose minor is not newer. **test**: a snapshot of the export names.
+the SDK build checks against the core's constant. A plugin declares the SDK versions it works with as a semver
+range in `sdkVersion`, and the core loads it when its own SDK version satisfies that range (npm's `semver`, default
+options); the core adds no rule of its own. **test**: a snapshot of the export names.
 
 9.8 Sections 2 to 8 apply to plugin code as written. Inside a plugin, its `domain` owns its
 error codes (7.2) and its `application` owns its capability predicates (5.3); both reach the core's registries

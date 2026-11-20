@@ -192,17 +192,28 @@ describe("PluginLoader", () => {
   );
 
   it("does not import an incompatible plugin, and names the side to update", async () => {
-    const t = setup([plugin("newer", { sdkVersion: "1.2.0" })]);
+    const t = setup([plugin("newer", { sdkVersion: "^1.2.0" })]);
     await t.loader.load({ all: false, word: "newer" }, t.warn);
     expect(t.importer).not.toHaveBeenCalled();
     expect(t.loader.state("newer")).toEqual({
       state: "incompatible",
-      reason: `built with plugin SDK 1.2.0; this wallet-cli provides plugin SDK ${PLUGIN_SDK_VERSION}; update wallet-cli to use it`,
+      reason: `it needs plugin SDK ^1.2.0; this wallet-cli provides plugin SDK ${PLUGIN_SDK_VERSION}; update wallet-cli to use it`,
     });
     expect(t.loader.owner("newer")?.failure).toMatchObject({
       code: "plugin_incompatible",
       details: { plugin: "newer", update: "wallet-cli" },
     });
+  });
+
+  it("does not import a plugin whose range leaves out this wallet-cli, and names no side", async () => {
+    const t = setup([plugin("gap", { sdkVersion: "<1.0.0 || >=2.0.0" })]);
+    await t.loader.load({ all: false, word: "gap" }, t.warn);
+    expect(t.importer).not.toHaveBeenCalled();
+    expect(t.loader.state("gap")).toEqual({
+      state: "incompatible",
+      reason: `it needs plugin SDK <1.0.0 || >=2.0.0; this wallet-cli provides plugin SDK ${PLUGIN_SDK_VERSION}`,
+    });
+    expect(t.loader.owner("gap")?.failure?.details).toEqual({ plugin: "gap" });
   });
 
   it("gives a contested group to the name that sorts first, and reports unreadable manifests", async () => {

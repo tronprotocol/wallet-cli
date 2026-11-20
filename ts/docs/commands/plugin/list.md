@@ -43,7 +43,7 @@ wallet-cli plugin list -o json
 ```
 
 ```json
-{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"1.1.0","groups":["sunpump"],"state":"ok","source":{"type":"directory","path":"/home/me/wallet-cli-sun-plugins/packages/sunpump"},"installedAt":"2026-11-16T21:32:45.930Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"1.1.0","groups":["sunswap"],"state":"ok","source":{"type":"directory","path":"/home/me/wallet-cli-sun-plugins/packages/sunswap"},"installedAt":"2026-11-16T21:32:46.345Z"}],"meta":{"durationMs":146,"warnings":[]}}
+{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"state":"ok","source":{"type":"directory","path":"/home/me/wallet-cli-sun-plugins/packages/sunpump"},"installedAt":"2026-11-16T21:32:45.930Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunswap"],"state":"ok","source":{"type":"directory","path":"/home/me/wallet-cli-sun-plugins/packages/sunswap"},"installedAt":"2026-11-16T21:32:46.345Z"}],"meta":{"durationMs":146,"warnings":[]}}
 ```
 
 ## Output
@@ -54,7 +54,7 @@ wallet-cli plugin list -o json
 |---|---|---|
 | `name` | string | Plugin name |
 | `version` | string | Plugin version; absent when the installation cannot be read |
-| `sdkVersion` | string | The plugin SDK version the plugin was built with; absent when the installation cannot be read |
+| `sdkVersion` | string | The semver range of plugin SDK versions the plugin declares it works with; absent when the installation cannot be read |
 | `groups` | string[] | Its command groups |
 | `state` | string | `ok`, `incompatible` or `broken` |
 | `reason` | string | Present when `state` is not `ok` |

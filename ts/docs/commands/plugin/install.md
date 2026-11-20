@@ -27,7 +27,7 @@ Registry packages come from the registry named by the `pluginRegistry` config ke
 Before anything is published, the package is refused when:
 
 - it has no plugin manifest, or a file is missing or too large (`plugin_invalid`);
-- it was built with a plugin SDK version this wallet-cli does not support (`plugin_incompatible`): the SDK major must equal this wallet-cli's, and its minor may not be newer;
+- its `sdkVersion` range does not include this wallet-cli's plugin SDK version (`plugin_incompatible`);
 - a plugin of that name is already installed, or one of its command groups belongs to wallet-cli or another installed plugin (`plugin_conflict`).
 
 A refused install, or one that fails or is interrupted before the plugin's new record replaces the old one, leaves the installed plugins as they were. A failure after that point is reported as an `io_error` whose message says the plugin is installed; run [`plugin list`](list.md) before you retry.
@@ -63,7 +63,7 @@ wallet-cli plugin install ./packages/sunpump -o json
 ```
 
 ```json
-{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.install","data":{"name":"sunpump","version":"1.0.0","sdkVersion":"1.1.0","groups":["sunpump"],"source":{"type":"directory","path":"/home/me/wallet-cli-sun-plugins/packages/sunpump"},"installedAt":"2026-11-16T20:18:42.170Z","notice":"Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust."},"meta":{"durationMs":39,"warnings":[]}}
+{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.install","data":{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"source":{"type":"directory","path":"/home/me/wallet-cli-sun-plugins/packages/sunpump"},"installedAt":"2026-11-16T20:18:42.170Z","notice":"Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust."},"meta":{"durationMs":39,"warnings":[]}}
 ```
 
 ## Output
@@ -72,7 +72,7 @@ wallet-cli plugin install ./packages/sunpump -o json
 |---|---|---|
 | `name` | string | Plugin name |
 | `version` | string | Installed version |
-| `sdkVersion` | string | The plugin SDK version the package was built with |
+| `sdkVersion` | string | The semver range of plugin SDK versions the plugin declares it works with |
 | `groups` | string[] | Command groups the plugin adds |
 | `source` | object | Where it came from: `{type: "registry", spec, registry}`, or `{type: "directory" \| "archive", path}` |
 | `installedAt` | string | ISO 8601 time of the install |

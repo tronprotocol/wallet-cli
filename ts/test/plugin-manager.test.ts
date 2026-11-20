@@ -121,7 +121,7 @@ describe("plugin install from a registry", () => {
     expect(listed).toMatchObject({
       name: "qaprobe",
       version: "1.0.0",
-      sdkVersion: "1.1.0",
+      sdkVersion: "^1.1.0",
       groups: ["qaprobe"],
       state: "ok",
       source: { type: "registry", spec: PACKAGE, registry },

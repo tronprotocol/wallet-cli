@@ -118,10 +118,10 @@ module.exports = {
       name: "domain-and-application-use-allowlisted-packages",
       severity: "error",
       comment:
-        "domain and application import outside packages only from @noble/*, @scure/*, and node:crypto",
+        "domain and application import outside packages only from @noble/*, @scure/*, semver, and node:crypto",
       from: { path: `${layer("(domain|application)")}/`, pathNot: "\\.test\\.ts$" },
       // Node core modules resolve without the `node:` prefix.
-      to: { pathNot: "^(src/|crypto$)|(^|node_modules/)@(noble|scure)/" },
+      to: { pathNot: "^(src/|crypto$)|(^|node_modules/)(@(noble|scure)/|semver(/|$))" },
     },
     {
       name: "sdks-and-http-clients-only-in-outbound",

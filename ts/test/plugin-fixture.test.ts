@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { HDNodeWallet } from "ethers";
 import { TronWeb } from "tronweb";
+import { PLUGIN_SDK_VERSION } from "../src/domain/plugins/index.js";
 import { DEFAULT_PW, MNEMONIC, run, seedWallet, testHome, TRON1 } from "./golden-harness.js";
 import { buildQaprobe, packDirectory, type QaprobeVariant } from "./plugins/qaprobe.js";
 
@@ -75,7 +76,7 @@ describe("a built plugin", () => {
     expect(entry).not.toContain("works only inside wallet-cli");
   });
 
-  it("built with an older minor of the plugin SDK loads and serves its commands", () => {
+  it("declaring a range from an older plugin SDK minor loads and serves its commands", () => {
     seedWallet();
     install("older-sdk-minor");
     const r = json(["qaprobe", "read", "--value", "hello"]);
@@ -419,8 +420,8 @@ describe("a plugin that cannot be loaded", () => {
     install();
     const path = join(testHome, "plugins/qaprobe/active.json");
     const active = JSON.parse(readFileSync(path, "utf8"));
-    const [major, minor] = active.sdkVersion.split(".").map(Number);
-    writeFileSync(path, JSON.stringify({ ...active, sdkVersion: `${major}.${minor + 1}.0` }));
+    const [major, minor] = PLUGIN_SDK_VERSION.split(".").map(Number);
+    writeFileSync(path, JSON.stringify({ ...active, sdkVersion: `^${major}.${minor! + 1}.0` }));
     const r = json(["qaprobe", "read", "--value", "ok"]);
     expect(r.status).toBe(1);
     expect(r.json.error).toMatchObject({

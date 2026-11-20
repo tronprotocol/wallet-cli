@@ -153,14 +153,19 @@ await build({
 execFileSync("npx", ["wallet-cli-plugin-stamp", "package.json"], { stdio: "inherit" });
 ```
 
-`wallet-cli-plugin-stamp [package.json]` writes the version of the installed SDK into
-`walletCli.plugin.sdkVersion`. wallet-cli trusts that value; it cannot tell which SDK built the bundle. So
-build, type-check and stamp against the same installed SDK, and rebuild the entry before you pack it, as
-this script does in one run.
+`wallet-cli-plugin-stamp [package.json]` writes `^<major>.<minor>.0` of the installed SDK into
+`walletCli.plugin.sdkVersion` (`^1.1.0` for SDK 1.1.x): the plugin works with that SDK minor and every later
+one of its major. wallet-cli loads the plugin when its own plugin SDK version satisfies this semver range. It
+trusts the value; it cannot tell which SDK built the bundle. So build, type-check and stamp against the same
+installed SDK, and rebuild the entry before you pack it, as this script does in one run.
+
+The field accepts any semver range, as `package.json` does (`~1.1.0`, `>=1.1.0 <3`, `^1.1.0 || ^2.0.0`). This
+build script runs the stamp on every build and overwrites the field. To ship another range, write it into
+`package.json` after the stamp step, or leave the stamp step out and keep the range there yourself.
 
 Build the plugin, then install the package directory, or the archive `npm pack` makes, to try it. Run a
 `wallet-cli` built from the same checkout as the SDK (`npm run build` in `ts/` makes `ts/dist/index.js`);
-an earlier wallet-cli has no `plugin` commands or refuses a plugin built with SDK 1.1. The `file:` path in
+an earlier wallet-cli has no `plugin` commands or refuses a plugin that needs SDK `^1.1.0`. The `file:` path in
 `package.json` expects the plugin directory next to the wallet-cli checkout. The commands need no account:
 
 ```bash

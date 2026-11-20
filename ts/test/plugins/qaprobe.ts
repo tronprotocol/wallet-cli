@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { build } from "esbuild";
+import { PLUGIN_SDK_VERSION } from "../../src/domain/plugins/index.js";
 import { tarball, type TarEntry } from "./tarball.js";
 
 export type QaprobeVariant =
@@ -60,11 +61,11 @@ export async function buildQaprobe(
   writeFileSync(manifest, JSON.stringify(pkg, null, 2));
   execFileSync(process.execPath, [join(SDK, "bin/stamp.mjs"), manifest], { stdio: "ignore" });
   const stamped = JSON.parse(readFileSync(manifest, "utf8"));
-  const [major, minor] = (stamped.walletCli.plugin.sdkVersion as string).split(".").map(Number);
-  if (variant === "newer-sdk-major") stamped.walletCli.plugin.sdkVersion = `${major! + 1}.0.0`;
+  const [major, minor] = PLUGIN_SDK_VERSION.split(".").map(Number);
+  if (variant === "newer-sdk-major") stamped.walletCli.plugin.sdkVersion = `^${major! + 1}.0.0`;
   if (variant === "older-sdk-minor") {
     if (minor === 0) throw new Error("the SDK has no older minor to stamp");
-    stamped.walletCli.plugin.sdkVersion = `${major}.${minor! - 1}.0`;
+    stamped.walletCli.plugin.sdkVersion = `^${major}.${minor! - 1}.0`;
   }
   writeFileSync(manifest, JSON.stringify(stamped, null, 2));
   return outDir;

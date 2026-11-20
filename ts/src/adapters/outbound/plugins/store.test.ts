@@ -78,7 +78,7 @@ function publication(version: string, entry = `export default "${version}";`): P
     plugin: {
       name: "demo",
       version,
-      sdkVersion: "1.1.0",
+      sdkVersion: "^1.1.0",
       groups: [{ name: "demo", summary: "Demo", families: [] }],
       credentials: [{ key: "demoApiKey", summary: "Demo API key" }],
       source: { type: "directory", path: "/src/demo" },
@@ -160,8 +160,19 @@ describe("FilePluginStore", () => {
     const s = store();
     s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
     const active = JSON.parse(readFileSync(join(home, "plugins/demo/active.json"), "utf8"));
-    expect(active).toMatchObject({ schema: 2, sdkVersion: "1.1.0" });
-    expect(installed(s.list())[0]?.sdkVersion).toBe("1.1.0");
+    expect(active).toMatchObject({ schema: 2, sdkVersion: "^1.1.0" });
+    expect(installed(s.list())[0]?.sdkVersion).toBe("^1.1.0");
+  });
+
+  it("reads a valid SDK range that this wallet-cli does not satisfy as installed", () => {
+    const s = store();
+    s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
+    const path = join(home, "plugins/demo/active.json");
+    writeFileSync(
+      path,
+      JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), sdkVersion: "^9.0.0" }),
+    );
+    expect(installed(s.list())[0]?.sdkVersion).toBe("^9.0.0");
   });
 
   it("reports a record of schema 1 as one to reinstall, and converts nothing", () => {

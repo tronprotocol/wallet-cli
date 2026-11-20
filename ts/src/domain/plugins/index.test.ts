@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isPackagePath,
   formatRegistrySpec,
+  incompatiblePlugin,
   isPinned,
   mergeCredentials,
   parsePluginManifest,
@@ -54,7 +55,10 @@ describe("parsePluginManifest", () => {
     ["an unknown family", manifest({ groups: [{ name: "a", summary: "A", families: ["btc"] }] })],
     ["a version that is not semver", manifest({}, "1.0")],
     ["no SDK version", manifest({ sdkVersion: undefined })],
-    ["an SDK version that is not semver", manifest({ sdkVersion: "1.1" })],
+    ["an empty SDK version range", manifest({ sdkVersion: "" })],
+    ["a blank SDK version range", manifest({ sdkVersion: " " })],
+    ["an SDK version range that semver refuses", manifest({ sdkVersion: "not a range" })],
+    ["an SDK version range of a bad operator", manifest({ sdkVersion: ">=>1" })],
     ["an SDK version given as a number", manifest({ sdkVersion: 1 })],
     ["credentials that are not a list", manifest({ credentials: { key: "demoKey" } })],
     ["a credential that is not an object", manifest({ credentials: ["demoKey"] })],
@@ -142,26 +146,59 @@ describe("pluginCompatibility", () => {
     },
   );
 
-  it.each(["1.1.0", "1.0.0", "1.1.7", "1.0.3-beta.1", "1.1.0+build.5"])("loads %s", (version) => {
-    expect(pluginCompatibility(version)).toEqual({ compatible: true });
+  it.each([
+    ["^1.1.0", true],
+    ["~1.1.0", true],
+    [">=1.1.0 <2", true],
+    ["1.x", true],
+    ["^1.1.0 || ^2.0.0", true],
+    ["1.1.0", true],
+    ["*", true],
+    [">=1.1.0", true],
+    ["^1.0.0 || ^3.0.0", true],
+    ["^1.2.0", false],
+    ["1.1.4", false],
+  ])("reads the SDK range %s as declared; loads it: %s", (range, compatible) => {
+    expect(parsePluginManifest(manifest({ sdkVersion: range }))).toMatchObject({
+      sdkVersion: range,
+    });
+    expect(pluginCompatibility(range).compatible).toBe(compatible);
   });
 
   it.each([
-    ["1.2.0", "wallet-cli"],
-    ["2.0.0", "wallet-cli"],
-    ["0.9.0", "plugin"],
-  ])("refuses %s and names the side to update: %s", (version, update) => {
-    expect(pluginCompatibility(version)).toMatchObject({ compatible: false, update });
+    ["^1.2.0", "wallet-cli"],
+    ["^2.0.0", "wallet-cli"],
+    ["1.1.4", "wallet-cli"],
+    ["^0.9.0", "plugin"],
+    ["~1.0.0", "plugin"],
+  ])("refuses %s and names the side to update: %s", (range, update) => {
+    expect(pluginCompatibility(range)).toEqual({
+      compatible: false,
+      update,
+      reason: `it needs plugin SDK ${range}; this wallet-cli provides plugin SDK 1.1.0`,
+    });
   });
 
-  it("names both versions", () => {
-    expect(pluginCompatibility("2.0.0")).toMatchObject({
-      reason: "built with plugin SDK 2.0.0; this wallet-cli provides plugin SDK 1.1.0",
+  it("names no side to update when the version falls in a gap of the range", () => {
+    const range = "<1.0.0 || >=2.0.0";
+    const compatibility = pluginCompatibility(range);
+    expect(compatibility).toEqual({
+      compatible: false,
+      reason: "it needs plugin SDK <1.0.0 || >=2.0.0; this wallet-cli provides plugin SDK 1.1.0",
     });
-    expect(pluginCompatibility("0.9.0")).toMatchObject({
-      reason:
-        "built with plugin SDK 0.9.0; this wallet-cli provides plugin SDK 1.1.0 and loads 1.x only",
-    });
+    const error = incompatiblePlugin("demo", compatibility as never);
+    expect(error.message).toBe(
+      "plugin demo is incompatible: it needs plugin SDK <1.0.0 || >=2.0.0; this wallet-cli provides plugin SDK 1.1.0",
+    );
+    expect(error.details).toEqual({ plugin: "demo" });
+  });
+
+  it("names the side to update in the message and the details", () => {
+    const error = incompatiblePlugin("demo", pluginCompatibility("^0.9.0") as never);
+    expect(error.message).toBe(
+      "plugin demo is incompatible: it needs plugin SDK ^0.9.0; this wallet-cli provides plugin SDK 1.1.0; update the plugin demo to a build for this wallet-cli",
+    );
+    expect(error.details).toEqual({ plugin: "demo", update: "plugin" });
   });
 });
 
