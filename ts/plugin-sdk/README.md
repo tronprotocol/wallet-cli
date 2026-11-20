@@ -130,13 +130,13 @@ names `families`. A helper that builds a command in parts, or wraps one, keeps t
 as `ChainCommand` or `NeutralCommand`.
 
 `Command<I, O>`, `ChainCommand<I, O>` and `NeutralCommand<I, O>` take the input and result types as
-parameters; they are not inferred from `fields`. The host refuses the whole plugin, naming the plugin and
-the command, for a declaration whose `run` is missing or not a function; whose `families` is not a list,
-is empty, or names an unknown family or one family twice; with no `families` and a `network` other than
-`"none"` or `"optional"`; with a field of the other case; with `familyFields` that is not an object, names
-a family the command does not declare, or holds anything but `fields` (a schema object) and `refine` (a
-function); with a wallet management field; with a path outside the plugin's groups; or with a path
-declared twice. A refused declaration adds nothing.
+parameters; they are not inferred from `fields`. The host refuses the whole plugin, naming the plugin and the
+command, for a declaration whose `run` is missing or not a function; whose `fields` is not a Zod object schema
+or whose `refine` is not a function; whose `families` is not a list, is empty, or names an unknown family or
+one family twice; with no `families` and a `network` other than `"none"` or `"optional"`; with a field of the
+other case; with `familyFields` that is not a plain object, names a family the command does not declare, or
+holds anything but `fields` (a Zod object schema) and `refine` (a function); with a wallet management field;
+with a path outside the plugin's groups; or with a path declared twice. A refused declaration adds nothing.
 
 `build.mjs` bundles the module with its dependencies, keeps the four runtime entries external, and then
 stamps the manifest:

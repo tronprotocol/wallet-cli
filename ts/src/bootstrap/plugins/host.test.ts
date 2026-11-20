@@ -263,9 +263,9 @@ describe("registerPlugin", () => {
     const shared = command(["demo", "chain"], ["tron", "evm"]);
     const result = publish(
       plugin((host) => {
-        host.command({ path, network: "none", schema: z.object({}), examples: [], run } as never);
+        host.command({ path, network: "none", fields: z.object({}), examples: [], run } as never);
         path[1] = "second";
-        host.command({ path, network: "none", schema: z.object({}), examples: [], run } as never);
+        host.command({ path, network: "none", fields: z.object({}), examples: [], run } as never);
         host.command(shared);
         shared.path[1] = "moved";
         (shared.families as string[]).pop();
@@ -417,11 +417,12 @@ const messages = (result: { error?: { issues: { message: string }[] } }) =>
   result.error?.issues.map((i) => i.message) ?? [];
 
 describe("host.command", () => {
-  const declare = (definition: PluginCommand) =>
+  const declareOn = (t: ReturnType<typeof targets>, definition: PluginCommand) =>
     publish(
       plugin((host) => host.command(definition)),
-      targets(),
+      t,
     );
+  const declare = (definition: PluginCommand) => declareOn(targets(), definition);
 
   it("merges a family's fields onto the command's and hands the parsed input to its handler", async () => {
     const t = targets();
@@ -609,7 +610,7 @@ describe("host.command", () => {
     [
       "familyFields as a list",
       { ...command(x), familyFields: [] },
-      "has familyFields that are not an object",
+      "has familyFields that are not a plain object",
     ],
     [
       "familyFields for an unknown family",
@@ -624,7 +625,7 @@ describe("host.command", () => {
     [
       "a familyFields entry that is not an object",
       { ...command(x), familyFields: { tron: 5 } },
-      "has familyFields.tron that is not an object",
+      "has familyFields.tron that is not a plain object",
     ],
     [
       "a run in familyFields",
@@ -645,6 +646,17 @@ describe("host.command", () => {
       "null family fields",
       { ...command(x), familyFields: { tron: { fields: null } } },
       "has familyFields.tron.fields that is not a schema object",
+    ],
+    ["no fields", { ...command(x), fields: undefined }, "has fields that are not a schema object"],
+    [
+      "fields that look like a schema",
+      { ...neutralCommand(x), fields: { shape: {} } },
+      "has fields that are not a schema object",
+    ],
+    [
+      "a refine that is not a function",
+      { ...command(x), refine: true },
+      "has a refine that is not a function",
     ],
     ["a wallet field", { ...command(x), interactive: true }, "sets interactive"],
   ])("refuses a command with %s, naming the plugin and the command", (_, definition, problem) => {
@@ -728,6 +740,67 @@ describe("host.command", () => {
     expect(() => addPluginCommand(registry, definition, (p) => new Error(p))).toThrow();
     expect(registry.all()).toEqual([]);
     expect(registry.resolveChain(["demo", "x"])).toBeNull();
+  });
+
+  // Values that pass a check of their outline but would fail when the command is parsed.
+  it.each<[string, object, string]>([
+    [
+      "fields whose shape is null",
+      { tron: { fields: { shape: null } } },
+      "has familyFields.tron.fields that is not a schema object",
+    ],
+    [
+      "fields whose shape is a list",
+      { tron: { fields: { shape: [] } } },
+      "has familyFields.tron.fields that is not a schema object",
+    ],
+    [
+      "fields whose shape holds no schema",
+      { tron: { fields: { shape: { memo: 42 } } } },
+      "has familyFields.tron.fields that is not a schema object",
+    ],
+    [
+      "an inherited entry",
+      Object.create({ tron: { refine: true } }),
+      "has familyFields that are not a plain object",
+    ],
+    [
+      "an entry with inherited members",
+      { tron: Object.create({ refine: true }) },
+      "has familyFields.tron that is not a plain object",
+    ],
+  ])("refuses familyFields with %s, and adds nothing", (_, familyFields, problem) => {
+    const definition = { ...command(["demo", "x"]), familyFields } as PluginCommand;
+    const t = targets();
+    const before = contents(t);
+    expect(declareOn(t, definition)).toEqual({
+      ok: false,
+      reason: `plugin demo command demo x ${problem}`,
+    });
+    expect(contents(t)).toEqual(before);
+    const registry = new CommandRegistry();
+    expect(() => addPluginCommand(registry, definition, (p) => new Error(p))).toThrow(problem);
+    expect(registry.all()).toEqual([]);
+  });
+
+  it("reads a familyFields entry that is undefined as no extra fields or checks", () => {
+    const t = targets();
+    expect(
+      declareOn(t, {
+        ...command(["demo", "x"], ["tron", "evm"]),
+        fields: z.object({ value: z.string() }),
+        familyFields: {
+          tron: undefined,
+          evm: { fields: z.object({ memo: z.string() }), refine: undefined },
+        },
+      }),
+    ).toEqual({ ok: true });
+    const chain = t.commands.resolveChain(["demo", "x"])!;
+    expect(Object.keys(chain.families.tron!).sort()).toEqual(["run"]);
+    expect(Object.keys(chain.families.evm!).sort()).toEqual(["fields", "run"]);
+    expect(Object.keys(chainInputSchema(chain.spec, chain.families.tron!).fields.shape)).toEqual([
+      "value",
+    ]);
   });
 
   it("fails a plugin that catches a refused command", () => {

@@ -115,4 +115,39 @@ describe("@tron-walletcli/plugin-sdk/testing", () => {
     const refusal = { refused: "plugin command demo show is declared twice", commands: 1 };
     expect(JSON.parse(result.stdout), result.stderr).toEqual([refusal, refusal]);
   });
+
+  it("refuses with addCommand family metadata that only looks valid, and adds nothing", () => {
+    const script = `
+      const { addCommand, CommandRegistry } = await import("@tron-walletcli/plugin-sdk/testing");
+      const { z } = await import("@tron-walletcli/plugin-sdk/cli");
+      const command = { path: ["demo", "show"], families: ["tron"], wallet: "none", auth: "none", fields: z.object({}), examples: [], run: async () => ({}) };
+      const cases = [
+        { tron: { fields: { shape: null } } },
+        { tron: { fields: { shape: [] } } },
+        { tron: { fields: { shape: { memo: 42 } } } },
+        Object.create({ tron: { refine: true } }),
+      ];
+      const results = [];
+      for (const familyFields of cases) {
+        const registry = new CommandRegistry();
+        let refused = "";
+        try { addCommand(registry, { ...command, familyFields }); } catch (error) { refused = error.message; }
+        results.push({ refused, commands: registry.all().length });
+      }
+      console.log(JSON.stringify(results));`;
+    const result = node([`--conditions=${CONDITION}`], script);
+    const fields = {
+      refused: "plugin command demo show has familyFields.tron.fields that is not a schema object",
+      commands: 0,
+    };
+    expect(JSON.parse(result.stdout), result.stderr).toEqual([
+      fields,
+      fields,
+      fields,
+      {
+        refused: "plugin command demo show has familyFields that are not a plain object",
+        commands: 0,
+      },
+    ]);
+  });
 });

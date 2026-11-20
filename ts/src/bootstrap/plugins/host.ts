@@ -6,6 +6,7 @@ import type {
   OutputMode,
 } from "../../domain/types/index.js";
 import type { ErrorCodeEntry, ErrorCodeTable } from "../../domain/errors/codes.js";
+import { ZodObject } from "zod";
 import { UsageError } from "../../domain/errors/index.js";
 import { FAMILIES } from "../../domain/family/index.js";
 import type { BroadcastGuard } from "../../application/contracts/broadcast-guard.js";
@@ -379,6 +380,10 @@ export function pluginCommandForms(
   ) => Promise<unknown>;
   const wrapped = (ctx: ExecutionContext, net: NetworkDescriptor | undefined, input: unknown) =>
     run(pluginCommandContext(ctx), net, input);
+  if (!(definition.fields instanceof ZodObject))
+    throw refuse("has fields that are not a schema object");
+  if (definition.refine !== undefined && typeof definition.refine !== "function")
+    throw refuse("has a refine that is not a function");
   if (definition.families === undefined) {
     const misplaced = CHAIN_FIELDS.find((f) => definition[f] !== undefined);
     if (misplaced) throw refuse(`sets ${misplaced} without families`);
@@ -434,35 +439,51 @@ function chainFamilies(value: unknown, refuse: (problem: string) => Error): Chai
   return families;
 }
 
-// The extra fields and checks per declared family; refused when malformed or for another family.
+type FamilyExtras = { fields?: ZodObject; refine?: (value: any, ctx: any) => void };
+
+// A plain record: the snapshot copies one, so nothing of it can come from a prototype.
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+// The extra fields and checks per declared family, rebuilt from the own entries it checked, so the
+// bindings never read an unchecked or inherited one; refused when malformed or for another family.
 function familyFields(
   value: unknown,
   families: readonly ChainFamily[],
   refuse: (problem: string) => Error,
-): Partial<Record<ChainFamily, { fields?: unknown; refine?: unknown }>> {
+): Partial<Record<ChainFamily, FamilyExtras>> {
   if (value === undefined) return {};
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    throw refuse("has familyFields that are not an object");
-  const entries = value as Record<string, unknown>;
-  for (const [family, entry] of Object.entries(entries)) {
+  if (!isPlainObject(value)) throw refuse("has familyFields that are not a plain object");
+  const checked: Partial<Record<ChainFamily, FamilyExtras>> = {};
+  for (const [family, entry] of Object.entries(value)) {
     if (entry === undefined) continue;
     if (!Object.hasOwn(FAMILIES, family))
       throw refuse(`names the unknown family ${family} in familyFields`);
     if (!families.includes(family as ChainFamily))
       throw refuse(`has familyFields for the undeclared family ${family}`);
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry))
-      throw refuse(`has familyFields.${family} that is not an object`);
+    if (!isPlainObject(entry))
+      throw refuse(`has familyFields.${family} that is not a plain object`);
+    const extras: FamilyExtras = {};
     for (const [key, item] of Object.entries(entry)) {
       if (key !== "fields" && key !== "refine")
         throw refuse(`has ${key} in familyFields.${family}; it takes only fields and refine`);
       if (item === undefined) continue;
-      if (key === "refine" && typeof item !== "function")
-        throw refuse(`has familyFields.${family}.refine that is not a function`);
-      if (key === "fields" && typeof (item as { shape?: unknown } | null)?.shape !== "object")
-        throw refuse(`has familyFields.${family}.fields that is not a schema object`);
+      if (key === "refine") {
+        if (typeof item !== "function")
+          throw refuse(`has familyFields.${family}.refine that is not a function`);
+        extras.refine = item as FamilyExtras["refine"];
+      } else {
+        if (!(item instanceof ZodObject))
+          throw refuse(`has familyFields.${family}.fields that is not a schema object`);
+        extras.fields = item;
+      }
     }
+    checked[family as ChainFamily] = extras;
   }
-  return entries as Partial<Record<ChainFamily, { fields?: unknown; refine?: unknown }>>;
+  return checked;
 }
 
 // The path of a declaration as the user types it, for messages.
