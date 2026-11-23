@@ -4,7 +4,7 @@ A plugin adds command groups to wallet-cli. This guide shows how to install one,
 
 ## What a plugin is
 
-wallet-cli ships with no plugins. You add one with `wallet-cli plugin install` (for example `@tron-walletcli/plugin-sunswap`), and you update and uninstall it yourself.
+wallet-cli ships with no plugins. You add one with `wallet-cli plugin install`, from a package directory, an archive or the npm registry, and you update and uninstall it yourself.
 
 An installed plugin behaves like any other command group: the same global options, the same JSON envelope, the same exit codes. wallet-cli keeps your wallets, accounts, configuration and signing; a plugin supplies the commands of one protocol.
 
@@ -20,14 +20,30 @@ An installed plugin behaves like any other command group: the same global option
 
 ## Install
 
+The SunSwap and SunPump plugins are in [sun-protocol/wallet-cli-plugins](https://github.com/sun-protocol/wallet-cli-plugins), and the GasFree, x402, B.AI and ERC-8004 plugins in [BofAI/wallet-cli-plugins](https://github.com/BofAI/wallet-cli-plugins). They are not on npm yet, so install one from a checkout of its repository after building it as the repository's README describes. In the checkout:
+
 ```bash
-wallet-cli plugin install @tron-walletcli/plugin-sunswap
+wallet-cli plugin install ./packages/sunswap
 ```
 
 ```console
 installed sunswap 1.0.0
   groups: sunswap
-  source: registry @tron-walletcli/plugin-sunswap
+  source: directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunswap
+
+Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
+```
+
+Once a plugin is published to npm, it installs by its package name:
+
+```bash
+wallet-cli plugin install @sun-protocol/wallet-cli-sunswap-plugin
+```
+
+```console
+installed sunswap 1.0.0
+  groups: sunswap
+  source: registry @sun-protocol/wallet-cli-sunswap-plugin
 
 Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
 ```
@@ -86,7 +102,7 @@ wallet-cli plugin update sunswap   # one plugin
 wallet-cli plugin update           # every installed plugin
 ```
 
-An update fetches the plugin again from where it was installed. A plugin installed with an exact version (`@tron-walletcli/plugin-sunswap@1.0.0`) is pinned and stays as it is. An update that fails before the new version is recorded leaves the installed version in place; a failure after that point is reported, and the new version is installed. Run `wallet-cli plugin list` before you retry.
+An update fetches the plugin again from where it was installed. A plugin installed from the registry with an exact version (`@sun-protocol/wallet-cli-sunswap-plugin@1.0.0`) is pinned and stays as it is. An update that fails before the new version is recorded leaves the installed version in place; a failure after that point is reported, and the new version is installed. Run `wallet-cli plugin list` before you retry.
 
 After you upgrade wallet-cli itself, run `wallet-cli plugin list`. A plugin keeps working while this wallet-cli's plugin SDK version is in the range the plugin declares (`^1.1.0` covers 1.1.0 and every later 1.x). Otherwise it shows as `incompatible`, and the reason names the side to update when one is sure to help.
 

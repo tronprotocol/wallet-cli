@@ -46,14 +46,16 @@ No command-specific options; the [global options](../index.md#global-options-eve
 
 ## Examples
 
+From the registry, once the package is published there (the SunSwap plugin is not on npm yet):
+
 ```bash
-wallet-cli plugin install @tron-walletcli/plugin-sunswap
+wallet-cli plugin install @sun-protocol/wallet-cli-sunswap-plugin
 ```
 
 ```console
 installed sunswap 1.0.0
   groups: sunswap
-  source: registry @tron-walletcli/plugin-sunswap
+  source: registry @sun-protocol/wallet-cli-sunswap-plugin
 
 Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
 ```
