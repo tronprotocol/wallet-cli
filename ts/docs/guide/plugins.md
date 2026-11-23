@@ -63,8 +63,8 @@ wallet-cli plugin list
 
 ```console
 NAME     VERSION  STATE  SOURCE
-sunpump  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunpump
-sunswap  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunswap
+sunpump  1.0.0    ok     directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunpump
+sunswap  1.0.0    ok     directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunswap
 ```
 
 `STATE` is `ok`, `incompatible` (wallet-cli's plugin SDK version is outside the range the plugin declares; the reason, on a line under the table, names the range, wallet-cli's SDK version and, when one is sure to help, the side to update) or `broken` (the reason says why). `SOURCE` is where the plugin's code came from, which `plugin update` fetches again. A plugin that is not `ok` affects only its own commands. An installation that cannot be read is `broken` and shows no version or source. The SDK version and the command groups of each plugin are in `wallet-cli plugin list -o json`.

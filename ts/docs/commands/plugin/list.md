@@ -34,8 +34,8 @@ wallet-cli plugin list
 
 ```console
 NAME     VERSION  STATE  SOURCE
-sunpump  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunpump
-sunswap  1.0.0    ok     directory /home/me/wallet-cli-sun-plugins/packages/sunswap
+sunpump  1.0.0    ok     directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunpump
+sunswap  1.0.0    ok     directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunswap
 ```
 
 ```bash
@@ -43,7 +43,7 @@ wallet-cli plugin list -o json
 ```
 
 ```json
-{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"state":"ok","source":{"type":"directory","path":"/home/me/wallet-cli-sun-plugins/packages/sunpump"},"installedAt":"2026-11-16T21:32:45.930Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunswap"],"state":"ok","source":{"type":"directory","path":"/home/me/wallet-cli-sun-plugins/packages/sunswap"},"installedAt":"2026-11-16T21:32:46.345Z"}],"meta":{"durationMs":146,"warnings":[]}}
+{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"state":"ok","source":{"type":"directory","path":"/home/me/sun-protocol/wallet-cli-plugins/packages/sunpump"},"installedAt":"2026-11-23T11:18:59.556Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunswap"],"state":"ok","source":{"type":"directory","path":"/home/me/sun-protocol/wallet-cli-plugins/packages/sunswap"},"installedAt":"2026-11-23T11:19:00.033Z"}],"meta":{"durationMs":163,"warnings":[]}}
 ```
 
 ## Output
