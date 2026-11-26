@@ -20,7 +20,7 @@ Shows every installed plugin with its version, its state and where it was instal
 
 A plugin that is not `ok` affects only its own command groups. This command loads every installed plugin to report its state.
 
-In text output, the columns are `NAME`, `VERSION`, `STATE` and `SOURCE`, and a line under the table gives the reason of each plugin that is not `ok`. `SOURCE` is `registry <spec>`. The plugin SDK range, the command groups and the SHA-512 integrity value are in the JSON output only (`sdkVersion`, `groups`, `integrity`).
+In text output, the columns are `NAME`, `VERSION`, `STATE` and `SOURCE`, and a line under the table gives the reason of each plugin that is not `ok`. `SOURCE` is `registry <spec>`, where `<spec>` is the package name with the version or dist-tag that [`plugin install`](install.md) recorded. The plugin SDK range, the command groups and the SHA-512 integrity value are in the JSON output only (`sdkVersion`, `groups`, `integrity`).
 
 ## Options
 
@@ -34,7 +34,7 @@ wallet-cli plugin list
 
 ```console
 NAME     VERSION  STATE  SOURCE
-sunpump  1.0.0    ok     registry @sun-protocol/wallet-cli-sunpump-plugin
+sunpump  1.0.0    ok     registry @sun-protocol/wallet-cli-sunpump-plugin@latest
 sunswap  1.0.0    ok     registry @sun-protocol/wallet-cli-sunswap-plugin@1.0.0
 ```
 
@@ -43,7 +43,7 @@ wallet-cli plugin list -o json
 ```
 
 ```json
-{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunpump-plugin","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:18:59.556Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunswap"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunswap-plugin@1.0.0","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:19:00.033Z"}],"meta":{"durationMs":163,"warnings":[]}}
+{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunpump-plugin@latest","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:18:59.556Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunswap"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunswap-plugin@1.0.0","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:19:00.033Z"}],"meta":{"durationMs":163,"warnings":[]}}
 ```
 
 ## Output

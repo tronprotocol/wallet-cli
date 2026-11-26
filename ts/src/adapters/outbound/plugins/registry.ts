@@ -83,14 +83,14 @@ export class RegistryClient {
     const metadata = record(body);
     const versions = record(metadata?.versions);
     const tags = record(metadata?.["dist-tags"]);
-    const requested = spec.version ?? "latest";
-    const version = versions && Object.hasOwn(versions, requested) ? requested : tags?.[requested];
+    const version =
+      versions && Object.hasOwn(versions, spec.version) ? spec.version : tags?.[spec.version];
     const manifest =
       typeof version === "string" && versions && Object.hasOwn(versions, version)
         ? record(versions[version])
         : undefined;
     if (manifest === undefined) {
-      throw notFound(`version ${requested} of ${spec.name} was not found in the registry`);
+      throw notFound(`version ${spec.version} of ${spec.name} was not found in the registry`);
     }
     const dist = record(manifest.dist);
     if (typeof dist?.tarball !== "string" || typeof dist.integrity !== "string") {

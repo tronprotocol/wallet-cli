@@ -89,7 +89,7 @@ describe("plugin install from a registry", () => {
     expect(r.json.data).toMatchObject({
       name: "qaprobe",
       version: "1.0.0",
-      source: { type: "registry", spec: PACKAGE, registry },
+      source: { type: "registry", spec: `${PACKAGE}@latest`, registry },
       integrity: sha512(tarballs.get("1.0.0")!),
       notice: expect.stringContaining("wallet's privileges"),
     });
@@ -102,7 +102,7 @@ describe("plugin install from a registry", () => {
       sdkVersion: "^1.1.0",
       groups: ["qaprobe"],
       state: "ok",
-      source: { type: "registry", spec: PACKAGE, registry },
+      source: { type: "registry", spec: `${PACKAGE}@latest`, registry },
       integrity: sha512(tarballs.get("1.0.0")!),
       installedAt: expect.any(String),
     });

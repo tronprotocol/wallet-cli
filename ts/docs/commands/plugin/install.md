@@ -12,7 +12,7 @@ wallet-cli plugin install <package> [options]
 
 Fetches a plugin package, checks it, and adds its command groups to wallet-cli. The plugin is usable from the next command on.
 
-`<package>` is the npm package name as npm spells it (`@scope/name` or `name`), with an optional exact version or dist-tag: `@scope/name@1.2.0`, `name@latest`. Text that is not an npm package name, such as a directory or a `.tgz` path, is refused with `invalid_value`. An exact version pins the plugin: [`plugin update`](update.md) leaves it unchanged.
+`<package>` is the npm package name as npm spells it (`@scope/name` or `name`), with an optional exact version or dist-tag: `@scope/name@1.2.0`, `name@beta`. Without one, the `latest` dist-tag is installed and recorded as `name@latest`. Text that is not an npm package name, such as a directory or a `.tgz` path, is refused with `invalid_value`. An exact version pins the plugin: [`plugin update`](update.md) leaves it unchanged; a dist-tag, `latest` included, moves.
 
 The package comes from the registry named by the `pluginRegistry` config key (default `https://registry.npmjs.org`). The download must match the SHA-512 integrity value the registry publishes, or nothing is installed. npm is never run, and a package's install scripts are never executed.
 
@@ -47,7 +47,7 @@ wallet-cli plugin install @sun-protocol/wallet-cli-sunswap-plugin
 ```console
 installed sunswap 1.0.0
   groups: sunswap
-  source: registry @sun-protocol/wallet-cli-sunswap-plugin
+  source: registry @sun-protocol/wallet-cli-sunswap-plugin@latest
 
 Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
 ```

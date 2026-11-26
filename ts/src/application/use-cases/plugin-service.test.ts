@@ -195,6 +195,18 @@ describe("PluginService.install", () => {
     },
   );
 
+  it.each([
+    ["p", "p@latest"],
+    ["p@latest", "p@latest"],
+    ["p@beta", "p@beta"],
+    ["p@1.0.0", "p@1.0.0"],
+  ])("records %s as %s and lists it so", async (text, recorded) => {
+    const { service } = setup({ p: () => pkg() });
+    const result = await service.install(text, R, DEADLINE);
+    expect(result.source).toEqual({ type: "registry", spec: recorded, registry: R });
+    expect(service.list()[0]?.source).toEqual({ type: "registry", spec: recorded, registry: R });
+  });
+
   it("lets only one of two concurrent installs claim a group", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -267,6 +279,40 @@ describe("PluginService.update and uninstall", () => {
       ]);
     },
   );
+
+  it("moves a plugin installed without a version, as the latest dist-tag", async () => {
+    let version = "1.0.0";
+    const { service, source } = setup({ p: () => pkg({ version }) });
+    await service.install("p", R, DEADLINE);
+    version = "1.1.0";
+    expect(await service.update("demo", DEADLINE)).toEqual([
+      { name: "demo", status: "updated", from: "1.0.0", to: "1.1.0" },
+    ]);
+    expect(vi.mocked(source.fromRegistry).mock.calls.map(([, spec]) => spec)).toEqual([
+      { name: "p", version: "latest" },
+      { name: "p", version: "latest" },
+    ]);
+    expect(service.list()[0]?.source?.spec).toBe("p@latest");
+  });
+
+  it("loads, lists and updates a record whose spec has no version, and records latest on its next update", async () => {
+    let version = "1.0.0";
+    const { service } = setup({ p: () => pkg({ version }) });
+    await service.install("p", R, DEADLINE);
+    const path = join(home, "plugins/demo/active.json");
+    const active = JSON.parse(readFileSync(path, "utf8"));
+    writeFileSync(path, JSON.stringify({ ...active, source: { ...active.source, spec: "p" } }));
+    expect(service.list()[0]).toMatchObject({ state: "ok", source: { spec: "p" } });
+    expect(await service.update("demo", DEADLINE)).toEqual([
+      { name: "demo", status: "unchanged", version: "1.0.0" },
+    ]);
+    expect(service.list()[0]?.source?.spec).toBe("p");
+    version = "1.1.0";
+    expect(await service.update("demo", DEADLINE)).toEqual([
+      { name: "demo", status: "updated", from: "1.0.0", to: "1.1.0" },
+    ]);
+    expect(service.list()[0]?.source?.spec).toBe("p@latest");
+  });
 
   it("does not fetch a registry package pinned to an exact version", async () => {
     const { service, source } = setup({
@@ -393,7 +439,7 @@ describe("PluginService.update and uninstall", () => {
     });
     expect(service.list().find((e) => e.name === "demo")).toMatchObject({
       version: "1.5.0",
-      source: { type: "registry", spec: "b", registry: R },
+      source: { type: "registry", spec: "b@latest", registry: R },
     });
   });
 

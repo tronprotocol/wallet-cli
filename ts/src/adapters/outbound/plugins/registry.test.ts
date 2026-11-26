@@ -63,7 +63,7 @@ describe("RegistryClient", () => {
     expect(pkg.integrity).toBe(INTEGRITY);
     expect(pkg.source).toEqual({
       type: "registry",
-      spec: "@example/plugin-demo",
+      spec: "@example/plugin-demo@latest",
       registry: REGISTRY,
     });
     expect(fetchImpl.mock.calls.map(([url]) => String(url))).toEqual([

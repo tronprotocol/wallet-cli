@@ -29,7 +29,7 @@ wallet-cli plugin install @sun-protocol/wallet-cli-sunswap-plugin
 ```console
 installed sunswap 1.0.0
   groups: sunswap
-  source: registry @sun-protocol/wallet-cli-sunswap-plugin
+  source: registry @sun-protocol/wallet-cli-sunswap-plugin@latest
 
 Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
 ```
@@ -41,7 +41,7 @@ wallet-cli sunswap --help
 wallet-cli sunswap price TRX --network tron
 ```
 
-The package name is spelled as npm spells it (`@scope/name` or `name`), with an optional exact version or dist-tag:
+The package name is spelled as npm spells it (`@scope/name` or `name`), with an optional exact version or dist-tag. Without one, the `latest` dist-tag is installed and recorded as `name@latest`:
 
 ```bash
 wallet-cli plugin install @example/wallet-cli-plugin@1.2.0
@@ -65,7 +65,7 @@ wallet-cli plugin list
 
 ```console
 NAME     VERSION  STATE  SOURCE
-sunpump  1.0.0    ok     registry @sun-protocol/wallet-cli-sunpump-plugin
+sunpump  1.0.0    ok     registry @sun-protocol/wallet-cli-sunpump-plugin@latest
 sunswap  1.0.0    ok     registry @sun-protocol/wallet-cli-sunswap-plugin@1.0.0
 ```
 

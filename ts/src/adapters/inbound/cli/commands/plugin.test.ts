@@ -22,7 +22,7 @@ describe("plugin list text", () => {
           state: "ok",
           source: {
             type: "registry",
-            spec: "@example/wallet-cli-plugin",
+            spec: "@example/wallet-cli-plugin@latest",
             registry: "https://registry.npmjs.org",
           },
           integrity: "sha512-abc",
@@ -41,7 +41,7 @@ describe("plugin list text", () => {
     );
     expect((text as string).split("\n")).toEqual([
       "NAME     VERSION  STATE   SOURCE",
-      "example  1.2.0    ok      registry @example/wallet-cli-plugin",
+      "example  1.2.0    ok      registry @example/wallet-cli-plugin@latest",
       "demo     2.0.0    ok      registry demo@2.0.0",
       "lost     -        broken  -",
       "",
@@ -66,7 +66,7 @@ describe("plugin install text", () => {
         groups: ["example"],
         source: {
           type: "registry",
-          spec: "@example/wallet-cli-plugin",
+          spec: "@example/wallet-cli-plugin@latest",
           registry: "https://registry.npmjs.org",
         },
         integrity: "sha512-abc",
@@ -78,7 +78,7 @@ describe("plugin install text", () => {
     expect((text as string).split("\n")).toEqual([
       "installed example 1.2.0",
       "  groups: example",
-      "  source: registry @example/wallet-cli-plugin",
+      "  source: registry @example/wallet-cli-plugin@latest",
       "  integrity: sha512-abc",
       "",
       "NOTICE",

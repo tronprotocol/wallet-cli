@@ -242,11 +242,14 @@ export function pluginConflict(message: string): UsageError {
   return new UsageError("plugin_conflict", message);
 }
 
-// A registry package, by name and an optional exact version or dist-tag.
+// A registry package, by name and an exact version or dist-tag.
 export interface RegistrySpec {
   readonly name: string;
-  readonly version?: string;
+  readonly version: string;
 }
+
+// The dist-tag a package name without a version resolves to, as npm resolves it.
+export const DEFAULT_DIST_TAG = "latest";
 
 // npm's rules for a new package name: lower case, URL-safe, an optional scope, neither part
 // starting with "." or "_", and the special characters ~'!()* only in the scope.
@@ -263,7 +266,8 @@ function isPackageName(name: string): boolean {
 const DIST_TAG = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
 
 // An npm package name as npm spells it, with an optional exact version or dist-tag: `pkg`,
-// `@scope/pkg`, `pkg@1.2.3`, `@scope/pkg@latest`; version ranges are refused.
+// `@scope/pkg`, `pkg@1.2.3`, `@scope/pkg@beta`; version ranges are refused. No version means the
+// default dist-tag.
 export function parseRegistrySpec(text: string): RegistrySpec {
   const at = text.lastIndexOf("@");
   const hasVersion = at > 0;
@@ -282,15 +286,15 @@ export function parseRegistrySpec(text: string): RegistrySpec {
       `"${version}" is not an exact version or a dist-tag; version ranges are not supported`,
     );
   }
-  return { name, ...(version === undefined ? {} : { version }) };
+  return { name, version: version ?? DEFAULT_DIST_TAG };
 }
 
 // Parses back to the same spec.
 export function formatRegistrySpec(spec: RegistrySpec): string {
-  return spec.version === undefined ? spec.name : `${spec.name}@${spec.version}`;
+  return `${spec.name}@${spec.version}`;
 }
 
-// An exact version stays where it is on update; no version or a dist-tag moves.
+// An exact version stays where it is on update; a dist-tag moves.
 export function isPinned(spec: RegistrySpec): boolean {
-  return spec.version !== undefined && SEMVER.test(spec.version);
+  return SEMVER.test(spec.version);
 }

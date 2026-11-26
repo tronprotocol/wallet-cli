@@ -205,10 +205,10 @@ describe("pluginCompatibility", () => {
 
 describe("parseRegistrySpec", () => {
   it.each([
-    ["example", { name: "example" }],
+    ["example", { name: "example", version: "latest" }],
     ["wallet-cli-plugin@1.2.0", { name: "wallet-cli-plugin", version: "1.2.0" }],
     ["@acme/thing@beta", { name: "@acme/thing", version: "beta" }],
-    ["@acme/thing", { name: "@acme/thing" }],
+    ["@acme/thing", { name: "@acme/thing", version: "latest" }],
   ])("reads %s", (spec, expected) => {
     expect(parseRegistrySpec(spec)).toEqual(expected);
   });
@@ -216,7 +216,7 @@ describe("parseRegistrySpec", () => {
   it.each(["@scope/-plugin", "x", "a.b_c-d", "@a~b/c", "x".repeat(214)])(
     "accepts the npm package name %s",
     (name) => {
-      expect(parseRegistrySpec(name)).toEqual({ name });
+      expect(parseRegistrySpec(name)).toEqual({ name, version: "latest" });
     },
   );
 
@@ -276,9 +276,10 @@ describe("parseRegistrySpec", () => {
     expect(() => parseRegistrySpec("npm:custom-plugin")).toThrow(
       expect.objectContaining({ code: "invalid_value" }),
     );
-    for (const text of ["demo", "demo@1.0.0", "@acme/thing@beta", "x.y@2.0.0"]) {
+    for (const text of ["demo@latest", "demo@1.0.0", "@acme/thing@beta", "x.y@2.0.0"]) {
       expect(formatRegistrySpec(parseRegistrySpec(text))).toBe(text);
     }
+    expect(formatRegistrySpec(parseRegistrySpec("@acme/thing"))).toBe("@acme/thing@latest");
   });
 });
 

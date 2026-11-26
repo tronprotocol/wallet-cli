@@ -65,7 +65,7 @@ function formatUninstall(result: PluginUninstallResult): string {
 }
 
 const SOURCES =
-  "<package> is an npm package name as npm spells it (@scope/name or name), with an optional exact version or dist-tag (@scope/name@1.2.0, name@latest). The package comes from the pluginRegistry config key and must match the registry's SHA-512 integrity value; npm is never run.";
+  "<package> is an npm package name as npm spells it (@scope/name or name), with an optional exact version or dist-tag (@scope/name@1.2.0, name@beta). Without one, the latest dist-tag is installed and recorded, as name@latest, so plugin update moves it. The package comes from the pluginRegistry config key and must match the registry's SHA-512 integrity value; npm is never run.";
 
 export function registerPluginCommands(registry: CommandRegistry, service: PluginService): void {
   const installFields = z.object({
