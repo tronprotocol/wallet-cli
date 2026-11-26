@@ -1,6 +1,6 @@
 # Guides
 
-Task-oriented walkthroughs. New here? Start with **Getting started**, then reach for the others as you need them. Every example runs on the Nile testnet unless it is demonstrating an EVM network.
+Start with [Getting started](getting-started.md). Check each example's `--network` value before you run it.
 
 | Guide | What it covers |
 |---|---|
