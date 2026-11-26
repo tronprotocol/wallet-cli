@@ -176,11 +176,18 @@ Chain governance, super-representative operation, and TRON's protocol-level TRC1
 
 ### Plugins
 
-More command groups are added by plugins. SunSwap (swaps and V2/V3/V4 liquidity) and SunPump (bonding-curve trades and token launches) are plugins with their own repository and documentation, [sun-protocol/wallet-cli-plugins](https://github.com/sun-protocol/wallet-cli-plugins). GasFree transfers, x402 payments, B.AI and ERC-8004 Agent identities are the `gasfree`, `x402`, `bai` and `erc8004` plugins of [BofAI/wallet-cli-plugins](https://github.com/BofAI/wallet-cli-plugins), each documented there. A plugin installs by its npm package name, for example `wallet-cli plugin install @sun-protocol/wallet-cli-sunswap-plugin`. Plugins run with the wallet's privileges, so install them only from sources you trust. See the [plugin guide](docs/guide/plugins.md).
+| Official plugin | npm package | Adds |
+|---|---|---|
+| [`sunswap`](https://github.com/sun-protocol/wallet-cli-plugins/tree/main/packages/sunswap) | `@sun-protocol/wallet-cli-sunswap-plugin` | Token swaps and V2/V3/V4 liquidity on SunSwap |
+| [`sunpump`](https://github.com/sun-protocol/wallet-cli-plugins/tree/main/packages/sunpump) | `@sun-protocol/wallet-cli-sunpump-plugin` | Bonding-curve trades and token launches on SunPump |
+| [`gasfree`](https://github.com/BofAI/wallet-cli-plugins/tree/main/packages/gasfree) | `@bankofai/wallet-cli-gasfree-plugin` | Gas-free TRC-20 transfers |
+| [`x402`](https://github.com/BofAI/wallet-cli-plugins/tree/main/packages/x402) | `@bankofai/wallet-cli-x402-plugin` | x402 payments and the provider list |
+| [`bai`](https://github.com/BofAI/wallet-cli-plugins/tree/main/packages/bai) | `@bankofai/wallet-cli-bai-plugin` | B.AI credits, usage and recharge |
+| [`erc8004`](https://github.com/BofAI/wallet-cli-plugins/tree/main/packages/erc8004) | `@bankofai/wallet-cli-erc8004-plugin` | ERC-8004 Agent identities |
 
 | Command | Description |
 |---|---|
-| [`plugin`](docs/commands/plugin/index.md) | Install, list, update and uninstall plugins ([install](docs/commands/plugin/install.md) · [list](docs/commands/plugin/list.md) · [update](docs/commands/plugin/update.md) · [uninstall](docs/commands/plugin/uninstall.md)) |
+| [`plugin`](docs/commands/plugin/index.md) | Install, list, update and uninstall plugins ([guide](docs/guide/plugins.md) · [install](docs/commands/plugin/install.md) · [list](docs/commands/plugin/list.md) · [update](docs/commands/plugin/update.md) · [uninstall](docs/commands/plugin/uninstall.md)) |
 
 ### Local tools and configuration
 
