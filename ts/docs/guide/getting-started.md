@@ -59,7 +59,7 @@ wallet-cli config defaultNetwork tron:3448148188
 Sending a transaction takes your master password on stdin via `--password-stdin`. Read it without echoing it (bash or zsh), then pipe it in:
 
 ```bash
-stty -echo; printf 'Master password: '; read -r MY_PASSWORD; stty echo; printf '\n'
+stty -echo; printf 'Master password: '; IFS= read -r MY_PASSWORD; stty echo; printf '\n'
 printf '%s' "$MY_PASSWORD" | wallet-cli tx send --to TSx72ViULFepRGCS4PM5dP4FqD1d8qggCc --amount 1 --network nile --password-stdin
 unset MY_PASSWORD
 ```
