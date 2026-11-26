@@ -62,10 +62,11 @@ export interface PluginManifest {
   readonly credentials: readonly PluginCredentialManifest[];
 }
 
-export type PluginSourceRecord =
-  | { readonly type: "registry"; readonly spec: string; readonly registry: string }
-  | { readonly type: "directory"; readonly path: string }
-  | { readonly type: "archive"; readonly path: string };
+export interface PluginSourceRecord {
+  readonly type: "registry";
+  readonly spec: string;
+  readonly registry: string;
+}
 
 function invalid(message: string): ExecutionError {
   return new ExecutionError("plugin_invalid", `invalid plugin package: ${message}`);
@@ -268,10 +269,11 @@ export function parseRegistrySpec(text: string): RegistrySpec {
   const hasVersion = at > 0;
   const name = hasVersion ? text.slice(0, at) : text;
   const version = hasVersion ? text.slice(at + 1) : undefined;
-  if (!isPackageName(name)) {
+  // npm accepts a name such as demo-1.0.0.tgz, but here it is a packed archive the user meant to install.
+  if (!isPackageName(name) || /\.(tgz|tar\.gz)$/i.test(name)) {
     throw new UsageError(
       "invalid_value",
-      `"${text}" is not a package name, directory or .tgz path`,
+      `"${text}" is not an npm package name; a plugin is installed by its npm package name, such as @example/wallet-cli-plugin`,
     );
   }
   if (version !== undefined && !SEMVER.test(version) && !DIST_TAG.test(version)) {

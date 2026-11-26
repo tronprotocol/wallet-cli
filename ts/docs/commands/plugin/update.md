@@ -1,6 +1,6 @@
 # wallet-cli plugin update
 
-Update installed plugins from their sources.
+Update installed plugins from the registry.
 
 ## Synopsis
 
@@ -10,12 +10,12 @@ wallet-cli plugin update [<name>] [options]
 
 ## Description
 
-Fetches each installed plugin again from the source it was installed from: the registry package, the local directory, or the local archive. The new package passes the same checks as an install.
+Fetches each installed plugin again from the registry it was installed from, by the package name and version or dist-tag it was installed with. The new package passes the same checks as an install.
 
-- A registry package installed with an exact version is pinned and stays unchanged. To move it, uninstall it and install the version you want.
-- A plugin whose source yields the same version, the same entry file and the same manifest description (groups, credentials, SDK range) is reported as `unchanged`. A change to any of them is published, also with the same version.
+- A plugin installed with an exact version is pinned and stays unchanged. To move it, uninstall it and install the version you want.
+- A plugin whose registry yields the same version, the same entry file and the same manifest description (groups, credentials, SDK range) is reported as `unchanged`. A change to any of them is published, also with the same version.
 - An update replaces the plugin in one step. A failure before that step leaves the installed version in place. A failure after it is reported, and the new version is installed (`incomplete` below).
-- If the installed plugin changed while its update was being fetched (uninstalled, or reinstalled from another source), the update is refused with `plugin_conflict`. If it was uninstalled, install it again; otherwise run the update again.
+- If the installed plugin changed while its update was being fetched (uninstalled, or reinstalled from another package), the update is refused with `plugin_conflict`. If it was uninstalled, install it again; otherwise run the update again.
 
 Without a name every installed plugin is updated, and one failure does not stop the others. A failed update, with or without a name, fails with the first failure's code and reports every plugin it handled in `error.details.results`, including one that was installed before the failure.
 
@@ -23,7 +23,7 @@ Without a name every installed plugin is updated, and one failure does not stop 
 
 | Argument | Meaning |
 |---|---|
-| `[<name>]` | The installed name of the plugin, as `plugin list` shows it (not a path or a package name); omit to update all |
+| `[<name>]` | The installed name of the plugin, as `plugin list` shows it (not a package name); omit to update all |
 
 ## Options
 
@@ -62,7 +62,7 @@ wallet-cli plugin update -o json
 
 ## Exit status
 
-`0` every plugin updated or unchanged · `1` execution failure (`plugin_invalid`, `plugin_incompatible`, `plugin_integrity`, `not_found`, `provider_error` / `provider_rate_limited` / `timeout`, `io_error`) · `2` usage error (`invalid_value` — the name is not a plugin name; `plugin_not_installed`; `plugin_conflict` — a command group of the new version is taken, the source now holds another plugin, or the installed plugin changed during the update).
+`0` every plugin updated or unchanged · `1` execution failure (`plugin_invalid`, `plugin_incompatible`, `plugin_integrity`, `not_found`, `provider_error` / `provider_rate_limited` / `timeout`, `io_error`, `plugin_load_failed` — the plugin's installation record cannot be read, which `plugin list` shows as `broken`) · `2` usage error (`invalid_value` — the name is not a plugin name; `plugin_not_installed`; `plugin_conflict` — a command group of the new version is taken, the package now holds another plugin, or the installed plugin changed during the update).
 
 ## See also
 

@@ -1,7 +1,9 @@
 // The qaprobe fixture, installed into an empty home and run through the built CLI.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -18,31 +20,67 @@ import { TronWeb } from "tronweb";
 import { PLUGIN_SDK_VERSION } from "../src/domain/plugins/index.js";
 import { DEFAULT_PW, MNEMONIC, run, seedWallet, testHome, TRON1 } from "./golden-harness.js";
 import { buildQaprobe, packDirectory, type QaprobeVariant } from "./plugins/qaprobe.js";
+import { startRegistryStub, type RegistryStub } from "./plugins/registry-stub.js";
 
 const work = mkdtempSync(join(tmpdir(), "wcli-qaprobe-"));
-const archives = new Map<QaprobeVariant, string>();
+const packageOf = (variant: QaprobeVariant) => `@tron-walletcli/plugin-qaprobe-${variant}`;
+// A home per variant with the variant installed from the registry stub; tests copy its plugins.
+const homes = new Map<QaprobeVariant, string>();
+let stub: RegistryStub;
+
+// The CLI runs asynchronously so the stub in this process can answer it.
+async function runAsync(home: string, args: string[]) {
+  const child = spawn(process.execPath, [process.env.WALLET_CLI_TEST_ENTRY!, ...args], {
+    env: { ...process.env, WALLET_CLI_HOME: home },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (d) => (stdout += d));
+  child.stderr.on("data", (d) => (stderr += d));
+  const status = await new Promise<number | null>((resolve) => child.on("close", resolve));
+  return { status, stdout, stderr };
+}
+
+async function installInto(home: string, variant: QaprobeVariant) {
+  const set = await runAsync(home, ["config", "pluginRegistry", stub.url]);
+  expect(set.status, set.stdout + set.stderr).toBe(0);
+  return runAsync(home, ["--output", "json", "plugin", "install", packageOf(variant)]);
+}
+
+const INSTALLED = [
+  "ok",
+  "import-failure",
+  "register-failure",
+  "older-sdk-minor",
+  "missing-export",
+] as const;
 beforeAll(async () => {
-  for (const variant of [
-    "ok",
-    "import-failure",
-    "register-failure",
-    "credential-core-key",
-    "older-sdk-minor",
-    "missing-export",
-  ] as const) {
+  const packages = new Map<string, Map<string, Buffer>>();
+  for (const variant of [...INSTALLED, "credential-core-key"] as const) {
     const dir = await buildQaprobe(join(work, variant), variant);
-    archives.set(variant, packDirectory(dir, join(work, `${variant}.tgz`)));
+    const tgz = packDirectory(dir, join(work, `${variant}.tgz`));
+    packages.set(packageOf(variant), new Map([["1.0.0", readFileSync(tgz)]]));
   }
-}, 60_000);
-afterAll(() => rmSync(work, { recursive: true, force: true }));
+  stub = await startRegistryStub(packages);
+  for (const variant of INSTALLED) {
+    const home = mkdtempSync(join(work, `home-${variant}-`));
+    const r = await installInto(home, variant);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    homes.set(variant, home);
+  }
+}, 120_000);
+afterAll(async () => {
+  await stub.close();
+  rmSync(work, { recursive: true, force: true });
+});
 
 // Commands that unlock the wallet pass `{ password: undefined }` to send the default password.
 const json = (args: string[], opts: { password?: string | null } = { password: null }) =>
   run(["--output", "json", ...args], opts);
 
-function install(variant: QaprobeVariant = "ok") {
-  const r = json(["plugin", "install", archives.get(variant)!]);
-  expect(r.json?.success, r.stdout + r.stderr).toBe(true);
+function install(variant: (typeof INSTALLED)[number] = "ok") {
+  cpSync(join(homes.get(variant)!, "plugins"), join(testHome, "plugins"), { recursive: true });
 }
 
 // How often the installed entry file has been imported, as the fixture records it.
@@ -520,10 +558,10 @@ describe("a plugin's credential", () => {
     });
   });
 
-  it("refuses to install a plugin that declares a core configuration key", () => {
-    const r = json(["plugin", "install", archives.get("credential-core-key")!]);
+  it("refuses to install a plugin that declares a core configuration key", async () => {
+    const r = await installInto(testHome, "credential-core-key");
     expect(r.status).toBe(1);
-    expect(r.json.error.code).toBe("plugin_invalid");
+    expect(JSON.parse(r.stdout).error.code).toBe("plugin_invalid");
     expect(existsSync(join(testHome, "plugins/qaprobe/active.json"))).toBe(false);
   });
 });

@@ -48,8 +48,14 @@ interface ActiveManifest extends Omit<InstalledPlugin, "entryPath"> {
 function isSource(value: unknown): value is PluginSourceRecord {
   const v = value as Record<string, unknown> | null;
   if (typeof v !== "object" || v === null) return false;
-  if (v.type === "registry") return typeof v.spec === "string" && typeof v.registry === "string";
-  return (v.type === "directory" || v.type === "archive") && typeof v.path === "string";
+  return v.type === "registry" && typeof v.spec === "string" && typeof v.registry === "string";
+}
+
+// A record of a local directory or archive source is reported, not loaded: plugins install only from a
+// registry.
+function isLocalSource(value: JsonValue | undefined): boolean {
+  const type = (value as { type?: JsonValue } | null | undefined)?.type;
+  return type === "directory" || type === "archive";
 }
 
 // The file-system calls whose order the store's guarantees depend on; tests observe or fail them.
@@ -123,6 +129,11 @@ function parseActive(text: string, dir: string, name: string): InstalledPlugin {
   if (manifest.name !== name) throw new Error(`${ACTIVE} names plugin ${manifest.name}`);
   if (!manifest.entry.startsWith("versions/") || !isPackagePath(manifest.entry)) {
     throw new Error(`${ACTIVE} points outside its versions directory`);
+  }
+  if (isLocalSource(raw.source)) {
+    throw new Error(
+      `plugin ${name} was installed from a local package; run plugin uninstall ${name} and install it by its npm package name`,
+    );
   }
   if (!isSource(raw.source) || typeof raw.installedAt !== "string") {
     throw new Error(`${ACTIVE} has no install record`);

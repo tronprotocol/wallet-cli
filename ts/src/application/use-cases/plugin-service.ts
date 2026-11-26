@@ -28,11 +28,6 @@ import type { InstalledPlugin, PluginStore, StoredPlugin } from "../ports/plugin
 export const PLUGIN_TRUST_NOTICE =
   "Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.";
 
-export type PluginInstallSource =
-  | { readonly type: "registry"; readonly spec: string }
-  | { readonly type: "directory"; readonly path: string }
-  | { readonly type: "archive"; readonly path: string };
-
 export type PluginLoadState =
   { readonly state: "ok" } | { readonly state: "incompatible" | "broken"; readonly reason: string };
 
@@ -134,13 +129,15 @@ export class PluginService {
       });
   }
 
+  // `spec` is an npm package name with an optional exact version or dist-tag.
   async install(
-    request: PluginInstallSource,
+    spec: string,
     registry: string,
     deadline: ExecutionDeadline,
   ): Promise<PluginInstallResult> {
+    const parsed = parseRegistrySpec(spec);
     const check = requestDispatchCheck(deadline);
-    const valid = this.#validate(await this.#fetch(request, registry, check));
+    const valid = this.#validate(await this.source.fromRegistry(registry, parsed, check));
     const { manifest } = valid;
     const record = this.#record(valid);
     this.store.update(manifest.name, (installed) => {
@@ -223,14 +220,12 @@ export class PluginService {
   }
 
   async #updateOne(current: InstalledPlugin, check: DispatchCheck): Promise<PluginUpdateResult> {
-    const source = current.source;
-    if (source.type === "registry" && isPinned(parseRegistrySpec(source.spec))) {
+    const { spec, registry } = current.source;
+    const parsed = parseRegistrySpec(spec);
+    if (isPinned(parsed)) {
       return { name: current.name, status: "unchanged", version: current.version };
     }
-    const request: PluginInstallSource =
-      source.type === "registry" ? { type: "registry", spec: source.spec } : source;
-    const registry = source.type === "registry" ? source.registry : "";
-    const valid = this.#validate(await this.#fetch(request, registry, check));
+    const valid = this.#validate(await this.source.fromRegistry(registry, parsed, check));
     if (valid.manifest.name !== current.name) {
       throw pluginConflict(
         `the source of plugin ${current.name} now holds plugin ${valid.manifest.name}; uninstall ${current.name} and install the new package`,
@@ -273,21 +268,6 @@ export class PluginService {
     }
   }
 
-  async #fetch(
-    request: PluginInstallSource,
-    registry: string,
-    check: DispatchCheck,
-  ): Promise<PluginPackage> {
-    switch (request.type) {
-      case "registry":
-        return this.source.fromRegistry(registry, parseRegistrySpec(request.spec), check);
-      case "directory":
-        return this.source.fromDirectory(request.path);
-      case "archive":
-        return this.source.fromArchive(request.path);
-    }
-  }
-
   // Checks the package on its own, before the store is touched.
   #validate(pkg: PluginPackage): ValidPackage {
     const manifest = parsePluginManifest(pkg.packageJson);
@@ -318,7 +298,7 @@ export class PluginService {
       groups: manifest.groups,
       credentials: manifest.credentials,
       source: pkg.source,
-      ...(pkg.integrity === undefined ? {} : { integrity: pkg.integrity }),
+      integrity: pkg.integrity,
       entrySha256: digest(entry),
       installedAt: new Date(this.clock()).toISOString(),
     };

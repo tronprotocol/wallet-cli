@@ -4,7 +4,7 @@ A plugin adds command groups to wallet-cli. This guide shows how to install one,
 
 ## What a plugin is
 
-wallet-cli ships with no plugins. You add one with `wallet-cli plugin install`, from a package directory, an archive or the npm registry, and you update and uninstall it yourself.
+wallet-cli ships with no plugins. You add one with `wallet-cli plugin install` and its npm package name, and you update and uninstall it yourself.
 
 An installed plugin behaves like any other command group: the same global options, the same JSON envelope, the same exit codes. wallet-cli keeps your wallets, accounts, configuration and signing; a plugin supplies the commands of one protocol.
 
@@ -20,21 +20,7 @@ An installed plugin behaves like any other command group: the same global option
 
 ## Install
 
-The SunSwap and SunPump plugins are in [sun-protocol/wallet-cli-plugins](https://github.com/sun-protocol/wallet-cli-plugins), and the GasFree, x402, B.AI and ERC-8004 plugins in [BofAI/wallet-cli-plugins](https://github.com/BofAI/wallet-cli-plugins). They are not on npm yet, so install one from a checkout of its repository after building it as the repository's README describes. In the checkout:
-
-```bash
-wallet-cli plugin install ./packages/sunswap
-```
-
-```console
-installed sunswap 1.0.0
-  groups: sunswap
-  source: directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunswap
-
-Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
-```
-
-Once a plugin is published to npm, it installs by its package name:
+The SunSwap and SunPump plugins are in [sun-protocol/wallet-cli-plugins](https://github.com/sun-protocol/wallet-cli-plugins), and the GasFree, x402, B.AI and ERC-8004 plugins in [BofAI/wallet-cli-plugins](https://github.com/BofAI/wallet-cli-plugins). A plugin installs by its npm package name:
 
 ```bash
 wallet-cli plugin install @sun-protocol/wallet-cli-sunswap-plugin
@@ -55,21 +41,21 @@ wallet-cli sunswap --help
 wallet-cli sunswap price TRX --network tron
 ```
 
-A registry source is the npm package name as npm spells it (`@scope/name` or `name`), with an optional exact version or dist-tag. You can also name a local directory or a packed archive:
+The package name is spelled as npm spells it (`@scope/name` or `name`), with an optional exact version or dist-tag:
 
 ```bash
 wallet-cli plugin install @example/wallet-cli-plugin@1.2.0
-wallet-cli plugin install ./my-plugin
-wallet-cli plugin install ./my-plugin-1.0.0.tgz
 ```
 
-Registry packages are downloaded directly from the registry and must match the SHA-512 integrity value it publishes. npm is not needed and is never run, and install scripts in a package are never executed. To use another registry:
+Packages are downloaded directly from the registry and must match the SHA-512 integrity value it publishes. npm is not needed and is never run, and install scripts in a package are never executed. To use another registry:
 
 ```bash
 wallet-cli config pluginRegistry https://registry.example.com
 ```
 
-See [`plugin install`](../commands/plugin/install.md) for every source form and refusal.
+A plugin that is not on npm yet, or a build you are testing, is installed the same way: publish the package to a private or local npm registry and run `wallet-cli config pluginRegistry <url>` with that registry's URL.
+
+See [`plugin install`](../commands/plugin/install.md) for every refusal.
 
 ## See what is installed
 
@@ -79,11 +65,11 @@ wallet-cli plugin list
 
 ```console
 NAME     VERSION  STATE  SOURCE
-sunpump  1.0.0    ok     directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunpump
-sunswap  1.0.0    ok     directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunswap
+sunpump  1.0.0    ok     registry @sun-protocol/wallet-cli-sunpump-plugin
+sunswap  1.0.0    ok     registry @sun-protocol/wallet-cli-sunswap-plugin@1.0.0
 ```
 
-`STATE` is `ok`, `incompatible` (wallet-cli's plugin SDK version is outside the range the plugin declares; the reason, on a line under the table, names the range, wallet-cli's SDK version and, when one is sure to help, the side to update) or `broken` (the reason says why). `SOURCE` is where the plugin's code came from, which `plugin update` fetches again. A plugin that is not `ok` affects only its own commands. An installation that cannot be read is `broken` and shows no version or source. The SDK version and the command groups of each plugin are in `wallet-cli plugin list -o json`.
+`STATE` is `ok`, `incompatible` (wallet-cli's plugin SDK version is outside the range the plugin declares; the reason, on a line under the table, names the range, wallet-cli's SDK version and, when one is sure to help, the side to update) or `broken` (the reason says why). `SOURCE` is the package the plugin came from, which `plugin update` fetches again. A plugin that is not `ok` affects only its own commands. An installation that cannot be read is `broken` and shows no version or source. The SDK version and the command groups of each plugin are in `wallet-cli plugin list -o json`.
 
 ## Credentials
 
@@ -117,10 +103,10 @@ The group is gone from the next command on. Settings the plugin read from `confi
 ## When a command is not found
 
 ```console
-error [unknown_command]: unknown command: sunswap price; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <source>'
+error [unknown_command]: unknown command: sunswap price; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <package>'
 ```
 
-The first word is not a wallet-cli command and not the group of an installed plugin. Install the package that provides that command group, by its npm package name or from a directory or archive; the plugin's documentation names it. If you did install it, run `wallet-cli plugin list`: a plugin shown as `broken` because its installation record cannot be read no longer provides its commands; uninstall it and install it again.
+The first word is not a wallet-cli command and not the group of an installed plugin. Install the package that provides that command group, by its npm package name; the plugin's documentation names it. If you did install it, run `wallet-cli plugin list`: a plugin shown as `broken` because its installation record cannot be read no longer provides its commands; uninstall it and install it again.
 
 ## For scripts and agents
 

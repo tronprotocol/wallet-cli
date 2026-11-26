@@ -16,11 +16,11 @@ Shows every installed plugin with its version, its state and where it was instal
 |---|---|
 | `ok` | The plugin loads and its commands are available |
 | `incompatible` | The plugin SDK version of this wallet-cli is outside the range the plugin declares; `reason` names the range, this wallet-cli's SDK version and, when one is sure to help, the side to update |
-| `broken` | The plugin could not be read, loaded or registered; `reason` says why |
+| `broken` | The plugin could not be read, loaded or registered; `reason` says why. A plugin installed from a local directory or archive is `broken`: uninstall it and install it by its npm package name |
 
 A plugin that is not `ok` affects only its own command groups. This command loads every installed plugin to report its state.
 
-In text output, the columns are `NAME`, `VERSION`, `STATE` and `SOURCE`, and a line under the table gives the reason of each plugin that is not `ok`. `SOURCE` is `registry <spec>`, `directory <path>` or `archive <path>`. The plugin SDK range, the command groups and the SHA-512 integrity value of a registry install are in the JSON output only (`sdkVersion`, `groups`, `integrity`).
+In text output, the columns are `NAME`, `VERSION`, `STATE` and `SOURCE`, and a line under the table gives the reason of each plugin that is not `ok`. `SOURCE` is `registry <spec>`. The plugin SDK range, the command groups and the SHA-512 integrity value are in the JSON output only (`sdkVersion`, `groups`, `integrity`).
 
 ## Options
 
@@ -34,8 +34,8 @@ wallet-cli plugin list
 
 ```console
 NAME     VERSION  STATE  SOURCE
-sunpump  1.0.0    ok     directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunpump
-sunswap  1.0.0    ok     directory /home/me/sun-protocol/wallet-cli-plugins/packages/sunswap
+sunpump  1.0.0    ok     registry @sun-protocol/wallet-cli-sunpump-plugin
+sunswap  1.0.0    ok     registry @sun-protocol/wallet-cli-sunswap-plugin@1.0.0
 ```
 
 ```bash
@@ -43,7 +43,7 @@ wallet-cli plugin list -o json
 ```
 
 ```json
-{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"state":"ok","source":{"type":"directory","path":"/home/me/sun-protocol/wallet-cli-plugins/packages/sunpump"},"installedAt":"2026-11-23T11:18:59.556Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunswap"],"state":"ok","source":{"type":"directory","path":"/home/me/sun-protocol/wallet-cli-plugins/packages/sunswap"},"installedAt":"2026-11-23T11:19:00.033Z"}],"meta":{"durationMs":163,"warnings":[]}}
+{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunpump-plugin","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:18:59.556Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunswap"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunswap-plugin@1.0.0","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:19:00.033Z"}],"meta":{"durationMs":163,"warnings":[]}}
 ```
 
 ## Output
@@ -59,7 +59,7 @@ wallet-cli plugin list -o json
 | `state` | string | `ok`, `incompatible` or `broken` |
 | `reason` | string | Present when `state` is not `ok` |
 | `source` | object | Where it was installed from; absent when the installation cannot be read |
-| `integrity` | string | Registry installs only: the SHA-512 integrity value of the installed package |
+| `integrity` | string | The SHA-512 integrity value of the installed package |
 | `installedAt` | string | ISO 8601 time of the install or last update |
 
 ## Exit status

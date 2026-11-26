@@ -290,7 +290,7 @@ Common codes at exit **1** (execution — runtime failure):
 | `not_authorized` | The account is not permitted to perform this operation |
 | `signed_payload_mismatch` | The signature covers a different struct than requested. It is raised for every signature from a Ledger (transaction, message or typed data) that is malformed, does not recover to the signing account, or covers other bytes than the ones the device was sent; the signature is not returned, written or submitted |
 | `response_too_large` | A remote response exceeded the CLI's size limit |
-| `plugin_invalid` | The plugin package is malformed or incomplete: no plugin manifest, a missing or oversized file, or an archive entry that leaves the package |
+| `plugin_invalid` | The plugin package is malformed or incomplete: no plugin manifest, a missing or oversized file, or a tarball entry that leaves the package |
 | `plugin_incompatible` | The plugin SDK version of this wallet-cli is outside the semver range the plugin declares in `sdkVersion`. The message names the range and this wallet-cli's SDK version, and the side to update when one is sure to help: wallet-cli when its version is below the whole range, the plugin when it is above |
 | `plugin_integrity` | The downloaded package does not match the SHA-512 integrity value the registry published, or the registry published no SHA-512 value. Nothing is installed |
 | `plugin_load_failed` | An installed plugin could not be loaded or registered. Its commands fail with this code; every other command works. `plugin list` shows the reason |
@@ -435,7 +435,7 @@ A dry run's `fee` is what the chain's own simulation predicts.
 
 Some command groups are served by plugins. A plugin is added with [`plugin install`](commands/plugin/install.md) and extends this contract while it is installed:
 
-- **Discovery.** `--json-schema` lists an installed plugin's commands under `commands[]` and its error codes under `errorCodes`, with the same entry shape as any other. A plugin that is not installed contributes nothing; its group word fails with `unknown_command`, and the message names `plugin list` and `plugin install <source>`.
+- **Discovery.** `--json-schema` lists an installed plugin's commands under `commands[]` and its error codes under `errorCodes`, with the same entry shape as any other. A plugin that is not installed contributes nothing; its group word fails with `unknown_command`, and the message names `plugin list` and `plugin install <package>`.
 - **Attribution.** The envelope of a command served by an installed plugin carries `meta.plugin: {"name", "version"}`, on success and on failure. A call that is refused before wallet-cli has resolved the command to a plugin carries none: conflicting stdin options, or a `config.yaml` that cannot be read. Core commands never carry it.
 - **Same envelope, same exit codes.** A plugin returns data and wallet-cli prints it: one terminal frame, exit `0` / `1` / `2`, `--timeout`, `--wait` / `--no-wait`, `--dry-run` and the [unknown outcome](#unknown-outcome-errordetailsoutcome) rules hold for plugin commands as written here.
 - **Credentials.** A plugin may declare credential keys. While a plugin that declares a key is installed with a readable manifest, [`config`](commands/config.md) lists, reads and writes it like a core credential: from `--api-key-stdin` only, masked in every output, and `insecure_config` when `config.yaml` holding it is not mode `0600`. Without such a plugin the key is unknown to `config` (`invalid_value`) and a value left in `config.yaml` is kept as written.

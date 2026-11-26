@@ -81,7 +81,7 @@ function publication(version: string, entry = `export default "${version}";`): P
       sdkVersion: "^1.1.0",
       groups: [{ name: "demo", summary: "Demo", families: [] }],
       credentials: [{ key: "demoApiKey", summary: "Demo API key" }],
-      source: { type: "directory", path: "/src/demo" },
+      source: { type: "registry", spec: "demo", registry: "https://r" },
       entrySha256: version,
       installedAt: "2026-11-17T00:00:00.000Z",
     },
@@ -193,6 +193,28 @@ describe("FilePluginStore", () => {
       },
     ]);
     expect(readFileSync(path, "utf8")).toBe(old);
+  });
+
+  it.each([
+    { type: "directory", path: "/src/demo" },
+    { type: "archive", path: "/src/demo-1.0.0.tgz" },
+  ])("reports a record of a local $type source as one to install by name", (source) => {
+    const s = store();
+    s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
+    const path = join(home, "plugins/demo/active.json");
+    const local = JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), source });
+    writeFileSync(path, local);
+    expect(s.list()).toEqual([
+      {
+        state: "unreadable",
+        name: "demo",
+        reason:
+          "plugin demo was installed from a local package; run plugin uninstall demo and install it by its npm package name",
+      },
+    ]);
+    expect(readFileSync(path, "utf8")).toBe(local);
+    s.update("demo", () => ({ change: { kind: "remove" }, result: undefined }));
+    expect(s.list()).toEqual([]);
   });
 
   it("does not list a directory without active.json, and reports an unreadable one", () => {

@@ -167,21 +167,20 @@ The field accepts any semver range, as `package.json` does (`~1.1.0`, `>=1.1.0 <
 build script runs the stamp on every build and overwrites the field. To ship another range, write it into
 `package.json` after the stamp step, or leave the stamp step out and keep the range there yourself.
 
-Build the plugin, then install the package directory, or the archive `npm pack` makes, to try it. Run a
+To try the plugin, publish it to a private or local npm registry, run `wallet-cli config pluginRegistry <url>`
+with that registry's URL, and install it by its package name. Run a
 `wallet-cli` built from the same checkout as the SDK (`npm run build` in `ts/` makes `ts/dist/index.js`);
 an earlier wallet-cli has no `plugin` commands or refuses a plugin that needs SDK `^1.1.0`. The `file:` path in
 `package.json` expects the plugin directory next to the wallet-cli checkout. The commands need no account:
 
 ```bash
-(cd hello && npm install && npm run build)
-wallet-cli plugin install ./hello
+(cd hello && npm install && npm run build && npm publish --registry http://localhost:4873)
+wallet-cli config pluginRegistry http://localhost:4873
+wallet-cli plugin install @example/wallet-cli-plugin-hello
 wallet-cli hello greet --name Ada                 # hello, Ada
 wallet-cli hello network --network nile           # tron:3448148188
 wallet-cli hello network --network bsc-testnet    # eip155:97
 ```
-
-A published plugin is installed by its npm package name, for example
-`wallet-cli plugin install @example/wallet-cli-plugin-hello`.
 
 ### Host services
 

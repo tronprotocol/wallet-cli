@@ -37,7 +37,7 @@ describe("unknownCommand", () => {
     const registry = new CommandRegistry();
     registry.add(command(["tx", "send"]));
     expect(unknownCommand(registry, ["never-seen-protocol", "action"]).message).toBe(
-      "unknown command: never-seen-protocol action; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <source>'",
+      "unknown command: never-seen-protocol action; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <package>'",
     );
   });
 

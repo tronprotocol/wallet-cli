@@ -1,12 +1,9 @@
-import { homedir } from "node:os";
-import path from "node:path";
 import { z } from "zod";
 import type { CommandDefinition } from "../contracts/index.js";
 import type { CommandRegistry } from "../registry/index.js";
 import {
   PLUGIN_TRUST_NOTICE,
   type PluginInstallResult,
-  type PluginInstallSource,
   type PluginListEntry,
   type PluginService,
   type PluginUninstallResult,
@@ -15,26 +12,10 @@ import {
 import type { PluginSourceRecord } from "../../../../domain/plugins/index.js";
 import { sanitizeText } from "../render/scalars.js";
 
-// A native absolute path, or text starting with "." or "~", is a local path; anything ending in .tgz
-// or .tar.gz is a packed archive. Anything else is an npm package name (see parseRegistrySpec).
-export function parsePluginSource(
-  text: string,
-  cwd = process.cwd(),
-  paths: typeof path = path,
-): PluginInstallSource {
-  const isPath = text.startsWith(".") || text.startsWith("~") || paths.isAbsolute(text);
-  const isArchive = /\.(tgz|tar\.gz)$/i.test(text);
-  if (!isPath && !isArchive) return { type: "registry", spec: text };
-  const home = text === "~" || text.startsWith("~/") || text.startsWith(`~${paths.sep}`);
-  const expanded = home ? `${homedir()}${text.slice(1)}` : text;
-  const resolved = paths.resolve(cwd, expanded);
-  return isArchive ? { type: "archive", path: resolved } : { type: "directory", path: resolved };
-}
-
-// One format for install and list: the source type, then the package spec or the path.
+// One format for install and list: the source type, then the package spec.
 function sourceText(source: PluginSourceRecord | undefined): string {
   if (source === undefined) return "-";
-  return `${source.type} ${source.type === "registry" ? source.spec : source.path}`;
+  return `${source.type} ${source.spec}`;
 }
 
 function formatInstall(result: PluginInstallResult): string {
@@ -84,36 +65,32 @@ function formatUninstall(result: PluginUninstallResult): string {
 }
 
 const SOURCES =
-  "<source> is one of: a local package directory, given as an absolute path or a path starting with . or ~ (./my-plugin); a packed archive, any path ending in .tgz or .tar.gz (my-plugin-1.0.0.tgz); or an npm package name as npm spells it (@scope/name or name). A registry package takes an optional exact version or dist-tag (@scope/name@1.2.0, name@latest). Registry packages come from the pluginRegistry config key and must match the registry's SHA-512 integrity value; npm is never run.";
+  "<package> is an npm package name as npm spells it (@scope/name or name), with an optional exact version or dist-tag (@scope/name@1.2.0, name@latest). The package comes from the pluginRegistry config key and must match the registry's SHA-512 integrity value; npm is never run.";
 
 export function registerPluginCommands(registry: CommandRegistry, service: PluginService): void {
-  // `source` is a yargs tail key, so the field has another name.
   const installFields = z.object({
     spec: z
       .string()
       .min(1)
-      .describe(
-        "plugin to install: directory, .tgz archive, or npm package name (@scope/name or name)",
-      ),
+      .describe("npm package name of the plugin, with an optional version or dist-tag"),
   });
   registry.add({
     path: ["plugin", "install"],
     network: "none",
     wallet: "none",
     auth: "none",
-    positionals: [{ field: "spec", placeholder: "source" }],
+    positionals: [{ field: "spec", placeholder: "package" }],
     summary: "Install a plugin",
     description: `Install a plugin and its command groups. ${SOURCES}\n\n${PLUGIN_TRUST_NOTICE}`,
     fields: installFields,
     input: installFields,
     examples: [
       { cmd: "wallet-cli plugin install @example/wallet-cli-plugin" },
-      { cmd: "wallet-cli plugin install @example/wallet-cli-plugin@1.0.0" },
-      { cmd: "wallet-cli plugin install ./my-plugin-1.0.0.tgz" },
+      { cmd: "wallet-cli plugin install @example/wallet-cli-plugin@1.2.0" },
     ],
     formatText: formatInstall,
     run: async (ctx, _network, input) =>
-      service.install(parsePluginSource(input.spec), ctx.config.pluginRegistry, ctx.deadline),
+      service.install(input.spec, ctx.config.pluginRegistry, ctx.deadline),
   } satisfies CommandDefinition<z.infer<typeof installFields>, PluginInstallResult>);
 
   const empty = z.object({});
@@ -147,9 +124,9 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
     wallet: "none",
     auth: "none",
     positionals: [{ field: "name" }],
-    summary: "Update installed plugins from their sources",
+    summary: "Update installed plugins from the registry",
     description:
-      "Fetch each installed plugin again from the source it was installed from. A registry package pinned to an exact version stays unchanged. Without a name every installed plugin is updated, and one failure does not stop the others. A failed update, with or without a name, carries every result in error.details.results, including an update that was installed before the failure.",
+      "Fetch each installed plugin again from the registry it was installed from. A plugin installed with an exact version stays unchanged; one installed without a version or with a dist-tag moves to the version the registry now gives. Without a name every installed plugin is updated, and one failure does not stop the others. A failed update, with or without a name, carries every result in error.details.results, including an update that was installed before the failure.",
     fields: updateFields,
     input: updateFields,
     examples: [{ cmd: "wallet-cli plugin update" }, { cmd: "wallet-cli plugin update example" }],

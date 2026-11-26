@@ -243,9 +243,30 @@ describe("parseRegistrySpec", () => {
     );
   });
 
+  it.each([
+    "./my-plugin",
+    "../my-plugin",
+    ".",
+    "~",
+    "~/my-plugin",
+    "/abs/my-plugin",
+    "C:\\plugins\\demo",
+    "my-plugin-1.0.0.tgz",
+    "demo.TGZ",
+    "@acme/thing-1.0.0.tar.gz",
+    "./dist/demo.tgz",
+  ])("refuses the local source %s and names the npm package form", (text) => {
+    expect(() => parseRegistrySpec(text)).toThrow(
+      expect.objectContaining({
+        code: "invalid_value",
+        message: `"${text}" is not an npm package name; a plugin is installed by its npm package name, such as @example/wallet-cli-plugin`,
+      }),
+    );
+  });
+
   it("refuses ranges and bad names; only an exact version is pinned", () => {
     expect(() => parseRegistrySpec("demo@^1.0.0")).toThrow(/ranges are not supported/);
-    expect(() => parseRegistrySpec("Bad Name")).toThrow(/not a package name/);
+    expect(() => parseRegistrySpec("Bad Name")).toThrow(/not an npm package name/);
     expect(isPinned(parseRegistrySpec("demo@1.0.0"))).toBe(true);
     expect(isPinned(parseRegistrySpec("demo@latest"))).toBe(false);
     expect(isPinned(parseRegistrySpec("demo"))).toBe(false);

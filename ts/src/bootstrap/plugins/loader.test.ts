@@ -53,7 +53,7 @@ function plugin(
     groups: groups.map((g) => ({ name: g, summary: `${g} cmds`, families: [] })),
     credentials: opts.credentials ?? [],
     entryPath,
-    source: { type: "directory", path: "/x" },
+    source: { type: "registry", spec: name, registry: "https://r" },
     entrySha256: "",
     installedAt: "",
   };

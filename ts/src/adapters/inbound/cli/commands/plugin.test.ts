@@ -1,58 +1,11 @@
-import { homedir } from "node:os";
-import path, { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parsePluginSource, registerPluginCommands } from "./plugin.js";
+import { registerPluginCommands } from "./plugin.js";
 import { CommandRegistry } from "../registry/index.js";
 import type {
   PluginInstallResult,
   PluginListEntry,
   PluginService,
 } from "../../../../application/use-cases/plugin-service.js";
-
-describe("parsePluginSource", () => {
-  it("reads paths as directories or archives and everything else as a registry spec", () => {
-    expect(parsePluginSource("example")).toEqual({ type: "registry", spec: "example" });
-    expect(parsePluginSource("@acme/thing@1.0.0")).toEqual({
-      type: "registry",
-      spec: "@acme/thing@1.0.0",
-    });
-    expect(parsePluginSource("./probe", "/work")).toEqual({
-      type: "directory",
-      path: "/work/probe",
-    });
-    expect(parsePluginSource("../p/probe-1.0.0.tgz", "/work/x")).toEqual({
-      type: "archive",
-      path: "/work/p/probe-1.0.0.tgz",
-    });
-    expect(parsePluginSource("/abs/probe.tar.gz")).toEqual({
-      type: "archive",
-      path: "/abs/probe.tar.gz",
-    });
-    expect(parsePluginSource("~/probe")).toEqual({
-      type: "directory",
-      path: join(homedir(), "probe"),
-    });
-  });
-
-  it("reads native absolute paths, bare archive names and package names", () => {
-    expect(parsePluginSource("C:\\plugins\\demo", "D:\\work", path.win32)).toEqual({
-      type: "directory",
-      path: "C:\\plugins\\demo",
-    });
-    expect(parsePluginSource("demo.tgz", "D:\\work", path.win32)).toEqual({
-      type: "archive",
-      path: "D:\\work\\demo.tgz",
-    });
-    expect(parsePluginSource("demo-1.0.0.tar.gz", "/work")).toEqual({
-      type: "archive",
-      path: "/work/demo-1.0.0.tar.gz",
-    });
-    expect(parsePluginSource("custom-plugin@1.0.0")).toEqual({
-      type: "registry",
-      spec: "custom-plugin@1.0.0",
-    });
-  });
-});
 
 describe("plugin list text", () => {
   it("shows name, version, state and source, and leaves the SDK version, groups and integrity to JSON", () => {
@@ -75,20 +28,12 @@ describe("plugin list text", () => {
           integrity: "sha512-abc",
         },
         {
-          name: "qaprobe",
-          version: "0.1.0",
-          sdkVersion: "^1.0.2",
-          groups: ["qaprobe"],
-          state: "ok",
-          source: { type: "directory", path: "/p/qaprobe" },
-        },
-        {
           name: "demo",
           version: "2.0.0",
           sdkVersion: "^1.1.0",
           groups: ["demo", "demo-extra"],
           state: "ok",
-          source: { type: "archive", path: "/p/demo-2.0.0.tgz" },
+          source: { type: "registry", spec: "demo@2.0.0", registry: "https://r" },
         },
         { name: "lost", groups: [], state: "broken", reason: "active.json is not JSON" },
       ] satisfies PluginListEntry[],
@@ -97,8 +42,7 @@ describe("plugin list text", () => {
     expect((text as string).split("\n")).toEqual([
       "NAME     VERSION  STATE   SOURCE",
       "example  1.2.0    ok      registry @example/wallet-cli-plugin",
-      "qaprobe  0.1.0    ok      directory /p/qaprobe",
-      "demo     2.0.0    ok      archive /p/demo-2.0.0.tgz",
+      "demo     2.0.0    ok      registry demo@2.0.0",
       "lost     -        broken  -",
       "",
       "lost: active.json is not JSON",

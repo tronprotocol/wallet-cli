@@ -3974,8 +3974,7 @@
       },
       "examples": [
         "wallet-cli plugin install @example/wallet-cli-plugin",
-        "wallet-cli plugin install @example/wallet-cli-plugin@1.0.0",
-        "wallet-cli plugin install ./my-plugin-1.0.0.tgz"
+        "wallet-cli plugin install @example/wallet-cli-plugin@1.2.0"
       ],
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3984,7 +3983,7 @@
           "spec": {
             "type": "string",
             "minLength": 1,
-            "description": "plugin to install: directory, .tgz archive, or npm package name (@scope/name or name)"
+            "description": "npm package name of the plugin, with an optional version or dist-tag"
           }
         },
         "required": [
@@ -4058,7 +4057,7 @@
         "update"
       ],
       "usage": "wallet-cli plugin update [options]",
-      "summary": "Update installed plugins from their sources",
+      "summary": "Update installed plugins from the registry",
       "requires": {
         "network": "none",
         "auth": "none",

@@ -4,9 +4,11 @@ import {
   fsyncSync,
   mkdtempSync,
   openSync,
+  readFileSync,
   renameSync,
   rmSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,14 +17,16 @@ import { AtomicFileStore } from "../../adapters/outbound/persistence/fs/index.js
 import type { PluginPackage, PluginSource } from "../ports/plugin-source.js";
 import type { InstalledPlugin } from "../ports/plugin-store.js";
 import type { ExecutionDeadline } from "../contracts/deadline.js";
-import { PLUGIN_SDK_VERSION } from "../../domain/plugins/index.js";
-import { PLUGIN_TRUST_NOTICE, PluginService, type PluginInstallSource } from "./plugin-service.js";
+import { formatRegistrySpec, PLUGIN_SDK_VERSION } from "../../domain/plugins/index.js";
+import { PLUGIN_TRUST_NOTICE, PluginService } from "./plugin-service.js";
 
 let home: string;
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "wcli-plugin-service-"));
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+const R = "https://r";
 
 const DEADLINE: ExecutionDeadline = {
   signal: new AbortController().signal,
@@ -42,10 +46,8 @@ interface Spec {
   credentials?: { key: string; summary: string }[];
 }
 
-function pkg(
-  spec: Spec = {},
-  source: PluginPackage["source"] = { type: "directory", path: "/p" },
-): PluginPackage {
+// The fake registry replaces the source with the spec it was asked for.
+function pkg(spec: Spec = {}): PluginPackage {
   const entry =
     spec.entry === undefined
       ? `export default ${JSON.stringify(spec.version ?? "1.0.0")};`
@@ -69,7 +71,8 @@ function pkg(
       },
     },
     file: (path) => (path === "dist/index.mjs" && entry !== null ? Buffer.from(entry) : undefined),
-    source,
+    integrity: "sha512-test",
+    source: { type: "registry", spec: "", registry: "" },
   };
 }
 
@@ -117,12 +120,10 @@ function setup(
   options: { ops?: StoreFileOps } = {},
 ) {
   const source: PluginSource = {
-    fromRegistry: vi.fn(async (_registry, spec) => packages[`registry:${spec.name}`]!()),
-    fromDirectory: vi.fn((path: string) => ({
-      ...(packages[path]!() as PluginPackage),
-      source: { type: "directory" as const, path },
+    fromRegistry: vi.fn(async (registry, spec) => ({
+      ...(await packages[spec.name]!()),
+      source: { type: "registry" as const, spec: formatRegistrySpec(spec), registry },
     })),
-    fromArchive: vi.fn((path: string) => packages[path]!() as PluginPackage),
   };
   const store = new FilePluginStore(home, new AtomicFileStore(), options.ops);
   const service = new PluginService(
@@ -137,12 +138,10 @@ function setup(
   return { service, source, store };
 }
 
-const dir = (path: string): PluginInstallSource => ({ type: "directory", path });
-
 describe("PluginService.install", () => {
   it("stores the package and returns the trust notice", async () => {
-    const { service } = setup({ "/p": () => pkg() });
-    const result = await service.install(dir("/p"), "", DEADLINE);
+    const { service } = setup({ p: () => pkg() });
+    const result = await service.install("p", R, DEADLINE);
     expect(result).toMatchObject({
       name: "demo",
       version: "1.0.0",
@@ -174,30 +173,43 @@ describe("PluginService.install", () => {
     ],
     ["a missing entry", { name: "x", groups: ["y"], entry: null }, "plugin_invalid", "entry file"],
   ])("refuses %s", async (_label, spec, code, text) => {
-    const { service } = setup({ "/p": () => pkg(), "/q": () => pkg(spec as Spec) });
-    await service.install(dir("/p"), "", DEADLINE);
-    await expect(service.install(dir("/q"), "", DEADLINE)).rejects.toMatchObject({
+    const { service } = setup({ p: () => pkg(), q: () => pkg(spec as Spec) });
+    await service.install("p", R, DEADLINE);
+    await expect(service.install("q", R, DEADLINE)).rejects.toMatchObject({
       code,
       message: expect.stringContaining(text),
     });
     expect(service.list().map((e) => e.name)).toEqual(["demo"]);
   });
 
+  it.each(["./my-plugin", "~/my-plugin", "/abs/my-plugin", "my-plugin-1.0.0.tgz", "x.tar.gz"])(
+    "refuses the local source %s before it fetches anything",
+    async (text) => {
+      const { service, source } = setup({});
+      await expect(service.install(text, R, DEADLINE)).rejects.toMatchObject({
+        code: "invalid_value",
+        message: expect.stringContaining("installed by its npm package name"),
+      });
+      expect(source.fromRegistry).not.toHaveBeenCalled();
+      expect(service.list()).toEqual([]);
+    },
+  );
+
   it("lets only one of two concurrent installs claim a group", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     const { service } = setup({
-      "registry:first": async () => {
+      first: async () => {
         await gate;
         return pkg({ name: "first", groups: ["shared"] });
       },
-      "registry:second": async () => {
+      second: async () => {
         await gate;
         return pkg({ name: "second", groups: ["shared"] });
       },
     });
-    const first = service.install({ type: "registry", spec: "first" }, "https://r", DEADLINE);
-    const second = service.install({ type: "registry", spec: "second" }, "https://r", DEADLINE);
+    const first = service.install("first", R, DEADLINE);
+    const second = service.install("second", R, DEADLINE);
     release();
     const results = await Promise.allSettled([first, second]);
     expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
@@ -211,8 +223,8 @@ describe("PluginService.install", () => {
 describe("PluginService.update and uninstall", () => {
   it("updates from the recorded source and reports unchanged when nothing changed", async () => {
     let version = "1.0.0";
-    const { service } = setup({ "/p": () => pkg({ version }) });
-    await service.install(dir("/p"), "", DEADLINE);
+    const { service } = setup({ p: () => pkg({ version }) });
+    await service.install("p", R, DEADLINE);
     expect(await service.update("demo", DEADLINE)).toEqual([
       { name: "demo", status: "unchanged", version: "1.0.0" },
     ]);
@@ -242,8 +254,8 @@ describe("PluginService.update and uninstall", () => {
     "publishes a change of %s with the same entry and version",
     async (_label, change, read, expected) => {
       let spec: Spec = {};
-      const { service, store } = setup({ "/p": () => pkg(spec) });
-      await service.install(dir("/p"), "", DEADLINE);
+      const { service, store } = setup({ p: () => pkg(spec) });
+      await service.install("p", R, DEADLINE);
       spec = change;
       expect(await service.update("demo", DEADLINE)).toEqual([
         { name: "demo", status: "updated", from: "1.0.0", to: "1.0.0" },
@@ -258,14 +270,9 @@ describe("PluginService.update and uninstall", () => {
 
   it("does not fetch a registry package pinned to an exact version", async () => {
     const { service, source } = setup({
-      "registry:@example/plugin-demo": () =>
-        pkg({}, { type: "registry", spec: "@example/plugin-demo@1.0.0", registry: "https://r" }),
+      "@example/plugin-demo": () => pkg(),
     });
-    await service.install(
-      { type: "registry", spec: "@example/plugin-demo@1.0.0" },
-      "https://r",
-      DEADLINE,
-    );
+    await service.install("@example/plugin-demo@1.0.0", R, DEADLINE);
     expect(await service.update("demo", DEADLINE)).toEqual([
       { name: "demo", status: "unchanged", version: "1.0.0" },
     ]);
@@ -275,14 +282,14 @@ describe("PluginService.update and uninstall", () => {
   it("tries every plugin and fails with the first failure and every result", async () => {
     let broken = false;
     const { service } = setup({
-      "/a": () => pkg({ name: "alpha", groups: ["alpha"] }),
-      "/b": () =>
+      a: () => pkg({ name: "alpha", groups: ["alpha"] }),
+      b: () =>
         broken
           ? pkg({ name: "beta", groups: ["beta"], entry: null })
           : pkg({ name: "beta", groups: ["beta"] }),
     });
-    await service.install(dir("/a"), "", DEADLINE);
-    await service.install(dir("/b"), "", DEADLINE);
+    await service.install("a", R, DEADLINE);
+    await service.install("b", R, DEADLINE);
     broken = true;
     await expect(service.update(undefined, DEADLINE)).rejects.toMatchObject({
       code: "plugin_invalid",
@@ -319,9 +326,9 @@ describe("PluginService.update and uninstall", () => {
   });
 
   it("updates nothing when nothing is installed, and uninstalls an installed plugin", async () => {
-    const { service } = setup({ "/p": () => pkg() });
+    const { service } = setup({ p: () => pkg() });
     expect(await service.update(undefined, DEADLINE)).toEqual([]);
-    await service.install(dir("/p"), "", DEADLINE);
+    await service.install("p", R, DEADLINE);
     expect(service.uninstall("demo")).toEqual({
       name: "demo",
       version: "1.0.0",
@@ -330,29 +337,55 @@ describe("PluginService.update and uninstall", () => {
     expect(service.list()).toEqual([]);
   });
 
+  it("lists a plugin of a local source as broken, fails its update untouched, and uninstalls it", async () => {
+    const { service } = setup({
+      a: () => pkg({ name: "alpha", groups: ["alpha"] }),
+      b: () => pkg({ name: "beta", groups: ["beta"] }),
+    });
+    await service.install("a", R, DEADLINE);
+    await service.install("b", R, DEADLINE);
+    const path = join(home, "plugins/alpha/active.json");
+    const local = JSON.stringify({
+      ...JSON.parse(readFileSync(path, "utf8")),
+      source: { type: "directory", path: "/src/alpha" },
+    });
+    writeFileSync(path, local);
+    const reason =
+      "plugin alpha was installed from a local package; run plugin uninstall alpha and install it by its npm package name";
+    expect(service.list().map((e) => [e.name, e.state, e.reason])).toEqual([
+      ["alpha", "broken", reason],
+      ["beta", "ok", undefined],
+    ]);
+    await expect(service.update(undefined, DEADLINE)).rejects.toMatchObject({
+      code: "plugin_load_failed",
+      details: {
+        results: [
+          { name: "alpha", status: "failed", message: expect.stringContaining(reason) },
+          { name: "beta", status: "unchanged", version: "1.0.0" },
+        ],
+      },
+    });
+    expect(readFileSync(path, "utf8")).toBe(local);
+    expect(service.uninstall("alpha")).toEqual({ name: "alpha", uninstalled: true });
+    expect(service.list().map((e) => e.name)).toEqual(["beta"]);
+  });
+
   it("refuses an update whose plugin was uninstalled and reinstalled from another source meanwhile", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let slow = false;
     const { service } = setup({
-      "registry:@example/plugin-demo": async () => {
+      "@example/plugin-demo": async () => {
         if (slow) await gate;
-        return pkg(
-          { version: slow ? "2.0.0" : "1.0.0" },
-          { type: "registry", spec: "@example/plugin-demo", registry: "https://r" },
-        );
+        return pkg({ version: slow ? "2.0.0" : "1.0.0" });
       },
-      "/b": () => pkg({ version: "1.5.0" }),
+      b: () => pkg({ version: "1.5.0" }),
     });
-    await service.install(
-      { type: "registry", spec: "@example/plugin-demo" },
-      "https://r",
-      DEADLINE,
-    );
+    await service.install("@example/plugin-demo", R, DEADLINE);
     slow = true;
     const update = service.update("demo", DEADLINE);
     service.uninstall("demo");
-    await service.install(dir("/b"), "", DEADLINE);
+    await service.install("b", R, DEADLINE);
     release();
     await expect(update).rejects.toMatchObject({
       code: "plugin_conflict",
@@ -360,7 +393,7 @@ describe("PluginService.update and uninstall", () => {
     });
     expect(service.list().find((e) => e.name === "demo")).toMatchObject({
       version: "1.5.0",
-      source: { type: "directory", path: "/b" },
+      source: { type: "registry", spec: "b", registry: R },
     });
   });
 
@@ -369,19 +402,12 @@ describe("PluginService.update and uninstall", () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     let slow = false;
     const { service } = setup({
-      "registry:@example/plugin-demo": async () => {
+      "@example/plugin-demo": async () => {
         if (slow) await gate;
-        return pkg(
-          { version: slow ? "2.0.0" : "1.0.0" },
-          { type: "registry", spec: "@example/plugin-demo", registry: "https://r" },
-        );
+        return pkg({ version: slow ? "2.0.0" : "1.0.0" });
       },
     });
-    await service.install(
-      { type: "registry", spec: "@example/plugin-demo" },
-      "https://r",
-      DEADLINE,
-    );
+    await service.install("@example/plugin-demo", R, DEADLINE);
     slow = true;
     const update = service.update("demo", DEADLINE);
     service.uninstall("demo");
@@ -404,8 +430,8 @@ describe("PluginService.update and uninstall", () => {
     async (_label, name) => {
       let version = "1.0.0";
       const injected = failAfter("rename");
-      const { service } = setup({ "/p": () => pkg({ version }) }, { ops: injected.ops });
-      await service.install(dir("/p"), "", DEADLINE);
+      const { service } = setup({ p: () => pkg({ version }) }, { ops: injected.ops });
+      await service.install("p", R, DEADLINE);
       version = "1.1.0";
       injected.state.armed = true;
       const error = await service.update(name, DEADLINE).catch((e: unknown) => e);
@@ -432,8 +458,8 @@ describe("PluginService.update and uninstall", () => {
 
   it("reports an uninstall whose durability step failed after the unlink as uninstalled", async () => {
     const injected = failAfter("unlink");
-    const { service } = setup({ "/p": () => pkg() }, { ops: injected.ops });
-    await service.install(dir("/p"), "", DEADLINE);
+    const { service } = setup({ p: () => pkg() }, { ops: injected.ops });
+    await service.install("p", R, DEADLINE);
     injected.state.armed = true;
     expect(() => service.uninstall("demo")).toThrow(
       expect.objectContaining({
