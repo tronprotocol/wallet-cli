@@ -177,9 +177,15 @@ Chain governance, super-representative operation, and TRON's protocol-level TRC1
 
 ### Plugins
 
-Plugins add command groups to wallet-cli. Each one installs by its npm package name.
+Plugins add command groups to wallet-cli.
 
-| Official plugin | npm package | Adds |
+| Command | Description |
+|---|---|
+| [`plugin`](docs/commands/plugin/index.md) | Install, list, update and uninstall plugins ([guide](docs/guide/plugins.md) · [install](docs/commands/plugin/install.md) · [list](docs/commands/plugin/list.md) · [update](docs/commands/plugin/update.md) · [uninstall](docs/commands/plugin/uninstall.md)) |
+
+Official plugins, each installed with `wallet-cli plugin install <npm package>`:
+
+| Plugin | npm package | Adds |
 |---|---|---|
 | [`sunswap`](https://github.com/sun-protocol/wallet-cli-plugins/tree/main/packages/sunswap) | `@sun-protocol/wallet-cli-sunswap-plugin` | Token swaps and V2/V3/V4 liquidity on SunSwap |
 | [`sunpump`](https://github.com/sun-protocol/wallet-cli-plugins/tree/main/packages/sunpump) | `@sun-protocol/wallet-cli-sunpump-plugin` | Bonding-curve trades and token launches on SunPump |
@@ -187,10 +193,6 @@ Plugins add command groups to wallet-cli. Each one installs by its npm package n
 | [`x402`](https://github.com/BofAI/wallet-cli-plugins/tree/main/packages/x402) | `@bankofai/wallet-cli-x402-plugin` | x402 payments and the provider list |
 | [`bai`](https://github.com/BofAI/wallet-cli-plugins/tree/main/packages/bai) | `@bankofai/wallet-cli-bai-plugin` | B.AI credits, usage and recharge |
 | [`erc8004`](https://github.com/BofAI/wallet-cli-plugins/tree/main/packages/erc8004) | `@bankofai/wallet-cli-erc8004-plugin` | ERC-8004 Agent identities |
-
-| Command | Description |
-|---|---|
-| [`plugin`](docs/commands/plugin/index.md) | Install, list, update and uninstall plugins ([guide](docs/guide/plugins.md) · [install](docs/commands/plugin/install.md) · [list](docs/commands/plugin/list.md) · [update](docs/commands/plugin/update.md) · [uninstall](docs/commands/plugin/uninstall.md)) |
 
 ### Local tools and configuration
 
