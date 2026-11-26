@@ -12,7 +12,7 @@ wallet-cli plugin COMMAND
 
 A plugin adds one or more command groups to wallet-cli. Plugins are added with `plugin install`, kept under the wallet-cli home directory (`plugins/`), and uninstalled with `plugin uninstall`.
 
-Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust. See the [plugin guide](../../guide/plugins.md).
+Plugins run with wallet-cli's privileges; [read the trust requirements before installing](../../guide/plugins.md#before-you-install-trust).
 
 ## Commands
 

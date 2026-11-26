@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds command groups to wallet-cli. This guide shows how to install one, keep it up to date, uninstall it, and what to check before you trust it.
+A plugin adds command groups to wallet-cli.
 
 ## What a plugin is
 
@@ -20,7 +20,13 @@ An installed plugin behaves like any other command group: the same global option
 
 ## Install
 
-The SunSwap and SunPump plugins are in [sun-protocol/wallet-cli-plugins](https://github.com/sun-protocol/wallet-cli-plugins), and the GasFree, x402, B.AI and ERC-8004 plugins in [BofAI/wallet-cli-plugins](https://github.com/BofAI/wallet-cli-plugins). A plugin installs by its npm package name:
+Find package names in the [official plugin catalog](../../README.md#plugins). For an unpublished package or a local build, first publish it to a private or local npm registry and configure wallet-cli to use that registry's URL (replace the example URL below):
+
+```bash
+wallet-cli config pluginRegistry https://registry.example.com
+```
+
+Install the plugin by its npm package name:
 
 ```bash
 wallet-cli plugin install @sun-protocol/wallet-cli-sunswap-plugin
@@ -35,8 +41,6 @@ installed sunswap 1.0.0
 Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
 ```
 
-The new group works at once:
-
 ```bash
 wallet-cli sunswap --help
 wallet-cli sunswap price TRX --network tron
@@ -48,13 +52,7 @@ The package name is spelled as npm spells it (`@scope/name` or `name`), with an 
 wallet-cli plugin install @example/wallet-cli-plugin@1.2.0
 ```
 
-Packages are downloaded directly from the registry and must match the SHA-512 integrity value it publishes. npm is not needed and is never run, and install scripts in a package are never executed. To use another registry:
-
-```bash
-wallet-cli config pluginRegistry https://registry.example.com
-```
-
-A plugin that is not on npm yet, or a build you are testing, is installed the same way: publish the package to a private or local npm registry and run `wallet-cli config pluginRegistry <url>` with that registry's URL.
+Packages are downloaded directly from the configured registry and must match the SHA-512 integrity value it publishes. npm is not needed and is never run, and install scripts in a package are never executed.
 
 See [`plugin install`](../commands/plugin/install.md) for every refusal.
 
@@ -123,7 +121,7 @@ Installed plugins live under the wallet-cli home directory (`~/.wallet-cli` unle
 
 ## Writing a plugin
 
-A plugin is one bundled ES module built against the `@tron-walletcli/plugin-sdk` package. The [SDK's README](../../plugin-sdk/README.md) holds a complete example plugin (manifest, entry module, build, stamp and test setup) and describes the SDK version rule and the host services.
+A plugin is one bundled ES module built against the `@tron-walletcli/plugin-sdk` package. The [SDK's README](https://github.com/tronprotocol/wallet-cli/blob/develop/ts/plugin-sdk/README.md) holds a complete example plugin (manifest, entry module, build, stamp and test setup) and describes the SDK version rule and the host services.
 
 ## See also
 

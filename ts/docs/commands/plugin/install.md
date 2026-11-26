@@ -24,7 +24,7 @@ Before anything is published, the package is refused when:
 
 A refused install, or one that fails or is interrupted before the plugin's new record replaces the old one, leaves the installed plugins as they were. A failure after that point is reported as an `io_error` whose message says the plugin is installed; run [`plugin list`](list.md) before you retry.
 
-**Trust.** Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
+Plugins run with wallet-cli's privileges; [read the trust requirements before installing](../../guide/plugins.md#before-you-install-trust).
 
 ## Arguments
 
@@ -69,7 +69,7 @@ wallet-cli plugin install @sun-protocol/wallet-cli-sunpump-plugin@1.0.0 -o json
 | `version` | string | Installed version |
 | `sdkVersion` | string | The semver range of plugin SDK versions the plugin declares it works with |
 | `groups` | string[] | Command groups the plugin adds |
-| `source` | object | Where it came from: `{type: "registry", spec, registry}`, with `spec` as given |
+| `source` | object | Where it came from: `{type: "registry", spec, registry}`; `spec` includes the supplied exact version or dist-tag, or `@latest` when omitted |
 | `integrity` | string | The SHA-512 integrity value of the installed package |
 | `installedAt` | string | ISO 8601 time of the install |
 | `notice` | string | The trust statement |

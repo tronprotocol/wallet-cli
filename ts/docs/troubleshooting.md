@@ -38,7 +38,7 @@ The command was malformed — a flag is unknown, missing, conflicting, or has a 
 
 - Re-run with `--help` on the exact subcommand: `wallet-cli tx send --help`.
 - Common conflicts: `--amount` vs `--raw-amount`; `--token` vs `--contract` vs `--asset-id`; `--dry-run` vs `--sign-only`; `--constructor-args` vs `--constructor-params`; `--artifact` vs `--code` vs `--code-file` on `contract deploy`; two `*-stdin` flags in one run.
-- `invalid_value` on `config`: check the allowed keys (`defaultNetwork`, `defaultOutput`, `timeoutMs`, `networks`, `aliases`, `networks.<id>.{httpEndpoint|apiKeyHeader|apiKey}`, the credential keys `tronlinkSecretId`, `tronlinkSecretKey`, `tronlinkChannel`, and the credential keys of installed plugins) and values (`defaultOutput` is `text` or `json`; `timeoutMs` is an integer from 0 to 2147483647).
+- `invalid_value` on `config`: check the allowed keys (`defaultNetwork`, `defaultOutput`, `timeoutMs`, `pluginRegistry`, `networks`, `aliases`, `networks.<id>.{httpEndpoint|apiKeyHeader|apiKey}`, the credential keys `tronlinkSecretId`, `tronlinkSecretKey`, `tronlinkChannel`, and the credential keys of installed plugins) and values (`defaultOutput` is `text` or `json`; `timeoutMs` is an integer from 0 to 2147483647).
 
 ## `family_mismatch` (exit 2)
 
