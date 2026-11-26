@@ -100,8 +100,9 @@ the `/testing` entry, and then stamps the manifest.
 `wallet-cli-plugin-stamp [package.json]` writes `^<major>.<minor>.0` of the installed SDK into
 `walletCli.plugin.sdkVersion` (`^1.1.0` for SDK 1.1.x): the plugin works with that SDK minor and every later
 one of its major. wallet-cli loads the plugin when its own plugin SDK version satisfies this semver range. It
-trusts the value; it cannot tell which SDK built the bundle. So build, type-check and stamp against the same
-installed SDK, and rebuild the entry before you pack it, as this script does in one run.
+trusts the value; it cannot tell which SDK built the bundle. Build, type-check and stamp against the same
+installed SDK. Run `npm run typecheck` separately; `npm run build` bundles the entry and stamps the manifest.
+Rebuild before packing.
 
 The field accepts any semver range, as `package.json` does (`~1.1.0`, `>=1.1.0 <3`, `^1.1.0 || ^2.0.0`). This
 build script runs the stamp on every build and overwrites the field. To ship another range, write it into
@@ -176,19 +177,10 @@ pieces that plugin tests construct (pipeline, signing service, broadcast guard a
 that `/application` narrows have their own names here: `CoreSigningService`, `TronGatewayPort` and
 `EvmGatewayPort`. It inlines its own copy of the core, so it is for tests only:
 
-- It resolves only under the `wallet-cli-testing` export condition. A test runner opts in, for example in
-  Vitest:
-
-  ```ts
-  import { defaultServerConditions } from "vite";
-  import { defineConfig } from "vitest/config";
-
-  export default defineConfig({
-    ssr: { resolve: { conditions: ["wallet-cli-testing", ...defaultServerConditions] } },
-    // test/setup.ts holds: import "@tron-walletcli/plugin-sdk/testing";
-    test: { setupFiles: ["test/setup.ts"] },
-  });
-  ```
+- It resolves only under the `wallet-cli-testing` export condition. The template's
+  [Vitest configuration](https://github.com/tronprotocol/wallet-cli/blob/develop/ts/plugin-template/vitest.config.ts)
+  opts in; its [setup file](https://github.com/tronprotocol/wallet-cli/blob/develop/ts/plugin-template/test/setup.ts)
+  imports `/testing` before tests load the runtime entries.
 
   Node takes `--conditions=wallet-cli-testing`. Without the condition, Node and bundlers cannot resolve it.
   Its type declarations resolve without the condition, so test files type-check.
