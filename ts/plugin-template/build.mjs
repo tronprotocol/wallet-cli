@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { execPath } from "node:process";
 import { build } from "esbuild";
 
 // The testing entry inlines a second copy of the wallet-cli core; a plugin bundle must not include it.
@@ -26,4 +27,6 @@ await build({
   external: ["domain", "application", "cli", "http"].map((e) => `@tron-walletcli/plugin-sdk/${e}`),
   plugins: [noTestingEntry],
 });
-execFileSync("npx", ["wallet-cli-plugin-stamp", "package.json"], { stdio: "inherit" });
+// The installed SDK's stamp, never one npx would fetch from the registry.
+const stamp = "node_modules/@tron-walletcli/plugin-sdk/bin/stamp.mjs";
+execFileSync(execPath, [stamp, "package.json"], { stdio: "inherit" });
