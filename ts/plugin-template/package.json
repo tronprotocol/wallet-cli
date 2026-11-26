@@ -1,0 +1,38 @@
+{
+  "name": "@example/wallet-cli-plugin-hello",
+  "version": "1.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "walletCli": {
+    "plugin": {
+      "name": "hello",
+      "entry": "dist/index.mjs",
+      "groups": [
+        {
+          "name": "hello",
+          "summary": "Say hello",
+          "families": [
+            "tron",
+            "evm"
+          ]
+        }
+      ],
+      "sdkVersion": "^1.1.0"
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@tron-walletcli/plugin-sdk": "file:../plugin-sdk",
+    "@types/node": "^25.9.3",
+    "esbuild": "^0.28.2",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.9",
+    "zod": "^4.6.6"
+  }
+}

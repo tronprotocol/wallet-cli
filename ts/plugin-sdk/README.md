@@ -21,34 +21,11 @@ A plugin is an npm package with a `walletCli.plugin` manifest and one bundled ES
 one description of the plugin: wallet-cli reads the plugin's name, version, SDK range, command groups and
 credentials from it, and from nothing else.
 
-`package.json`:
+The [plugin template](https://github.com/tronprotocol/wallet-cli/tree/develop/ts/plugin-template) is such a plugin as files that
+build: `package.json`, `index.ts`, `build.mjs`, a Vitest setup and one test per command. Get a copy with
+`npx degit tronprotocol/wallet-cli/ts/plugin-template#develop my-plugin`, or copy the directory.
 
-```json
-{
-  "name": "@example/wallet-cli-plugin-hello",
-  "version": "1.0.0",
-  "type": "module",
-  "files": ["dist"],
-  "walletCli": {
-    "plugin": {
-      "name": "hello",
-      "entry": "dist/index.mjs",
-      "groups": [{ "name": "hello", "summary": "Say hello", "families": ["tron", "evm"] }],
-      "credentials": [{ "key": "helloApiKey", "summary": "API key of the hello service" }]
-    }
-  },
-  "scripts": {
-    "build": "node build.mjs",
-    "test": "vitest run"
-  },
-  "devDependencies": {
-    "@tron-walletcli/plugin-sdk": "file:../wallet-cli/ts/plugin-sdk",
-    "esbuild": "^0.28.1",
-    "vitest": "^4.1.9",
-    "zod": "^4.6.6"
-  }
-}
-```
+The manifest fields in `package.json`:
 
 - `name` is the installed name that `plugin update` and `plugin uninstall` take: lower-case letters, digits
   and `-`, starting with a letter or digit, at most 64 characters. It is also the first part of the
@@ -59,30 +36,9 @@ credentials from it, and from nothing else.
   (`tron`, `evm`) the group's commands serve, empty when they serve none. A plugin may have several groups,
   and a group word need not equal the plugin name.
 - `credentials` is optional (see [Credentials](#credentials)).
-- `sdkVersion` is missing here on purpose: the stamp step below writes it.
+- `sdkVersion` is the SDK range; the stamp step of `build.mjs` writes it.
 
-`index.ts`, the entry module. It exports one thing, the function `register`:
-
-```ts
-import type { Host } from "@tron-walletcli/plugin-sdk";
-import { z } from "@tron-walletcli/plugin-sdk/cli";
-
-const fields = z.object({ name: z.string().min(1).describe("who to greet") });
-
-export function register(host: Host): void {
-  host.command({
-    path: ["hello", "greet"],
-    network: "none",
-    wallet: "none",
-    auth: "none",
-    summary: "Greet someone",
-    fields,
-    examples: [{ cmd: "wallet-cli hello greet --name Ada" }],
-    formatText: (data: { greeting: string }) => data.greeting,
-    run: async (_ctx, _network, input) => ({ greeting: `hello, ${input.name}` }),
-  });
-}
-```
+`index.ts` is the entry module. It exports one thing, the function `register`.
 
 `register` is synchronous and only declares: commands, error codes and capability predicates, through
 `host`. It performs no I/O. A command returns its result and the core prints it; a plugin does not write
@@ -104,8 +60,8 @@ checks across fields. Whether the command names `families` decides the rest:
   `"optional"`, and the network passed to `run` is `undefined` when none is selected. `refine` runs before
   the `exclusive` groups. Only this case takes `requiresAfterAuth` and `commandIdFor`.
 
-A second command in `register` shows the network it runs on. It reads no account, so
-it declares `wallet: "none"`. With `wallet: "optional"`, the core selects an account before `run` and
+The template's second command shows the network it runs on. It reads no account, so it declares
+`wallet: "none"`. With `wallet: "optional"`, the core selects an account before `run` and
 stops with `missing_wallet_address` when none is active.
 
 ```ts
@@ -138,24 +94,8 @@ other case; with `familyFields` that is not a plain object, names a family the c
 holds anything but `fields` (a Zod object schema) and `refine` (a function); with a wallet management field;
 with a path outside the plugin's groups; or with a path declared twice. A refused declaration adds nothing.
 
-`build.mjs` bundles the module with its dependencies, keeps the four runtime entries external, and then
-stamps the manifest:
-
-```js
-import { execFileSync } from "node:child_process";
-import { build } from "esbuild";
-
-await build({
-  entryPoints: ["index.ts"],
-  outfile: "dist/index.mjs",
-  bundle: true,
-  format: "esm",
-  platform: "node",
-  target: "node22",
-  external: ["domain", "application", "cli", "http"].map((e) => `@tron-walletcli/plugin-sdk/${e}`),
-});
-execFileSync("npx", ["wallet-cli-plugin-stamp", "package.json"], { stdio: "inherit" });
-```
+`build.mjs` bundles the module with its dependencies, keeps the four runtime entries external, refuses
+the `/testing` entry, and then stamps the manifest.
 
 `wallet-cli-plugin-stamp [package.json]` writes `^<major>.<minor>.0` of the installed SDK into
 `walletCli.plugin.sdkVersion` (`^1.1.0` for SDK 1.1.x): the plugin works with that SDK minor and every later
@@ -170,11 +110,11 @@ build script runs the stamp on every build and overwrites the field. To ship ano
 To try the plugin, publish it to a private or local npm registry, run `wallet-cli config pluginRegistry <url>`
 with that registry's URL, and install it by its package name. Run a
 `wallet-cli` built from the same checkout as the SDK (`npm run build` in `ts/` makes `ts/dist/index.js`);
-an earlier wallet-cli has no `plugin` commands or refuses a plugin that needs SDK `^1.1.0`. The `file:` path in
-`package.json` expects the plugin directory next to the wallet-cli checkout. The commands need no account:
+an earlier wallet-cli has no `plugin` commands or refuses a plugin that needs SDK `^1.1.0`. The template's
+README says which SDK dependency to use. The commands need no account:
 
 ```bash
-(cd hello && npm install && npm run build && npm publish --registry http://localhost:4873)
+(cd my-plugin && npm install && npm run build && npm publish --registry http://localhost:4873)
 wallet-cli config pluginRegistry http://localhost:4873
 wallet-cli plugin install @example/wallet-cli-plugin-hello
 wallet-cli hello greet --name Ada                 # hello, Ada
@@ -257,5 +197,5 @@ that `/application` narrows have their own names here: `CoreSigningService`, `Tr
   form, and with the checks, of `host.command`, including a path the registry already holds in either form.
   A test registry has no plugin groups, so it does not check the path against them.
 - A plugin bundle must not include it. Its dry-run guard and signing service would be a second copy, not
-  the host's. Make the production build refuse the import. Inside wallet-cli, where the host has published
-  its SDK object, the module throws when it is loaded.
+  the host's. Make the production build refuse the import, as the template's `build.mjs` does. Inside
+  wallet-cli, where the host has published its SDK object, the module throws when it is loaded.

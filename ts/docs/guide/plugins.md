@@ -121,7 +121,7 @@ Installed plugins live under the wallet-cli home directory (`~/.wallet-cli` unle
 
 ## Writing a plugin
 
-A plugin is one bundled ES module built against the `@tron-walletcli/plugin-sdk` package. The [SDK's README](https://github.com/tronprotocol/wallet-cli/blob/develop/ts/plugin-sdk/README.md) holds a complete example plugin (manifest, entry module, build, stamp and test setup) and describes the SDK version rule and the host services.
+A plugin is one bundled ES module built against the `@tron-walletcli/plugin-sdk` package. The [SDK's README](https://github.com/tronprotocol/wallet-cli/blob/develop/ts/plugin-sdk/README.md) describes the SDK version rule and the host services, and the [plugin template](https://github.com/tronprotocol/wallet-cli/tree/develop/ts/plugin-template) is a complete plugin to copy.
 
 ## See also
 
