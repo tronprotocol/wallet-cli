@@ -55,6 +55,28 @@ describe("ConfigService waitTimeoutMs", () => {
   });
 });
 
+describe("ConfigService unknown key message", () => {
+  const hint =
+    "; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <package>'";
+
+  it("points to the plugins for a key a plugin could declare", () => {
+    const { svc } = service();
+    expect(() => svc.assertKnownKey("gasfreeApiKey")).toThrow(
+      expect.objectContaining({
+        code: "invalid_value",
+        message: `unknown config key: gasfreeApiKey${hint}`,
+      }),
+    );
+  });
+
+  it.each(["foo.bar", "Foo", "price"])("keeps the plain message for %j", (key) => {
+    const { svc } = service();
+    expect(() => svc.assertKnownKey(key)).toThrow(
+      expect.objectContaining({ code: "invalid_value", message: `unknown config key: ${key}` }),
+    );
+  });
+});
+
 describe("ConfigService TronLink credentials", () => {
   it("validates the exact public config keys and masks the secret key", () => {
     const { svc } = service();

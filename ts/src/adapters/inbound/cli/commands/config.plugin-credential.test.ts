@@ -77,7 +77,8 @@ describe("config without a plugin that declares the key", () => {
     const { path, run } = setup([]);
     await expect(run({ key: "qaprobeApiKey" }, VALUE).result).rejects.toMatchObject({
       code: "invalid_value",
-      message: "unknown config key: qaprobeApiKey",
+      message:
+        "unknown config key: qaprobeApiKey; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <package>'",
     });
     await expect(run({ key: "qaprobeApiKey" }).result).rejects.toMatchObject({
       code: "invalid_value",

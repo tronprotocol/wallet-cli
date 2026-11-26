@@ -489,7 +489,8 @@ describe("a plugin's credential", () => {
     expect(write.status).toBe(2);
     expect(write.json.error).toMatchObject({
       code: "invalid_value",
-      message: "unknown config key: qaprobeApiKey",
+      message:
+        "unknown config key: qaprobeApiKey; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <package>'",
     });
     expect(json(["config", "qaprobeApiKey"]).status).toBe(2);
     expect(existsSync(config())).toBe(false);

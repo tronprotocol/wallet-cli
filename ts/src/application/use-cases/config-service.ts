@@ -8,6 +8,7 @@ import type {
   ConfigDocumentValue,
 } from "../ports/config-document-repository.js";
 import {
+  CORE_CONFIG_KEYS,
   CREDENTIAL_VALUE_RULE,
   HEADER_NAME_RULE,
   type ValueRule,
@@ -16,6 +17,7 @@ import {
   isOutputMode,
   NETWORK_CREDENTIAL_FIELD,
   normalizeRegistryUrl,
+  PLUGIN_CREDENTIAL_KEY,
   OUTPUT_MODES,
   TIMEOUT_MS_RULE,
   timeoutMsFromText,
@@ -142,7 +144,14 @@ export class ConfigService {
   assertKnownKey(key: string): void {
     if (parseNetworkKey(key) || CONFIG_KEYS.includes(key as ConfigKey)) return;
     if (this.#credentials.has(key)) return;
-    throw new UsageError("invalid_value", `unknown config key: ${key}`);
+    // A key a plugin could declare may belong to a plugin that is not installed.
+    const pluginMayDeclare = PLUGIN_CREDENTIAL_KEY.test(key) && !CORE_CONFIG_KEYS.has(key);
+    throw new UsageError(
+      "invalid_value",
+      pluginMayDeclare
+        ? `unknown config key: ${key}; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <package>'`
+        : `unknown config key: ${key}`,
+    );
   }
 
   execute(input: ConfigCommandInput, effective: Config, networks: NetworkRegistry): ConfigResult {
