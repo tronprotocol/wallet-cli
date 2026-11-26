@@ -209,6 +209,8 @@ describe("parseRegistrySpec", () => {
     ["wallet-cli-plugin@1.2.0", { name: "wallet-cli-plugin", version: "1.2.0" }],
     ["@acme/thing@beta", { name: "@acme/thing", version: "beta" }],
     ["@acme/thing", { name: "@acme/thing", version: "latest" }],
+    ["demo.tgz@1.0.0", { name: "demo.tgz", version: "1.0.0" }],
+    ["@acme/demo.tar.gz@latest", { name: "@acme/demo.tar.gz", version: "latest" }],
   ])("reads %s", (spec, expected) => {
     expect(parseRegistrySpec(spec)).toEqual(expected);
   });

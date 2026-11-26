@@ -30,6 +30,7 @@ wallet-cli plugin install @sun-protocol/wallet-cli-sunswap-plugin
 installed sunswap 1.0.0
   groups: sunswap
   source: registry @sun-protocol/wallet-cli-sunswap-plugin@latest
+  integrity: sha512-…
 
 Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust.
 ```

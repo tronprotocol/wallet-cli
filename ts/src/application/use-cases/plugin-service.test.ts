@@ -314,16 +314,17 @@ describe("PluginService.update and uninstall", () => {
     expect(service.list()[0]?.source?.spec).toBe("p@latest");
   });
 
-  it("does not fetch a registry package pinned to an exact version", async () => {
-    const { service, source } = setup({
-      "@example/plugin-demo": () => pkg(),
-    });
-    await service.install("@example/plugin-demo@1.0.0", R, DEADLINE);
-    expect(await service.update("demo", DEADLINE)).toEqual([
-      { name: "demo", status: "unchanged", version: "1.0.0" },
-    ]);
-    expect(source.fromRegistry).toHaveBeenCalledTimes(1);
-  });
+  it.each(["@example/plugin-demo", "demo.tgz", "@acme/demo.tar.gz"])(
+    "does not fetch the registry package %s pinned to an exact version",
+    async (name) => {
+      const { service, source } = setup({ [name]: () => pkg() });
+      await service.install(`${name}@1.0.0`, R, DEADLINE);
+      expect(await service.update("demo", DEADLINE)).toEqual([
+        { name: "demo", status: "unchanged", version: "1.0.0" },
+      ]);
+      expect(source.fromRegistry).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("tries every plugin and fails with the first failure and every result", async () => {
     let broken = false;

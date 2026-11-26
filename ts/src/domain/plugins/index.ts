@@ -273,8 +273,9 @@ export function parseRegistrySpec(text: string): RegistrySpec {
   const hasVersion = at > 0;
   const name = hasVersion ? text.slice(0, at) : text;
   const version = hasVersion ? text.slice(at + 1) : undefined;
-  // npm accepts a name such as demo-1.0.0.tgz, but here it is a packed archive the user meant to install.
-  if (!isPackageName(name) || /\.(tgz|tar\.gz)$/i.test(name)) {
+  // Input that ends in .tgz or .tar.gz names a packed archive, although npm accepts demo-1.0.0.tgz as a
+  // package name; with a version or dist-tag after it, such a name is a registry package.
+  if (!isPackageName(name) || /\.(tgz|tar\.gz)$/i.test(text)) {
     throw new UsageError(
       "invalid_value",
       `"${text}" is not an npm package name; a plugin is installed by its npm package name, such as @example/wallet-cli-plugin`,
