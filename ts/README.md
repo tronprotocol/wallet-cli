@@ -21,6 +21,7 @@ The agent-first implementation of wallet-cli, built for automation: every comman
   - [On-chain queries](#on-chain-queries)
   - [Tokens, contracts, staking, signing](#tokens-contracts-staking-signing)
   - [Governance, TRC10, and the on-chain exchange](#governance-trc10-and-the-on-chain-exchange)
+  - [Plugins](#plugins)
   - [Local tools and configuration](#local-tools-and-configuration)
 - [The contract, in one paragraph](#the-contract-in-one-paragraph)
 - [Understanding the chains](#understanding-the-chains)
@@ -106,7 +107,7 @@ HD  wlt_2dbv24de
 └─ [0] main  TTVdGTBXY5mmY3nJFGUp7Vo898kUJ6gtFQ  (active)
 ```
 
-The full flow — fund it on a testnet, check the balance, send your first TRX — is in the [getting-started guide](docs/guide/getting-started.md). From there, go deeper by topic: [sending tokens](docs/guide/send-tokens.md) · [staking & resources](docs/guide/stake-and-resources.md) · [using a Ledger hardware wallet](docs/guide/ledger.md) · [scripting](docs/guide/scripting.md).
+The full flow — fund it on a testnet, check the balance, send your first TRX — is in the [getting-started guide](docs/guide/getting-started.md). From there, go deeper by topic: [sending tokens](docs/guide/send-tokens.md) · [staking & resources](docs/guide/stake-and-resources.md) · [using a Ledger hardware wallet](docs/guide/ledger.md) · [scripting](docs/guide/scripting.md) · [plugins](docs/guide/plugins.md).
 
 ## Commands
 
@@ -175,6 +176,8 @@ Chain governance, super-representative operation, and TRON's protocol-level TRC1
 | [`exchange`](docs/commands/exchange/index.md) | The protocol-level Bancor exchange between TRX and TRC10 ([create](docs/commands/exchange/create.md) · [inject](docs/commands/exchange/inject.md) · [withdraw](docs/commands/exchange/withdraw.md) · [trade](docs/commands/exchange/trade.md) · [show](docs/commands/exchange/show.md) · [list](docs/commands/exchange/list.md)) |
 
 ### Plugins
+
+Plugins add command groups to wallet-cli. Each one installs by its npm package name.
 
 | Official plugin | npm package | Adds |
 |---|---|---|
