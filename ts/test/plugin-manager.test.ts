@@ -129,6 +129,23 @@ describe("plugin install from a registry", () => {
     expect(unreachable.json.error.code).toBe("provider_error");
   });
 
+  it("lists a record stored without a version as @latest in text and JSON, leaving the file", async () => {
+    await useStub();
+    await cli(["plugin", "install", PACKAGE]);
+    const active = join(testHome, "plugins/qaprobe/active.json");
+    const record = JSON.parse(readFileSync(active, "utf8"));
+    const stored = JSON.stringify({ ...record, source: { ...record.source, spec: PACKAGE } });
+    writeFileSync(active, stored);
+    const [listed] = (await cli(["plugin", "list"])).json.data;
+    expect(listed.source).toEqual({ type: "registry", spec: `${PACKAGE}@latest`, registry });
+    const text = await cli(["--output", "text", "plugin", "list"]);
+    expect(text.stdout).toContain(`registry ${PACKAGE}@latest`);
+    expect((await cli(["plugin", "update", "qaprobe"])).json.data).toEqual([
+      { name: "qaprobe", status: "unchanged", version: "1.0.0" },
+    ]);
+    expect(readFileSync(active, "utf8")).toBe(stored);
+  });
+
   it("moves an unpinned install to the newest version and leaves a pinned one", async () => {
     await useStub();
     await cli(["plugin", "install", PACKAGE]);

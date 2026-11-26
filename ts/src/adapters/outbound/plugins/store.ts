@@ -25,8 +25,10 @@ import type {
 } from "../../../application/ports/plugin-store.js";
 import { ExecutionError } from "../../../domain/errors/index.js";
 import {
+  formatRegistrySpec,
   isPackagePath,
   parsePluginManifest,
+  parseRegistrySpec,
   PLUGIN_WORD,
   type PluginSourceRecord,
 } from "../../../domain/plugins/index.js";
@@ -135,7 +137,8 @@ function parseActive(text: string, dir: string, name: string): InstalledPlugin {
       `plugin ${name} was installed from a local package; run plugin uninstall ${name} and install it by its npm package name`,
     );
   }
-  if (!isSource(raw.source) || typeof raw.installedAt !== "string") {
+  const source: unknown = raw.source;
+  if (!isSource(source) || typeof raw.installedAt !== "string") {
     throw new Error(`${ACTIVE} has no install record`);
   }
   return {
@@ -145,7 +148,12 @@ function parseActive(text: string, dir: string, name: string): InstalledPlugin {
     groups: manifest.groups,
     credentials: manifest.credentials,
     entryPath: join(dir, manifest.entry),
-    source: raw.source,
+    // A spec stored without a version reads as the dist-tag it resolves to (name@latest).
+    source: {
+      type: source.type,
+      spec: formatRegistrySpec(parseRegistrySpec(source.spec)),
+      registry: source.registry,
+    },
     ...(typeof raw.integrity === "string" ? { integrity: raw.integrity } : {}),
     entrySha256: typeof raw.entrySha256 === "string" ? raw.entrySha256 : "",
     installedAt: raw.installedAt,

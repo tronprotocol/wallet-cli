@@ -196,6 +196,44 @@ describe("FilePluginStore", () => {
   });
 
   it.each([
+    ["demo", "demo@latest"],
+    ["@acme/demo", "@acme/demo@latest"],
+    ["demo@beta", "demo@beta"],
+    ["demo@1.0.0", "demo@1.0.0"],
+  ])("reads the stored spec %s as %s and leaves the file as it is", (spec, read) => {
+    const s = store();
+    s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
+    const path = join(home, "plugins/demo/active.json");
+    const active = JSON.parse(readFileSync(path, "utf8"));
+    const stored = JSON.stringify({ ...active, source: { ...active.source, spec } });
+    writeFileSync(path, stored);
+    expect(installed(s.list())[0]?.source).toEqual({
+      type: "registry",
+      spec: read,
+      registry: "https://r",
+    });
+    expect(readFileSync(path, "utf8")).toBe(stored);
+  });
+
+  it("reports a record whose spec is not a package spec as unreadable", () => {
+    const s = store();
+    s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
+    const path = join(home, "plugins/demo/active.json");
+    const active = JSON.parse(readFileSync(path, "utf8"));
+    writeFileSync(
+      path,
+      JSON.stringify({ ...active, source: { ...active.source, spec: "demo@^1" } }),
+    );
+    expect(s.list()).toEqual([
+      {
+        state: "unreadable",
+        name: "demo",
+        reason: expect.stringContaining("ranges are not supported"),
+      },
+    ]);
+  });
+
+  it.each([
     { type: "directory", path: "/src/demo" },
     { type: "archive", path: "/src/demo-1.0.0.tgz" },
   ])("reports a record of a local $type source as one to install by name", (source) => {

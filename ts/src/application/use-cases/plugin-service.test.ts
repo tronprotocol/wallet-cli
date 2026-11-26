@@ -4,6 +4,7 @@ import {
   fsyncSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -295,23 +296,32 @@ describe("PluginService.update and uninstall", () => {
     expect(service.list()[0]?.source?.spec).toBe("p@latest");
   });
 
-  it("loads, lists and updates a record whose spec has no version, and records latest on its next update", async () => {
+  it("reads a record whose spec has no version as name@latest, without rewriting it", async () => {
     let version = "1.0.0";
-    const { service } = setup({ p: () => pkg({ version }) });
+    const { service, source } = setup({ p: () => pkg({ version }) });
     await service.install("p", R, DEADLINE);
     const path = join(home, "plugins/demo/active.json");
     const active = JSON.parse(readFileSync(path, "utf8"));
-    writeFileSync(path, JSON.stringify({ ...active, source: { ...active.source, spec: "p" } }));
-    expect(service.list()[0]).toMatchObject({ state: "ok", source: { spec: "p" } });
+    const stored = JSON.stringify({ ...active, source: { ...active.source, spec: "p" } });
+    writeFileSync(path, stored);
+    const versions = () => readdirSync(join(home, "plugins/demo/versions"));
+    const before = versions();
+    expect(service.list()[0]).toMatchObject({ state: "ok", source: { spec: "p@latest" } });
     expect(await service.update("demo", DEADLINE)).toEqual([
       { name: "demo", status: "unchanged", version: "1.0.0" },
     ]);
-    expect(service.list()[0]?.source?.spec).toBe("p");
+    expect(readFileSync(path, "utf8")).toBe(stored);
+    expect(versions()).toEqual(before);
     version = "1.1.0";
     expect(await service.update("demo", DEADLINE)).toEqual([
       { name: "demo", status: "updated", from: "1.0.0", to: "1.1.0" },
     ]);
-    expect(service.list()[0]?.source?.spec).toBe("p@latest");
+    expect(vi.mocked(source.fromRegistry).mock.calls.map(([, spec]) => spec)).toEqual([
+      { name: "p", version: "latest" },
+      { name: "p", version: "latest" },
+      { name: "p", version: "latest" },
+    ]);
+    expect(JSON.parse(readFileSync(path, "utf8")).source.spec).toBe("p@latest");
   });
 
   it.each(["@example/plugin-demo", "demo.tgz", "@acme/demo.tar.gz"])(
