@@ -2,7 +2,6 @@
   "name": "@tron-walletcli/plugin-sdk",
   "version": "1.1.0",
   "description": "Types and host bindings for building wallet-cli plugins",
-  "private": true,
   "type": "module",
   "license": "LGPL-3.0-or-later",
   "exports": {
@@ -34,7 +33,13 @@
     }
   },
   "bin": {
-    "wallet-cli-plugin-stamp": "./bin/stamp.mjs"
+    "wallet-cli-plugin-stamp": "bin/stamp.mjs"
+  },
+  "scripts": {
+    "prepublishOnly": "npm --prefix .. run build:plugin-sdk"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "files": [
     "dist",
