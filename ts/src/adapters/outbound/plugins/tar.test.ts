@@ -293,10 +293,6 @@ describe("readPackageTarball", () => {
   it.each([
     ["files", (i: number): TarEntry => ({ name: `package/${i}`, body: "" })],
     ["pax headers", (): TarEntry => ({ name: "PaxHeader", type: "x", body: "12 size=512\n" })],
-    ...["x", "g", "L", "K", "N", "X"].map((type) => [
-      `empty ${type} headers`,
-      (): TarEntry => ({ name: "meta", type }),
-    ]),
   ] as [string, (i: number) => TarEntry][])(
     "refuses more than the entry limit of %s",
     (_label, entry) => {
@@ -304,6 +300,16 @@ describe("readPackageTarball", () => {
       expect(() => readPackageTarball(tarball([pkg, ...entries]))).toThrow(
         refusal("too many entries"),
       );
+    },
+  );
+
+  it.each(["x", "g", "L", "K", "N", "X"])(
+    "adds no files for more empty %s headers than the entry limit",
+    (type) => {
+      const empty = Array.from({ length: MAX_ENTRIES + 1 }, (): TarEntry => ({ name: "m", type }));
+      const archive = tarball([pkg, ...empty]);
+      expect([...readPackageTarball(archive).keys()]).toEqual(["package.json"]);
+      expect([...npmFiles(archive).keys()]).toEqual(["package.json"]);
     },
   );
 
@@ -342,5 +348,64 @@ describe("readPackageTarball", () => {
     expect(() => readPackageTarball(tarball([pkg, { name, type, body: "x" }]))).toThrow(
       refusal("link or special file"),
     );
+  });
+
+  it.each([
+    ["a deep path", `package/${"a/".repeat(20_000)}index.mjs`],
+    ["a long first component", `package/${"x".repeat(400_000)}/${"a/".repeat(800)}index.mjs`],
+  ])("refuses %s quickly", (_label, path) => {
+    const archive = tarball([
+      pkg,
+      { name: "pax", type: "x", body: paxPath(path) },
+      { name: "package/m", body: "x" },
+    ]);
+    const started = performance.now();
+    expect(() => readPackageTarball(archive)).toThrow(refusal("is not allowed"));
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it.each([
+    ["a drive path after the top-level directory", "package/C:/index.mjs"],
+    ["a drive-relative path after the top-level directory", "package/C:index.mjs"],
+    ["a colon", "package/a:b.mjs"],
+    ["a non-ASCII name", "package/indéx.mjs"],
+    ["a space", "package/a b.mjs"],
+    ["more than 1,024 components", `package/${"a/".repeat(1_025)}index.mjs`],
+    ["more than the component limit", `package/${"a/".repeat(32)}index.mjs`],
+    ["more than the length limit", `package/${"a".repeat(256)}`],
+  ])("refuses %s", (_label, path) => {
+    // The pax helper counts characters, not bytes, so short paths go in the header itself.
+    const long = path.length > 100;
+    const archive = tarball([
+      pkg,
+      ...(long ? [{ name: "pax", type: "x", body: paxPath(path) }] : []),
+      { name: long ? "package/m" : path, body: "x" },
+    ]);
+    expect(() => readPackageTarball(archive)).toThrow(
+      refusal(`"${path.slice("package/".length)}" has a path that is not allowed`),
+    );
+  });
+
+  it.each([
+    ["files", "index.mjs", "INDEX.MJS"],
+    ["a file and a directory", "lib/a.mjs", "LIB/b.mjs"],
+  ])("refuses %s whose paths differ only in case", (_label, first, second) => {
+    const archive = tarball([
+      pkg,
+      { name: `package/${first}`, body: "1" },
+      { name: `package/${second}`, body: "2" },
+    ]);
+    expect(() => readPackageTarball(archive)).toThrow(
+      refusal("differs from another entry only in case"),
+    );
+  });
+
+  it("accepts an ordinary nested path", () => {
+    const archive = tarball([
+      pkg,
+      { name: "package/docs/commands/install.md", body: "# install" },
+      { name: "package/@scope/a-b_c+d.1.mjs", body: "x" },
+    ]);
+    expect(hex(readPackageTarball(archive))).toEqual(npmFiles(archive));
   });
 });

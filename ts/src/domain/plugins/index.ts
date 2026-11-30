@@ -105,6 +105,41 @@ export function isPackagePath(path: string): boolean {
   return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 }
 
+export const MAX_PLUGIN_FILE_PATH_LENGTH = 255;
+export const MAX_PLUGIN_FILE_PATH_SEGMENTS = 32;
+const PLUGIN_FILE_SEGMENT = /^[A-Za-z0-9._@+-]+$/;
+
+// A path inside a plugin package that every file system and npm's extraction write under the same
+// name. Stricter than extraction, so an unusual path is refused rather than read differently.
+export function isPluginFilePath(path: string): boolean {
+  if (path.length > MAX_PLUGIN_FILE_PATH_LENGTH) return false;
+  const segments = path.split("/");
+  return (
+    segments.length <= MAX_PLUGIN_FILE_PATH_SEGMENTS &&
+    segments.every((s) => PLUGIN_FILE_SEGMENT.test(s) && s !== "." && s !== "..")
+  );
+}
+
+// The first path that, ignoring case, equals another path or one of its parent directories but is
+// spelled differently. A case-insensitive file system would write both to one place.
+export function findCaseCollision(paths: Iterable<string>): string | undefined {
+  // With a trailing "/", every path that shares a directory follows it, so neighbours suffice.
+  const sorted = [...paths]
+    .map((path) => `${path}/`)
+    .sort((a, b) => {
+      const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+  for (let i = 1; i < sorted.length; i++) {
+    const [a, b] = [sorted[i - 1]!, sorted[i]!];
+    const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+    let shared = 0;
+    for (let at = 0; at < x.length && x[at] === y[at]; at++) if (x[at] === "/") shared = at;
+    if (a.slice(0, shared) !== b.slice(0, shared)) return b.slice(0, shared);
+  }
+  return undefined;
+}
+
 function group(value: JsonValue, index: number): PluginGroupManifest {
   if (!isRecord(value)) throw invalid(`groups[${index}] must be an object`);
   const name = text(value.name, `groups[${index}].name`)!;

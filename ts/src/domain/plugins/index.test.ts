@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  findCaseCollision,
   isPackagePath,
+  isPluginFilePath,
   formatRegistrySpec,
   incompatiblePlugin,
   isPinned,
@@ -282,6 +284,36 @@ describe("parseRegistrySpec", () => {
       expect(formatRegistrySpec(parseRegistrySpec(text))).toBe(text);
     }
     expect(formatRegistrySpec(parseRegistrySpec("@acme/thing"))).toBe("@acme/thing@latest");
+  });
+});
+
+describe("isPluginFilePath", () => {
+  it("accepts short ASCII paths of letters, digits and . _ - @ +", () => {
+    for (const ok of ["index.mjs", "docs/commands/install.md", "@scope/a-b_c+d.1.mjs", "..."]) {
+      expect(isPluginFilePath(ok)).toBe(true);
+    }
+    expect(isPluginFilePath(`${"a/".repeat(31)}b`)).toBe(true);
+    expect(isPluginFilePath("a".repeat(255))).toBe(true);
+  });
+
+  it("refuses every other path", () => {
+    const bad = ["", "a//b", "./a", "a/..", "C:/x", "C:x", "a:b", "a\\b", "a b", "indéx.mjs", "/a"];
+    for (const path of [...bad, `${"a/".repeat(32)}b`, "a".repeat(256)]) {
+      expect(isPluginFilePath(path)).toBe(false);
+    }
+  });
+});
+
+describe("findCaseCollision", () => {
+  it("names a path that differs from another, or from a parent of another, only in case", () => {
+    expect(findCaseCollision(["index.mjs", "INDEX.MJS"])).toMatch(/^index\.mjs$/i);
+    expect(findCaseCollision(["lib/a.mjs", "x", "LIB/b.mjs"])).toMatch(/^lib$/i);
+    expect(findCaseCollision(["a/B/c", "a/b"])).toMatch(/^a\/b$/i);
+  });
+
+  it("accepts paths that are equal or differ in more than case", () => {
+    expect(findCaseCollision(["a/b", "a/b", "a", "ab/c", "a-b", "A.b"])).toBeUndefined();
+    expect(findCaseCollision([])).toBeUndefined();
   });
 });
 
