@@ -1,5 +1,6 @@
-// Reads an npm package tarball (gzip + ustar/pax) in memory, without writing anything to disk.
+// Reads an npm package tarball (gzip + tar) in memory, without writing anything to disk.
 import { gunzipSync } from "node:zlib";
+import { Parser, type ReadEntry } from "tar";
 import { ExecutionError } from "../../../domain/errors/index.js";
 import { isPackagePath } from "../../../domain/plugins/index.js";
 
@@ -7,50 +8,10 @@ export const MAX_ARCHIVE_BYTES = 32 * 1024 * 1024;
 export const MAX_UNPACKED_BYTES = 64 * 1024 * 1024;
 export const MAX_ENTRIES = 10_000;
 
-const BLOCK = 512;
+const FILE_TYPES = new Set(["File", "OldFile", "ContiguousFile"]);
 
 function unsafe(message: string): ExecutionError {
   return new ExecutionError("plugin_invalid", `invalid plugin package: ${message}`);
-}
-
-function field(header: Uint8Array, offset: number, length: number): string {
-  const bytes = header.subarray(offset, offset + length);
-  const end = bytes.indexOf(0);
-  return Buffer.from(end === -1 ? bytes : bytes.subarray(0, end)).toString("utf8");
-}
-
-function size(header: Uint8Array): number {
-  // Base-256 sizes mark files of 8 GiB and more, far above the limits.
-  if ((header[124]! & 0x80) !== 0) throw unsafe("an archive entry is too large");
-  const text = field(header, 124, 12).trim();
-  if (!/^[0-7]*$/.test(text)) throw unsafe("an archive header is corrupt");
-  return text === "" ? 0 : parseInt(text, 8);
-}
-
-function checksumMatches(header: Uint8Array): boolean {
-  const stored = field(header, 148, 8).trim();
-  if (!/^[0-7]+$/.test(stored)) return false;
-  let sum = 0;
-  for (let i = 0; i < BLOCK; i++) sum += i >= 148 && i < 156 ? 0x20 : header[i]!;
-  return sum === parseInt(stored, 8);
-}
-
-// `path` records of a pax extended header.
-function paxPath(body: Uint8Array): string | undefined {
-  const text = Buffer.from(body).toString("utf8");
-  let path: string | undefined;
-  for (let at = 0; at < text.length;) {
-    const space = text.indexOf(" ", at);
-    const length = parseInt(text.slice(at, space), 10);
-    if (space === -1 || !Number.isSafeInteger(length) || length <= 0) {
-      throw unsafe("a pax header is corrupt");
-    }
-    const record = text.slice(space + 1, at + length - 1);
-    const eq = record.indexOf("=");
-    if (record.slice(0, eq) === "path") path = record.slice(eq + 1);
-    at += length;
-  }
-  return path;
 }
 
 // npm packs every file under one top-level directory, normally `package/`. The whole path is
@@ -78,45 +39,64 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
     const tooLarge = (error as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE";
     throw unsafe(tooLarge ? "the unpacked archive is too large" : "the archive is not gzip data");
   }
+  // node-tar would gunzip a second layer that npm's single pass leaves undecoded.
+  if (tar[0] === 0x1f && tar[1] === 0x8b) throw unsafe("the archive is not a tar archive");
+
   const files = new Map<string, Uint8Array>();
   const root: { name?: string } = {};
-  let longName: string | undefined;
   let entries = 0;
-  for (let offset = 0; offset + BLOCK <= tar.length;) {
-    const header = tar.subarray(offset, offset + BLOCK);
-    if (header.every((byte) => byte === 0)) break;
-    if (!checksumMatches(header)) throw unsafe("an archive header is corrupt");
-    if (++entries > MAX_ENTRIES) throw unsafe("the archive has too many entries");
-    const length = size(header);
-    const bodyStart = offset + BLOCK;
-    const bodyEnd = bodyStart + length;
-    if (bodyEnd > tar.length) throw unsafe("the archive is truncated");
-    const body = tar.subarray(bodyStart, bodyEnd);
-    offset = bodyStart + Math.ceil(length / BLOCK) * BLOCK;
-    const type = String.fromCharCode(header[156]!);
-    if (type === "x") {
-      longName = paxPath(body) ?? longName;
-      continue;
+  let failure: ExecutionError | undefined;
+  let done = false;
+  const fail = (error: unknown) => {
+    failure ??= error instanceof ExecutionError ? error : unsafe("the archive is corrupt");
+  };
+  const count = () => {
+    if (++entries > MAX_ENTRIES) fail(unsafe("the archive has too many entries"));
+  };
+  const read = (entry: ReadEntry) => {
+    count();
+    if (failure) return entry.resume();
+    try {
+      if (entry.type === "Directory") {
+        packagePath(entry.path, root, true);
+        return entry.resume();
+      }
+      if (!FILE_TYPES.has(entry.type)) {
+        throw unsafe(`archive entry "${entry.path}" is a link or special file`);
+      }
+      const path = packagePath(entry.path, root, false);
+      if (files.has(path)) throw unsafe(`archive entry "${path}" appears twice`);
+      const chunks: Buffer[] = [];
+      entry.on("data", (chunk: Buffer) => chunks.push(chunk));
+      entry.on("end", () => files.set(path, new Uint8Array(Buffer.concat(chunks))));
+    } catch (error) {
+      fail(error);
+      entry.resume();
     }
-    if (type === "L") {
-      longName = field(body, 0, body.length);
-      continue;
-    }
-    if (type === "g") continue;
-    const prefix = field(header, 345, 155);
-    const name =
-      longName ?? (prefix ? `${prefix}/${field(header, 0, 100)}` : field(header, 0, 100));
-    longName = undefined;
-    if (type === "5") {
-      packagePath(name, root, true);
-      continue;
-    }
-    if (type !== "0" && type !== "\0" && type !== "7") {
-      throw unsafe(`archive entry "${name}" is a link or special file`);
-    }
-    const path = packagePath(name, root, false);
-    if (files.has(path)) throw unsafe(`archive entry "${path}" appears twice`);
-    files.set(path, new Uint8Array(body));
-  }
+  };
+  // npm reads packages with node-tar; a second tar parser would let one tarball be two packages.
+  const parser = new Parser({
+    zstd: false,
+    brotli: false,
+    onReadEntry: read,
+    onwarn: (code) => {
+      // An archive without entries reads as no files, so the caller reports the missing package.json.
+      if (code === "TAR_BAD_ARCHIVE" && entries === 0) return;
+      fail(
+        unsafe(
+          code === "TAR_ENTRY_INVALID" ? "an archive header is corrupt" : "the archive is corrupt",
+        ),
+      );
+    },
+    ondone: () => {
+      done = true;
+    },
+  });
+  parser.on("ignoredEntry", count);
+  parser.on("meta", count);
+  parser.on("error", fail);
+  parser.end(tar);
+  if (failure) throw failure;
+  if (!done) throw unsafe("the archive is corrupt");
   return files;
 }

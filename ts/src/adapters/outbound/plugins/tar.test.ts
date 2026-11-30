@@ -1,9 +1,67 @@
 import { describe, expect, it } from "vitest";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { x } from "tar";
 import { paxPath, tarball, type TarEntry } from "../../../../test/plugins/tarball.js";
 import { MAX_ARCHIVE_BYTES, readPackageTarball } from "./tar.js";
 
 const text = (bytes: Uint8Array | undefined) => Buffer.from(bytes ?? []).toString("utf8");
+
+// The files npm installs from an archive: node-tar extraction with npm's options.
+function npmFiles(archive: Uint8Array): Map<string, string> {
+  const dir = mkdtempSync(join(tmpdir(), "wallet-cli-tar-"));
+  try {
+    writeFileSync(join(dir, "archive.tgz"), archive);
+    x({ file: join(dir, "archive.tgz"), cwd: dir, sync: true, strip: 1, onwarn: () => {} });
+    const files = new Map<string, string>();
+    const walk = (at: string) => {
+      for (const name of readdirSync(at)) {
+        const path = join(at, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (path !== join(dir, "archive.tgz"))
+          files.set(path.slice(dir.length + 1), readFileSync(path, "hex"));
+      }
+    };
+    walk(dir);
+    return files;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const hex = (files: Map<string, Uint8Array>) =>
+  new Map([...files].map(([path, bytes]) => [path, Buffer.from(bytes).toString("hex")]));
+
+// A raw tar header, for archives that the tarball helper cannot express.
+function header(
+  name: string,
+  size: number,
+  { type = "0", prefix = "", magic = "ustar\x0000" } = {},
+): Buffer {
+  const block = Buffer.alloc(512);
+  block.write(name, 0, 100, "utf8");
+  block.write("0000644\0", 100, "ascii");
+  block.write("0000000\0", 108, "ascii");
+  block.write("0000000\0", 116, "ascii");
+  block.write(`${size.toString(8).padStart(11, "0")}\0`, 124, "ascii");
+  block.write("00000000000\0", 136, "ascii");
+  block.fill(0x20, 148, 156);
+  block.write(type, 156, 1, "ascii");
+  block.write(magic, 257, "binary");
+  block.write(prefix, 345, 155, "utf8");
+  let sum = 0;
+  for (const byte of block) sum += byte;
+  block.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "ascii");
+  return block;
+}
+
+const padded = (body: Buffer) =>
+  Buffer.concat([body, Buffer.alloc((512 - (body.length % 512)) % 512)]);
+const raw = (name: string, body: string, options?: Parameters<typeof header>[2]) =>
+  Buffer.concat([header(name, Buffer.byteLength(body), options), padded(Buffer.from(body))]);
+const ZERO = Buffer.alloc(512);
 
 describe("readPackageTarball", () => {
   it("returns files by their path inside the package", () => {
@@ -22,6 +80,84 @@ describe("readPackageTarball", () => {
       `${"long/".repeat(30)}file.js`,
     ]);
     expect(text(files.get("dist/index.mjs"))).toBe("export default 1;");
+  });
+
+  it("reads the files that npm installs", () => {
+    const archive = tarball([
+      { name: "package/", type: "5" },
+      { name: "package/package.json", body: "{}" },
+      { name: "package/dist/index.mjs", body: "export default 1;" },
+      { name: "pax", type: "x", body: paxPath(`package/${"long/".repeat(30)}file.js`) },
+      { name: "package/ignored-short-name", body: "long" },
+      { name: "././@LongLink", type: "L", body: `package/${"gnu/".repeat(30)}file.js` },
+      { name: "package/ignored-gnu-name", body: "gnu" },
+    ]);
+    expect(hex(readPackageTarball(archive))).toEqual(npmFiles(archive));
+  });
+
+  it("refuses an entry that follows a single zero block", () => {
+    const archive = gzipSync(
+      Buffer.concat([
+        raw("package/package.json", "{}"),
+        raw("package/index.mjs", "hidden"),
+        ZERO,
+        raw("package/index.mjs", "shown"),
+        ZERO,
+        ZERO,
+      ]),
+    );
+    expect(() => readPackageTarball(archive)).toThrow(
+      expect.objectContaining({
+        code: "plugin_invalid",
+        message: expect.stringContaining('"index.mjs" appears twice'),
+      }),
+    );
+  });
+
+  it("does not read the prefix field of a GNU header", () => {
+    const gnu = { magic: "ustar  \0", prefix: "package" };
+    const archive = gzipSync(
+      Buffer.concat([
+        raw("package/package.json", "{}"),
+        raw("package/index.mjs", "shown", gnu),
+        raw("index.mjs", "hidden", gnu),
+        ZERO,
+        ZERO,
+      ]),
+    );
+    expect(() => readPackageTarball(archive)).toThrow(
+      expect.objectContaining({
+        code: "plugin_invalid",
+        message: expect.stringContaining("different top-level directories"),
+      }),
+    );
+    expect(npmFiles(archive).get("index.mjs")).toBe(Buffer.from("shown").toString("hex"));
+  });
+
+  it("takes the size of an entry from its pax header", () => {
+    const shown = Buffer.from("shown".padEnd(512, " "));
+    const hidden = Buffer.from("hidden");
+    const notes = header("package/NOTES.txt", hidden.length);
+    const archive = gzipSync(
+      Buffer.concat([
+        raw("package/package.json", "{}"),
+        raw("PaxHeader", "12 size=512\n", { type: "x" }),
+        header("package/index.mjs", shown.length + notes.length + hidden.length),
+        shown,
+        notes,
+        padded(hidden),
+        ZERO,
+        ZERO,
+      ]),
+    );
+    const files = readPackageTarball(archive);
+    expect(text(files.get("index.mjs"))).toBe(shown.toString());
+    expect(hex(files)).toEqual(npmFiles(archive));
+  });
+
+  it("refuses a tar archive gzipped twice", () => {
+    const inner = tarball([{ name: "package/package.json", body: "{}" }]);
+    expect(() => readPackageTarball(gzipSync(inner))).toThrow(/not a tar archive/);
   });
 
   it.each([
@@ -53,14 +189,12 @@ describe("readPackageTarball", () => {
   });
 
   it.each([
-    ["a symlink", "2"],
-    ["a hard link", "1"],
-    ["a character device", "3"],
-    ["a fifo", "6"],
-  ])("refuses %s", (_label, type) => {
-    expect(() =>
-      readPackageTarball(tarball([{ name: "package/link", type, linkName: "/etc/passwd" }])),
-    ).toThrow(
+    ["a symlink", "2", "/etc/passwd"],
+    ["a hard link", "1", "/etc/passwd"],
+    ["a character device", "3", undefined],
+    ["a fifo", "6", undefined],
+  ])("refuses %s", (_label, type, linkName) => {
+    expect(() => readPackageTarball(tarball([{ name: "package/link", type, linkName }]))).toThrow(
       expect.objectContaining({
         code: "plugin_invalid",
         message: expect.stringContaining("link or special file"),
