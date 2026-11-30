@@ -17,7 +17,7 @@ describe("plugin list text", () => {
         {
           name: "example",
           version: "1.2.0",
-          sdkVersion: "^1.1.0",
+          sdkVersion: "^1.0.0",
           groups: ["example"],
           state: "ok",
           source: {
@@ -30,7 +30,7 @@ describe("plugin list text", () => {
         {
           name: "demo",
           version: "2.0.0",
-          sdkVersion: "^1.1.0",
+          sdkVersion: "^1.0.0",
           groups: ["demo", "demo-extra"],
           state: "ok",
           source: { type: "registry", spec: "demo@2.0.0", registry: "https://r" },
@@ -48,7 +48,7 @@ describe("plugin list text", () => {
       "lost: active.json is not JSON",
     ]);
     expect(text).not.toContain("sha512");
-    expect(text).not.toContain("1.1.0");
+    expect(text).not.toContain("1.0.0");
     expect(text).not.toContain("demo-extra");
   });
 });
@@ -62,7 +62,7 @@ describe("plugin install text", () => {
       {
         name: "example",
         version: "1.2.0",
-        sdkVersion: "^1.1.0",
+        sdkVersion: "^1.0.0",
         groups: ["example"],
         source: {
           type: "registry",

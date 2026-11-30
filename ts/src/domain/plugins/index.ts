@@ -9,7 +9,7 @@ import type { JsonValue } from "../types/network.js";
 import { CORE_CONFIG_KEYS, PLUGIN_CREDENTIAL_KEY } from "../config/index.js";
 
 // The plugin SDK this wallet-cli provides; plugin-sdk/package.json carries the same version.
-export const PLUGIN_SDK_VERSION = "1.1.0";
+export const PLUGIN_SDK_VERSION = "1.0.0";
 
 // Plugin names and command group words; a name is also the install directory name.
 export const PLUGIN_WORD = /^[a-z0-9][a-z0-9-]{0,63}$/;

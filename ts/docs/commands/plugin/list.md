@@ -43,7 +43,7 @@ wallet-cli plugin list -o json
 ```
 
 ```json
-{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunpump-plugin@latest","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:18:59.556Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunswap"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunswap-plugin@1.0.0","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:19:00.033Z"}],"meta":{"durationMs":163,"warnings":[]}}
+{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.list","data":[{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.0.0","groups":["sunpump"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunpump-plugin@latest","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:18:59.556Z"},{"name":"sunswap","version":"1.0.0","sdkVersion":"^1.0.0","groups":["sunswap"],"state":"ok","source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunswap-plugin@1.0.0","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:19:00.033Z"}],"meta":{"durationMs":163,"warnings":[]}}
 ```
 
 ## Output

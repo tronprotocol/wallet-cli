@@ -78,7 +78,7 @@ function publication(version: string, entry = `export default "${version}";`): P
     plugin: {
       name: "demo",
       version,
-      sdkVersion: "^1.1.0",
+      sdkVersion: "^1.0.0",
       groups: [{ name: "demo", summary: "Demo", families: [] }],
       credentials: [{ key: "demoApiKey", summary: "Demo API key" }],
       source: { type: "registry", spec: "demo", registry: "https://r" },
@@ -160,11 +160,11 @@ describe("FilePluginStore", () => {
     const s = store();
     s.update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
     const active = JSON.parse(readFileSync(join(home, "plugins/demo/active.json"), "utf8"));
-    expect(active).toMatchObject({ schema: 2, sdkVersion: "^1.1.0" });
-    expect(installed(s.list())[0]?.sdkVersion).toBe("^1.1.0");
+    expect(active).toMatchObject({ schema: 2, sdkVersion: "^1.0.0" });
+    expect(installed(s.list())[0]?.sdkVersion).toBe("^1.0.0");
   });
 
-  it.each(["^9.0.0", " >=1.1.0   <2 "])(
+  it.each(["^9.0.0", " >=1.0.0   <2 "])(
     "reads the valid SDK range %j as installed, as written",
     (range) => {
       const s = store();

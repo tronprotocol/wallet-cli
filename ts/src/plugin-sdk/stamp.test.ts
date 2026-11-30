@@ -26,7 +26,7 @@ function stamp(sdkVersion: string): string {
 
 describe("the plugin SDK stamp tool", () => {
   it.each([
-    ["1.1.0", "^1.1.0"],
+    ["1.0.0", "^1.0.0"],
     ["1.1.4", "^1.1.0"],
     ["2.3.4", "^2.3.0"],
   ])("writes the range of SDK %s as %s", (sdkVersion, range) => {

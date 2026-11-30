@@ -21,8 +21,8 @@ In `package.json`:
   Rename the command paths in `index.ts` to match.
 - `@tron-walletcli/plugin-sdk`: the SDK is not on npm yet. Build it in a wallet-cli checkout
   (`npm run build:plugin-sdk` in `ts/`), then point the dependency at a packed tarball
-  (`npm pack ./plugin-sdk`, then `"file:../tron-walletcli-plugin-sdk-1.1.0.tgz"`) or at the checkout's
-  `ts/plugin-sdk` with a `file:` path. Once the SDK is on npm, use `^1.1.0`.
+  (`npm pack ./plugin-sdk`, then `"file:../tron-walletcli-plugin-sdk-1.0.0.tgz"`) or at the checkout's
+  `ts/plugin-sdk` with a `file:` path. Once the SDK is on npm, use `^1.0.0`.
 
 ## Build and test
 

@@ -10,7 +10,6 @@ export type QaprobeVariant =
   | "ok"
   | "conflict"
   | "newer-sdk-major"
-  | "older-sdk-minor"
   | "import-failure"
   | "register-failure"
   | "credential-core-key"
@@ -61,12 +60,8 @@ export async function buildQaprobe(
   writeFileSync(manifest, JSON.stringify(pkg, null, 2));
   execFileSync(process.execPath, [join(SDK, "bin/stamp.mjs"), manifest], { stdio: "ignore" });
   const stamped = JSON.parse(readFileSync(manifest, "utf8"));
-  const [major, minor] = PLUGIN_SDK_VERSION.split(".").map(Number);
+  const [major] = PLUGIN_SDK_VERSION.split(".").map(Number);
   if (variant === "newer-sdk-major") stamped.walletCli.plugin.sdkVersion = `^${major! + 1}.0.0`;
-  if (variant === "older-sdk-minor") {
-    if (minor === 0) throw new Error("the SDK has no older minor to stamp");
-    stamped.walletCli.plugin.sdkVersion = `^${major}.${minor! - 1}.0`;
-  }
   writeFileSync(manifest, JSON.stringify(stamped, null, 2));
   return outDir;
 }

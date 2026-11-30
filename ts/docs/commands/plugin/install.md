@@ -58,7 +58,7 @@ wallet-cli plugin install @sun-protocol/wallet-cli-sunpump-plugin@1.0.0 -o json
 ```
 
 ```json
-{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.install","data":{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.1.0","groups":["sunpump"],"source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunpump-plugin@1.0.0","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:18:59.556Z","notice":"Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust."},"meta":{"durationMs":70,"warnings":[]}}
+{"schema":"wallet-cli.result.v1","success":true,"command":"plugin.install","data":{"name":"sunpump","version":"1.0.0","sdkVersion":"^1.0.0","groups":["sunpump"],"source":{"type":"registry","spec":"@sun-protocol/wallet-cli-sunpump-plugin@1.0.0","registry":"https://registry.npmjs.org"},"integrity":"sha512-…","installedAt":"2026-11-23T11:18:59.556Z","notice":"Plugins run inside wallet-cli with the wallet's privileges: nothing isolates them, and packages are neither signed nor reviewed. Install plugins only from sources you trust."},"meta":{"durationMs":70,"warnings":[]}}
 ```
 
 ## Output

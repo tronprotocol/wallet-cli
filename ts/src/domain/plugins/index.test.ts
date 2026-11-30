@@ -19,7 +19,7 @@ const manifest = (plugin: object, version = "1.0.0") => ({
   walletCli: {
     plugin: {
       name: "demo",
-      sdkVersion: "1.1.0",
+      sdkVersion: "1.0.0",
       entry: "dist/index.mjs",
       groups: [{ name: "demo", summary: "Demo", families: ["tron"] }],
       ...plugin,
@@ -32,7 +32,7 @@ describe("parsePluginManifest", () => {
     expect(parsePluginManifest(manifest({}))).toEqual({
       name: "demo",
       version: "1.0.0",
-      sdkVersion: "1.1.0",
+      sdkVersion: "1.0.0",
       entry: "dist/index.mjs",
       groups: [{ name: "demo", summary: "Demo", families: ["tron"] }],
       credentials: [],
@@ -124,7 +124,7 @@ describe("plugin credentials", () => {
 
 describe("pluginCompatibility", () => {
   it("provides the version of the SDK package", () => {
-    expect(PLUGIN_SDK_VERSION).toBe("1.1.0");
+    expect(PLUGIN_SDK_VERSION).toBe("1.0.0");
   });
 
   it.each(["01.1.0", "1.01.0", "1.1.00", "1.1.0-01", "1.1.0-a..b", "1.1.0+..", "1.1.0-", "1.1.0+"])(
@@ -149,18 +149,19 @@ describe("pluginCompatibility", () => {
   );
 
   it.each([
-    ["^1.1.0", true],
-    ["~1.1.0", true],
-    [">=1.1.0 <2", true],
+    ["^1.0.0", true],
+    ["~1.0.0", true],
+    [">=1.0.0 <2", true],
     ["1.x", true],
-    ["^1.1.0 || ^2.0.0", true],
-    ["1.1.0", true],
+    ["^1.0.0 || ^2.0.0", true],
+    ["1.0.0", true],
     ["*", true],
-    [">=1.1.0", true],
-    ["^1.0.0 || ^3.0.0", true],
-    [" >=1.1.0   <2 ", true],
-    ["^1.2.0", false],
-    ["1.1.4", false],
+    [">=1.0.0", true],
+    ["^0.9.0 || ^1.0.0", true],
+    [" >=1.0.0   <2 ", true],
+    ["^1.1.0", false],
+    ["1.0.4", false],
+    ["1.0.0-beta.1", false],
   ])("reads the SDK range %s as declared; loads it: %s", (range, compatible) => {
     expect(parsePluginManifest(manifest({ sdkVersion: range }))).toMatchObject({
       sdkVersion: range,
@@ -169,16 +170,16 @@ describe("pluginCompatibility", () => {
   });
 
   it.each([
-    ["^1.2.0", "wallet-cli"],
+    ["^1.1.0", "wallet-cli"],
     ["^2.0.0", "wallet-cli"],
-    ["1.1.4", "wallet-cli"],
+    ["1.0.4", "wallet-cli"],
     ["^0.9.0", "plugin"],
-    ["~1.0.0", "plugin"],
+    ["1.0.0-beta.1", "plugin"],
   ])("refuses %s and names the side to update: %s", (range, update) => {
     expect(pluginCompatibility(range)).toEqual({
       compatible: false,
       update,
-      reason: `it needs plugin SDK ${range}; this wallet-cli provides plugin SDK 1.1.0`,
+      reason: `it needs plugin SDK ${range}; this wallet-cli provides plugin SDK 1.0.0`,
     });
   });
 
@@ -187,11 +188,11 @@ describe("pluginCompatibility", () => {
     const compatibility = pluginCompatibility(range);
     expect(compatibility).toEqual({
       compatible: false,
-      reason: "it needs plugin SDK <1.0.0 || >=2.0.0; this wallet-cli provides plugin SDK 1.1.0",
+      reason: "it needs plugin SDK <1.0.0 || >=2.0.0; this wallet-cli provides plugin SDK 1.0.0",
     });
     const error = incompatiblePlugin("demo", compatibility as never);
     expect(error.message).toBe(
-      "plugin demo is incompatible: it needs plugin SDK <1.0.0 || >=2.0.0; this wallet-cli provides plugin SDK 1.1.0",
+      "plugin demo is incompatible: it needs plugin SDK <1.0.0 || >=2.0.0; this wallet-cli provides plugin SDK 1.0.0",
     );
     expect(error.details).toEqual({ plugin: "demo" });
   });
@@ -199,7 +200,7 @@ describe("pluginCompatibility", () => {
   it("names the side to update in the message and the details", () => {
     const error = incompatiblePlugin("demo", pluginCompatibility("^0.9.0") as never);
     expect(error.message).toBe(
-      "plugin demo is incompatible: it needs plugin SDK ^0.9.0; this wallet-cli provides plugin SDK 1.1.0; update the plugin demo to a build for this wallet-cli",
+      "plugin demo is incompatible: it needs plugin SDK ^0.9.0; this wallet-cli provides plugin SDK 1.0.0; update the plugin demo to a build for this wallet-cli",
     );
     expect(error.details).toEqual({ plugin: "demo", update: "plugin" });
   });

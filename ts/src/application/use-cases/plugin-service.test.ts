@@ -259,9 +259,9 @@ describe("PluginService.update and uninstall", () => {
     ["the SDK range", { sdkVersion: "^1.0.0" }, (p) => p.sdkVersion, "^1.0.0"],
     [
       "the SDK range to a padded one",
-      { sdkVersion: " >=1.1.0   <2 " },
+      { sdkVersion: " >=1.0.0   <2 " },
       (p) => p.sdkVersion,
-      " >=1.1.0   <2 ",
+      " >=1.0.0   <2 ",
     ],
   ])(
     "publishes a change of %s with the same entry and version",

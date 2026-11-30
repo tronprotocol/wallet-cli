@@ -13,7 +13,7 @@ Types and host bindings for wallet-cli plugins. Not published; build it from `ts
 The SDK version is the version of this package. A removed or changed export raises the major, an added one
 raises the minor. A plugin declares the SDK versions it works with as a semver range in
 `walletCli.plugin.sdkVersion`, and wallet-cli loads it when the SDK version it provides satisfies that range.
-By default the stamp step writes `^1.1.0` for this SDK (see [A complete plugin](#a-complete-plugin)).
+By default the stamp step writes `^1.0.0` for this SDK (see [A complete plugin](#a-complete-plugin)).
 
 ## A complete plugin
 
@@ -98,20 +98,20 @@ with a path outside the plugin's groups; or with a path declared twice. A refuse
 the `/testing` entry, and then stamps the manifest.
 
 `wallet-cli-plugin-stamp [package.json]` writes `^<major>.<minor>.0` of the installed SDK into
-`walletCli.plugin.sdkVersion` (`^1.1.0` for SDK 1.1.x): the plugin works with that SDK minor and every later
+`walletCli.plugin.sdkVersion` (`^1.0.0` for SDK 1.0.x): the plugin works with that SDK minor and every later
 one of its major. wallet-cli loads the plugin when its own plugin SDK version satisfies this semver range. It
 trusts the value; it cannot tell which SDK built the bundle. Build, type-check and stamp against the same
 installed SDK. Run `npm run typecheck` separately; `npm run build` bundles the entry and stamps the manifest.
 Rebuild before packing.
 
-The field accepts any semver range, as `package.json` does (`~1.1.0`, `>=1.1.0 <3`, `^1.1.0 || ^2.0.0`). This
+The field accepts any semver range, as `package.json` does (`~1.0.0`, `>=1.0.0 <3`, `^1.0.0 || ^2.0.0`). This
 build script runs the stamp on every build and overwrites the field. To ship another range, write it into
 `package.json` after the stamp step, or leave the stamp step out and keep the range there yourself.
 
 To try the plugin, publish it to a private or local npm registry, run `wallet-cli config pluginRegistry <url>`
 with that registry's URL, and install it by its package name. Run a
 `wallet-cli` built from the same checkout as the SDK (`npm run build` in `ts/` makes `ts/dist/index.js`);
-an earlier wallet-cli has no `plugin` commands or refuses a plugin that needs SDK `^1.1.0`. The template's
+an earlier wallet-cli has no `plugin` commands. The template's
 README says which SDK dependency to use. The commands need no account:
 
 ```bash

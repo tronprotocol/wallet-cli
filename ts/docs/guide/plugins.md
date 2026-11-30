@@ -89,7 +89,7 @@ wallet-cli plugin update           # every installed plugin
 
 An update fetches the plugin again from where it was installed. A plugin installed from the registry with an exact version (`@sun-protocol/wallet-cli-sunswap-plugin@1.0.0`) is pinned and stays as it is. An update that fails before the new version is recorded leaves the installed version in place; a failure after that point is reported, and the new version is installed. Run `wallet-cli plugin list` before you retry.
 
-After you upgrade wallet-cli itself, run `wallet-cli plugin list`. A plugin keeps working while this wallet-cli's plugin SDK version is in the range the plugin declares (`^1.1.0` covers 1.1.0 and every later 1.x). Otherwise it shows as `incompatible`, and the reason names the side to update when one is sure to help.
+After you upgrade wallet-cli itself, run `wallet-cli plugin list`. A plugin keeps working while this wallet-cli's plugin SDK version is in the range the plugin declares (`^1.0.0` covers 1.0.0 and every later 1.x). Otherwise it shows as `incompatible`, and the reason names the side to update when one is sure to help.
 
 ## Uninstall
 

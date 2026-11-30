@@ -48,13 +48,7 @@ async function installInto(home: string, variant: QaprobeVariant) {
   return runAsync(home, ["--output", "json", "plugin", "install", packageOf(variant)]);
 }
 
-const INSTALLED = [
-  "ok",
-  "import-failure",
-  "register-failure",
-  "older-sdk-minor",
-  "missing-export",
-] as const;
+const INSTALLED = ["ok", "import-failure", "register-failure", "missing-export"] as const;
 beforeAll(async () => {
   const packages = new Map<string, Map<string, Buffer>>();
   for (const variant of [...INSTALLED, "credential-core-key"] as const) {
@@ -112,14 +106,6 @@ describe("a built plugin", () => {
     ]);
     expect(entry).not.toContain("wallet-cli.plugin-sdk");
     expect(entry).not.toContain("works only inside wallet-cli");
-  });
-
-  it("declaring a range from an older plugin SDK minor loads and serves its commands", () => {
-    seedWallet();
-    install("older-sdk-minor");
-    const r = json(["qaprobe", "read", "--value", "hello"]);
-    expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.json).toMatchObject({ success: true, data: { value: "hello" } });
   });
 });
 
