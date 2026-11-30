@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { x } from "tar";
 import { paxPath, tarball, type TarEntry } from "../../../../test/plugins/tarball.js";
-import { MAX_ARCHIVE_BYTES, readPackageTarball } from "./tar.js";
+import { MAX_ARCHIVE_BYTES, MAX_ENTRIES, readPackageTarball } from "./tar.js";
 
 const text = (bytes: Uint8Array | undefined) => Buffer.from(bytes ?? []).toString("utf8");
 
@@ -237,6 +237,110 @@ describe("readPackageTarball", () => {
         code: "plugin_invalid",
         message: expect.stringContaining("different top-level directories"),
       }),
+    );
+  });
+
+  const pkg: TarEntry = { name: "package/package.json", body: "{}" };
+  const refusal = (message: string) =>
+    expect.objectContaining({ code: "plugin_invalid", message: expect.stringContaining(message) });
+
+  it.each([
+    [
+      "a file, then a directory at its path",
+      [
+        { name: "package/a", body: "parent" },
+        { name: "package/a/", type: "5" },
+        { name: "package/a/b", body: "child" },
+      ],
+    ],
+    [
+      "a file, then a file below it",
+      [
+        { name: "package/a", body: "parent" },
+        { name: "package/a/b", body: "child" },
+      ],
+    ],
+    [
+      "a file, then a file at its parent",
+      [
+        { name: "package/a/b", body: "child" },
+        { name: "package/a", body: "parent" },
+      ],
+    ],
+    [
+      "a directory, then a file at its path",
+      [
+        { name: "package/a/", type: "5" },
+        { name: "package/a", body: "parent" },
+      ],
+    ],
+  ])("refuses %s", (_label, entries: TarEntry[]) => {
+    expect(() => readPackageTarball(tarball([pkg, ...entries]))).toThrow(
+      refusal('archive entry "a" is both a file and a directory'),
+    );
+  });
+
+  it("accepts a directory that appears twice", () => {
+    const archive = tarball([
+      pkg,
+      { name: "package/a/", type: "5" },
+      { name: "package/a/b", body: "child" },
+      { name: "package/a/", type: "5" },
+    ]);
+    expect(hex(readPackageTarball(archive))).toEqual(npmFiles(archive));
+  });
+
+  it.each([
+    ["files", (i: number): TarEntry => ({ name: `package/${i}`, body: "" })],
+    ["pax headers", (): TarEntry => ({ name: "PaxHeader", type: "x", body: "12 size=512\n" })],
+    ...["x", "g", "L", "K", "N", "X"].map((type) => [
+      `empty ${type} headers`,
+      (): TarEntry => ({ name: "meta", type }),
+    ]),
+  ] as [string, (i: number) => TarEntry][])(
+    "refuses more than the entry limit of %s",
+    (_label, entry) => {
+      const entries = Array.from({ length: MAX_ENTRIES }, (_, i) => entry(i));
+      expect(() => readPackageTarball(tarball([pkg, ...entries]))).toThrow(
+        refusal("too many entries"),
+      );
+    },
+  );
+
+  it("counts the headers that node-tar ignores toward the entry limit", () => {
+    const files = Array.from({ length: MAX_ENTRIES - 2 }, (_, i): TarEntry => ({
+      name: `package/${i}`,
+      body: "",
+    }));
+    const oversized: TarEntry = {
+      name: "PaxHeader",
+      type: "x",
+      body: paxPath(`package/${"x".repeat(1024 * 1024)}`),
+    };
+    expect(
+      readPackageTarball(tarball([pkg, ...files, { name: "package/last", body: "" }])).size,
+    ).toBe(MAX_ENTRIES);
+    expect(() =>
+      readPackageTarball(tarball([pkg, ...files, oversized, { name: "package/last", body: "" }])),
+    ).toThrow(refusal("too many entries"));
+  });
+
+  it("skips metadata over node-tar's size limit, as npm does", () => {
+    const archive = tarball([
+      pkg,
+      { name: "PaxHeader", type: "x", body: paxPath(`package/${"x".repeat(1024 * 1024)}`) },
+      { name: "package/short", body: "short" },
+    ]);
+    expect(hex(readPackageTarball(archive))).toEqual(npmFiles(archive));
+  });
+
+  it.each([
+    ["a sparse file", "package/sparse", "S"],
+    ["an unknown type", "package/other", "Z"],
+    ["an ignored type under another top-level directory", "other/sparse", "S"],
+  ])("refuses %s", (_label, name, type) => {
+    expect(() => readPackageTarball(tarball([pkg, { name, type, body: "x" }]))).toThrow(
+      refusal("link or special file"),
     );
   });
 });
