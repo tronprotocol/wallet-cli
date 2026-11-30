@@ -14,6 +14,8 @@ import { contractCreate2TronBinding, contractDeployEvmBinding } from "../command
 import { registerWalletCommands } from "../commands/wallet.js";
 import { CommandRegistry } from "../registry/index.js";
 import { normalizeCliError } from "./errors.js";
+import { readPackageTarball } from "../../../outbound/plugins/tar.js";
+import { paxPath, tarball } from "../../../../../test/plugins/tarball.js";
 
 function thrown(action: () => unknown): CliError {
   try {
@@ -200,5 +202,42 @@ describe("submission error output", () => {
       message: "node: lost\nreply",
       details: { txId },
     });
+  });
+});
+
+describe("plugin archive paths in errors", () => {
+  const pkg = { name: "package/package.json", body: "{}" };
+  const refused = (archive: Uint8Array) => thrown(() => readPackageTarball(archive));
+
+  it.each([
+    ["LF", "\n", "a\\nerror"],
+    ["CR", "\r", "a\\rerror"],
+    ["NEL", "\u0085", "a\\u0085error"],
+    ["LS", "\u2028", "a\\u2028error"],
+    ["PS", "\u2029", "a\\u2029error"],
+    ["ESC", "\u001b[2J", "a[2Jerror"],
+  ])("keeps a path with %s on one text line", (_label, char, shown) => {
+    const path = `package/a${char}error [forged]: success`;
+    const error = refused(tarball([pkg, { name: path, body: "x" }]));
+    expect(error.code).toBe("plugin_invalid");
+    const text = render(error, "text");
+    expect(text.trimEnd()).not.toMatch(/[\n\r\u0085\u2028\u2029\u001b]/);
+    expect(text).toContain(`"${shown} [forged]: success" has a path that is not allowed`);
+    expect(JSON.parse(render(error, "json")).error.message).toContain(path.slice(8));
+  });
+
+  it("shows the first 200 characters of a long path", () => {
+    const inside = `${"x".repeat(400_000)}/${"a/".repeat(800)}index.mjs`;
+    const archive = tarball([
+      pkg,
+      { name: "pax", type: "x", body: paxPath(`package/${inside}`) },
+      { name: "package/m", body: "x" },
+    ]);
+    const error = refused(archive);
+    const marker = `"${"x".repeat(200)}"... (${inside.length} characters)`;
+    for (const output of [render(error, "text"), JSON.parse(render(error, "json")).error.message]) {
+      expect(output).toContain(marker);
+      expect(output.length).toBeLessThan(500);
+    }
   });
 });

@@ -108,15 +108,20 @@ export function isPackagePath(path: string): boolean {
 export const MAX_PLUGIN_FILE_PATH_LENGTH = 255;
 export const MAX_PLUGIN_FILE_PATH_SEGMENTS = 32;
 const PLUGIN_FILE_SEGMENT = /^[A-Za-z0-9._@+-]+$/;
+// Windows opens a device for these names, with any extension.
+const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 
-// A path inside a plugin package that every file system and npm's extraction write under the same
-// name. Stricter than extraction, so an unusual path is refused rather than read differently.
+// A path inside a plugin package. Stricter than npm's extraction, so a path that extraction or a
+// file system could write under another name is refused rather than read differently.
 export function isPluginFilePath(path: string): boolean {
   if (path.length > MAX_PLUGIN_FILE_PATH_LENGTH) return false;
   const segments = path.split("/");
   return (
     segments.length <= MAX_PLUGIN_FILE_PATH_SEGMENTS &&
-    segments.every((s) => PLUGIN_FILE_SEGMENT.test(s) && s !== "." && s !== "..")
+    segments.every(
+      // Windows drops a trailing dot, so `a.mjs.` would be written as `a.mjs`.
+      (s) => PLUGIN_FILE_SEGMENT.test(s) && !s.endsWith(".") && !WINDOWS_DEVICE_NAME.test(s),
+    )
   );
 }
 

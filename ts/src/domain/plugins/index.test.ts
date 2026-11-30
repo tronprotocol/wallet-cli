@@ -289,8 +289,9 @@ describe("parseRegistrySpec", () => {
 
 describe("isPluginFilePath", () => {
   it("accepts short ASCII paths of letters, digits and . _ - @ +", () => {
-    for (const ok of ["index.mjs", "docs/commands/install.md", "@scope/a-b_c+d.1.mjs", "..."]) {
-      expect(isPluginFilePath(ok)).toBe(true);
+    const ok = ["index.mjs", "docs/commands/install.md", "@scope/a-b_c+d.1.mjs", ".npmrc"];
+    for (const path of [...ok, "console.mjs", "con-x/a", "com0", "lpt10.txt", "auxiliary"]) {
+      expect(isPluginFilePath(path)).toBe(true);
     }
     expect(isPluginFilePath(`${"a/".repeat(31)}b`)).toBe(true);
     expect(isPluginFilePath("a".repeat(255))).toBe(true);
@@ -298,9 +299,11 @@ describe("isPluginFilePath", () => {
 
   it("refuses every other path", () => {
     const bad = ["", "a//b", "./a", "a/..", "C:/x", "C:x", "a:b", "a\\b", "a b", "indéx.mjs", "/a"];
-    for (const path of [...bad, `${"a/".repeat(32)}b`, "a".repeat(256)]) {
+    const windows = ["index.mjs.", "a./b", "...", "CON", "con.txt", "dist/nul", "Aux.d.ts", "com1"];
+    for (const path of [...windows, "lpt9.mjs", "PRN", `${"a/".repeat(32)}b`, "a".repeat(256)]) {
       expect(isPluginFilePath(path)).toBe(false);
     }
+    for (const path of bad) expect(isPluginFilePath(path)).toBe(false);
   });
 });
 

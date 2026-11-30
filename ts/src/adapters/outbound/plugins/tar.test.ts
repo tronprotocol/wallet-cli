@@ -370,6 +370,8 @@ describe("readPackageTarball", () => {
     ["a colon", "package/a:b.mjs"],
     ["a non-ASCII name", "package/indéx.mjs"],
     ["a space", "package/a b.mjs"],
+    ["a trailing dot", "package/index.mjs."],
+    ["a Windows device name", "package/dist/con.mjs"],
     ["more than 1,024 components", `package/${"a/".repeat(1_025)}index.mjs`],
     ["more than the component limit", `package/${"a/".repeat(32)}index.mjs`],
     ["more than the length limit", `package/${"a".repeat(256)}`],
@@ -381,8 +383,13 @@ describe("readPackageTarball", () => {
       ...(long ? [{ name: "pax", type: "x", body: paxPath(path) }] : []),
       { name: long ? "package/m" : path, body: "x" },
     ]);
+    const inside = path.slice("package/".length);
+    const shown =
+      inside.length > 200
+        ? `"${inside.slice(0, 200)}"... (${inside.length} characters)`
+        : `"${inside}"`;
     expect(() => readPackageTarball(archive)).toThrow(
-      refusal(`"${path.slice("package/".length)}" has a path that is not allowed`),
+      refusal(`${shown} has a path that is not allowed`),
     );
   });
 
@@ -407,5 +414,25 @@ describe("readPackageTarball", () => {
       { name: "package/@scope/a-b_c+d.1.mjs", body: "x" },
     ]);
     expect(hex(readPackageTarball(archive))).toEqual(npmFiles(archive));
+  });
+
+  it.each([
+    ["a pax header", { name: "pax", type: "x", body: "19 linkpath=../foo\n" }],
+    ["a GNU long link name", { name: "././@LongLink", type: "K", body: "../foo\0" }],
+  ])("refuses a file whose link target is set by %s", (_label, meta: TarEntry) => {
+    const archive = tarball([pkg, meta, { name: "package/index.mjs", body: "shown" }]);
+    expect(() => readPackageTarball(archive)).toThrow(
+      refusal('archive entry "package/index.mjs" has a link target'),
+    );
+    expect([...npmFiles(archive).keys()]).toEqual(["package.json"]);
+  });
+
+  it("refuses a directory whose link target is set by a pax header", () => {
+    const archive = tarball([
+      pkg,
+      { name: "pax", type: "x", body: "19 linkpath=../foo\n" },
+      { name: "package/lib/", type: "5" },
+    ]);
+    expect(() => readPackageTarball(archive)).toThrow(refusal('"package/lib/" has a link target'));
   });
 });

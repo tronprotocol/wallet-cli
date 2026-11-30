@@ -1,7 +1,7 @@
 // Reads an npm package tarball (gzip + tar) in memory, without writing anything to disk.
 import { gunzipSync } from "node:zlib";
 import { Parser, type ReadEntry } from "tar";
-import { ExecutionError } from "../../../domain/errors/index.js";
+import { errorMessage, ExecutionError, type UserMessage } from "../../../domain/errors/index.js";
 import {
   findCaseCollision,
   isPackagePath,
@@ -14,25 +14,39 @@ export const MAX_ENTRIES = 10_000;
 
 const FILE_TYPES = new Set(["File", "OldFile", "ContiguousFile"]);
 
-function unsafe(message: string): ExecutionError {
-  return new ExecutionError("plugin_invalid", `invalid plugin package: ${message}`);
+const MAX_SHOWN_PATH = 200;
+
+function unsafe(message: string | UserMessage): ExecutionError {
+  return new ExecutionError(
+    "plugin_invalid",
+    typeof message === "string"
+      ? `invalid plugin package: ${message}`
+      : errorMessage`invalid plugin package: ${message}`,
+  );
+}
+
+// "archive entry <path>" with the path as an external value, cut to its first characters.
+function entryText(path: string): UserMessage {
+  if (path.length <= MAX_SHOWN_PATH) return errorMessage`archive entry "${path}"`;
+  const shown = path.slice(0, MAX_SHOWN_PATH);
+  return errorMessage`archive entry "${shown}"... (${path.length} characters)`;
 }
 
 // npm packs every file under one top-level directory, normally `package/`. The whole path is
 // validated first; then that directory, which every entry must share, is removed.
 function packagePath(raw: string, root: { name?: string }, directory: boolean): string {
   const path = directory ? raw.replace(/\/+$/, "") : raw;
-  if (!isPackagePath(path)) throw unsafe(`archive entry "${raw}" leaves the package root`);
+  if (!isPackagePath(path)) throw unsafe(errorMessage`${entryText(raw)} leaves the package root`);
   const slash = path.indexOf("/");
   const top = slash === -1 ? path : path.slice(0, slash);
   root.name ??= top;
   if (top !== root.name) throw unsafe(`archive entries lie under different top-level directories`);
   if (slash === -1 && !directory)
-    throw unsafe(`archive entry "${raw}" is outside the package directory`);
+    throw unsafe(errorMessage`${entryText(raw)} is outside the package directory`);
   if (slash === -1) return "";
   const inside = path.slice(slash + 1);
   if (!isPluginFilePath(inside))
-    throw unsafe(`archive entry "${inside}" has a path that is not allowed`);
+    throw unsafe(errorMessage`${entryText(inside)} has a path that is not allowed`);
   return inside;
 }
 
@@ -81,16 +95,19 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
     count();
     if (failure) return entry.resume();
     try {
-      if (entry.type === "Directory") {
+      const directory = entry.type === "Directory";
+      if (!directory && !FILE_TYPES.has(entry.type)) {
+        throw unsafe(errorMessage`${entryText(entry.path)} is a link or special file`);
+      }
+      // Extraction checks the link target of every entry and skips one whose target escapes.
+      if (entry.linkpath) throw unsafe(errorMessage`${entryText(entry.path)} has a link target`);
+      if (directory) {
         const path = packagePath(entry.path, root, true);
         if (path !== "") directories.add(path);
         return entry.resume();
       }
-      if (!FILE_TYPES.has(entry.type)) {
-        throw unsafe(`archive entry "${entry.path}" is a link or special file`);
-      }
       const path = packagePath(entry.path, root, false);
-      if (files.has(path)) throw unsafe(`archive entry "${path}" appears twice`);
+      if (files.has(path)) throw unsafe(errorMessage`${entryText(path)} appears twice`);
       const chunks: Buffer[] = [];
       files.set(path, new Uint8Array());
       entry.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -130,10 +147,11 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
   if (failure) throw failure;
   if (!done) throw unsafe("the archive is corrupt");
   const both = fileDirectoryConflict(files, directories);
-  if (both !== undefined) throw unsafe(`archive entry "${both}" is both a file and a directory`);
+  if (both !== undefined)
+    throw unsafe(errorMessage`${entryText(both)} is both a file and a directory`);
   const collision = findCaseCollision([...files.keys(), ...directories]);
   if (collision !== undefined) {
-    throw unsafe(`archive entry "${collision}" differs from another entry only in case`);
+    throw unsafe(errorMessage`${entryText(collision)} differs from another entry only in case`);
   }
   return files;
 }
