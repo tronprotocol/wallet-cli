@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { ChainFamily, ExitCode } from "../../../../domain/types/index.js";
 import { acceptsWaitFlags, isChainCommand } from "../contracts/index.js";
 import type {
@@ -21,6 +20,8 @@ import {
   type GlobalFlag,
   inputFlagsFor,
   buildCatalog,
+  commandUsage,
+  inputJsonSchema,
   mergedFields,
 } from "./catalog.js";
 
@@ -51,7 +52,7 @@ export class HelpService {
     if (tokens.includes("--json-schema")) {
       if (concrete) {
         const input = isChainCommand(concrete) ? mergedFields(concrete, family) : concrete.input;
-        this.streams.result(JSON.stringify(z.toJSONSchema(input)), "json");
+        this.streams.result(JSON.stringify(inputJsonSchema(input)), "json");
         return 0;
       }
       this.#assertResolvable(family, path);
@@ -331,14 +332,9 @@ export class HelpService {
   }): string {
     const positionals = (c.positionals ?? []).map((p) => {
       const field = c.fields.find((f) => f.name === p.field);
-      const name = p.placeholder ?? p.field;
-      const required = field ? !field.optional && !field.hasDefault : false;
-      return { name, required, description: field?.description ?? "" };
+      return { name: p.placeholder ?? p.field, description: field?.description ?? "" };
     });
-    const usagePositional = positionals
-      .map((p) => (p.required ? ` <${p.name}>` : ` [<${p.name}>]`))
-      .join("");
-    const lines = ["Usage:", `  wallet-cli ${c.path.join(" ")}${usagePositional} [options]`];
+    const lines = ["Usage:", `  ${commandUsage(c.path, c.positionals, c.fields)}`];
     const description = c.description ?? c.summary;
     if (description) lines.push("", description);
 

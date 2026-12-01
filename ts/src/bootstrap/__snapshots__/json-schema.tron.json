@@ -823,11 +823,7 @@
           }
         },
         "required": [
-          "address",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "address"
         ],
         "additionalProperties": false
       }
@@ -907,9 +903,6 @@
             ]
           }
         },
-        "required": [
-          "limit"
-        ],
         "additionalProperties": false
       }
     },
@@ -1065,12 +1058,6 @@
             "maximum": 86400000
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
-        ],
         "additionalProperties": false
       }
     },
@@ -1084,7 +1071,10 @@
         "asset",
         "info"
       ],
-      "usage": "wallet-cli asset info [options]",
+      "usage": "wallet-cli asset info [<asset>] [options]",
+      "positionals": [
+        "assetRef"
+      ],
       "summary": "Show a TRC10 in full",
       "requires": {
         "network": "optional",
@@ -1259,12 +1249,7 @@
           "price",
           "start",
           "end",
-          "url",
-          "precision",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "url"
         ],
         "additionalProperties": false
       }
@@ -1315,10 +1300,6 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "limit",
-          "offset"
-        ],
         "additionalProperties": false
       }
     },
@@ -1332,7 +1313,10 @@
         "asset",
         "participate"
       ],
-      "usage": "wallet-cli asset participate [options]",
+      "usage": "wallet-cli asset participate <asset> [options]",
+      "positionals": [
+        "assetRef"
+      ],
       "summary": "Buy into a TRC10's ICO at its fixed rate",
       "requires": {
         "network": "optional",
@@ -1404,11 +1388,7 @@
         },
         "required": [
           "assetRef",
-          "pay",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "pay"
         ],
         "additionalProperties": false
       }
@@ -1483,12 +1463,6 @@
             "maximum": 86400000
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
-        ],
         "additionalProperties": false
       }
     },
@@ -1582,12 +1556,6 @@
             "maximum": 86400000
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
-        ],
         "additionalProperties": false
       }
     },
@@ -1601,7 +1569,10 @@
       "path": [
         "block"
       ],
-      "usage": "wallet-cli block [options]",
+      "usage": "wallet-cli block [<number>] [options]",
+      "positionals": [
+        "number"
+      ],
       "summary": "Get a block (latest if omitted)",
       "requires": {
         "network": "optional",
@@ -1781,7 +1752,10 @@
         "contract",
         "clear-abi"
       ],
-      "usage": "wallet-cli contract clear-abi [options]",
+      "usage": "wallet-cli contract clear-abi <address> [options]",
+      "positionals": [
+        "address"
+      ],
       "summary": "Clear a contract's on-chain ABI",
       "requires": {
         "network": "optional",
@@ -1846,11 +1820,7 @@
           }
         },
         "required": [
-          "address",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "address"
         ],
         "additionalProperties": false
       }
@@ -2056,13 +2026,6 @@
             "maximum": 86400000
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "feeLimit",
-          "permissionId"
-        ],
         "additionalProperties": false
       }
     },
@@ -2211,12 +2174,7 @@
         },
         "required": [
           "contract",
-          "method",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "feeLimit",
-          "permissionId"
+          "method"
         ],
         "additionalProperties": false
       }
@@ -2231,7 +2189,11 @@
         "contract",
         "set-origin-energy-limit"
       ],
-      "usage": "wallet-cli contract set-origin-energy-limit [options]",
+      "usage": "wallet-cli contract set-origin-energy-limit <address> <energy> [options]",
+      "positionals": [
+        "address",
+        "energy"
+      ],
       "summary": "Set the deployer's energy cap",
       "requires": {
         "network": "optional",
@@ -2302,11 +2264,7 @@
         },
         "required": [
           "address",
-          "energy",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "energy"
         ],
         "additionalProperties": false
       }
@@ -2321,7 +2279,11 @@
         "contract",
         "set-user-resource-percent"
       ],
-      "usage": "wallet-cli contract set-user-resource-percent [options]",
+      "usage": "wallet-cli contract set-user-resource-percent <address> <percent> [options]",
+      "positionals": [
+        "address",
+        "percent"
+      ],
       "summary": "Set the caller-paid resource share",
       "requires": {
         "network": "optional",
@@ -2393,11 +2355,7 @@
         },
         "required": [
           "address",
-          "percent",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "percent"
         ],
         "additionalProperties": false
       }
@@ -2495,11 +2453,7 @@
           }
         },
         "required": [
-          "pair",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "pair"
         ],
         "additionalProperties": false
       }
@@ -2514,7 +2468,10 @@
         "exchange",
         "inject"
       ],
-      "usage": "wallet-cli exchange inject [options]",
+      "usage": "wallet-cli exchange inject <id> [options]",
+      "positionals": [
+        "id"
+      ],
       "summary": "Add liquidity to a pair you created",
       "requires": {
         "network": "optional",
@@ -2604,11 +2561,7 @@
         },
         "required": [
           "id",
-          "token",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "token"
         ],
         "additionalProperties": false
       }
@@ -2659,10 +2612,6 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "limit",
-          "offset"
-        ],
         "additionalProperties": false
       }
     },
@@ -2676,7 +2625,10 @@
         "exchange",
         "show"
       ],
-      "usage": "wallet-cli exchange show [options]",
+      "usage": "wallet-cli exchange show <id> [options]",
+      "positionals": [
+        "id"
+      ],
       "summary": "Show one exchange pair",
       "requires": {
         "network": "optional",
@@ -2719,7 +2671,10 @@
         "exchange",
         "trade"
       ],
-      "usage": "wallet-cli exchange trade [options]",
+      "usage": "wallet-cli exchange trade <id> [options]",
+      "positionals": [
+        "id"
+      ],
       "summary": "Swap one side of a pair for the other",
       "requires": {
         "network": "optional",
@@ -2836,11 +2791,7 @@
         },
         "required": [
           "id",
-          "sell",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "sell"
         ],
         "additionalProperties": false
       }
@@ -2855,7 +2806,10 @@
         "exchange",
         "withdraw"
       ],
-      "usage": "wallet-cli exchange withdraw [options]",
+      "usage": "wallet-cli exchange withdraw <id> [options]",
+      "positionals": [
+        "id"
+      ],
       "summary": "Take liquidity out of a pair you created",
       "requires": {
         "network": "optional",
@@ -2945,11 +2899,7 @@
         },
         "required": [
           "id",
-          "token",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "token"
         ],
         "additionalProperties": false
       }
@@ -3134,12 +3084,6 @@
             "maximum": 86400000
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
-        ],
         "additionalProperties": false
       }
     },
@@ -3153,7 +3097,10 @@
         "proposal",
         "approve"
       ],
-      "usage": "wallet-cli proposal approve [options]",
+      "usage": "wallet-cli proposal approve <id> [options]",
+      "positionals": [
+        "id"
+      ],
       "summary": "Approve or un-approve a proposal",
       "requires": {
         "network": "optional",
@@ -3226,12 +3173,7 @@
           }
         },
         "required": [
-          "id",
-          "cancel",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "id"
         ],
         "additionalProperties": false
       }
@@ -3317,11 +3259,7 @@
           }
         },
         "required": [
-          "set",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "set"
         ],
         "additionalProperties": false
       }
@@ -3336,7 +3274,10 @@
         "proposal",
         "delete"
       ],
-      "usage": "wallet-cli proposal delete [options]",
+      "usage": "wallet-cli proposal delete <id> [options]",
+      "positionals": [
+        "id"
+      ],
       "summary": "Delete a proposal during its voting window",
       "requires": {
         "network": "optional",
@@ -3403,11 +3344,7 @@
           }
         },
         "required": [
-          "id",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "id"
         ],
         "additionalProperties": false
       }
@@ -3466,10 +3403,6 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "state",
-          "offset"
-        ],
         "additionalProperties": false
       }
     },
@@ -3483,7 +3416,10 @@
         "proposal",
         "show"
       ],
-      "usage": "wallet-cli proposal show [options]",
+      "usage": "wallet-cli proposal show <id> [options]",
+      "positionals": [
+        "id"
+      ],
       "summary": "Show one governance proposal",
       "requires": {
         "network": "optional",
@@ -3620,12 +3556,6 @@
             "maximum": 86400000
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
-        ],
         "additionalProperties": false
       }
     },
@@ -3699,12 +3629,6 @@
             "maximum": 86400000
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
-        ],
         "additionalProperties": false
       }
     },
@@ -3808,13 +3732,7 @@
         },
         "required": [
           "amountSun",
-          "receiver",
-          "resource",
-          "lock",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "receiver"
         ],
         "additionalProperties": false
       }
@@ -3867,9 +3785,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "direction"
-        ],
         "additionalProperties": false
       }
     },
@@ -3958,12 +3873,7 @@
           }
         },
         "required": [
-          "amountSun",
-          "resource",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "amountSun"
         ],
         "additionalProperties": false
       }
@@ -4086,12 +3996,7 @@
         },
         "required": [
           "amountSun",
-          "receiver",
-          "resource",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "receiver"
         ],
         "additionalProperties": false
       }
@@ -4181,12 +4086,7 @@
           }
         },
         "required": [
-          "amountSun",
-          "resource",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "amountSun"
         ],
         "additionalProperties": false
       }
@@ -4261,12 +4161,6 @@
             "maximum": 86400000
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
-        ],
         "additionalProperties": false
       }
     },
@@ -4649,9 +4543,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "dryRun"
-        ],
         "additionalProperties": false
       }
     },
@@ -4763,10 +4654,6 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "create",
-          "watch"
-        ],
         "additionalProperties": false
       }
     },
@@ -4900,12 +4787,7 @@
           }
         },
         "required": [
-          "to",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "feeLimit",
-          "permissionId"
+          "to"
         ],
         "additionalProperties": false
       }
@@ -4980,9 +4862,6 @@
             "minLength": 1
           }
         },
-        "required": [
-          "offline"
-        ],
         "additionalProperties": false
       }
     },
@@ -5149,11 +5028,7 @@
           }
         },
         "required": [
-          "for",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "for"
         ],
         "additionalProperties": false
       }
@@ -5202,10 +5077,6 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "limit",
-          "candidates"
-        ],
         "additionalProperties": false
       }
     },
@@ -5318,11 +5189,7 @@
           }
         },
         "required": [
-          "url",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "url"
         ],
         "additionalProperties": false
       }
@@ -5337,7 +5204,10 @@
         "witness",
         "set-brokerage"
       ],
-      "usage": "wallet-cli witness set-brokerage [options]",
+      "usage": "wallet-cli witness set-brokerage <percent> [options]",
+      "positionals": [
+        "percent"
+      ],
       "summary": "Set the SR reward brokerage percentage",
       "requires": {
         "network": "optional",
@@ -5404,11 +5274,7 @@
           }
         },
         "required": [
-          "percent",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "percent"
         ],
         "additionalProperties": false
       }
@@ -5489,11 +5355,7 @@
           }
         },
         "required": [
-          "url",
-          "dryRun",
-          "signOnly",
-          "buildOnly",
-          "permissionId"
+          "url"
         ],
         "additionalProperties": false
       }

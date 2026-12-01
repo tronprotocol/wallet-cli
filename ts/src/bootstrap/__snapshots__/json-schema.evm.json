@@ -862,7 +862,10 @@
       "path": [
         "block"
       ],
-      "usage": "wallet-cli block [options]",
+      "usage": "wallet-cli block [<number>] [options]",
+      "positionals": [
+        "number"
+      ],
       "summary": "Get a block (latest if omitted)",
       "requires": {
         "network": "optional",
@@ -1128,11 +1131,6 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly"
-        ],
         "additionalProperties": false
       }
     },
@@ -1238,10 +1236,7 @@
         },
         "required": [
           "contract",
-          "method",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
+          "method"
         ],
         "additionalProperties": false
       }
@@ -1602,9 +1597,6 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "dryRun"
-        ],
         "additionalProperties": false
       }
     },
@@ -1773,10 +1765,7 @@
           }
         },
         "required": [
-          "to",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
+          "to"
         ],
         "additionalProperties": false
       }
@@ -1848,9 +1837,6 @@
             "minLength": 1
           }
         },
-        "required": [
-          "offline"
-        ],
         "additionalProperties": false
       }
     },

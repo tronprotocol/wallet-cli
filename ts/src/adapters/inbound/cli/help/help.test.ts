@@ -11,6 +11,14 @@ import {
   txTronLinkMultisigSpec,
 } from "../commands/tx.js";
 import { messageSignSpec } from "../commands/shared.js";
+import { registerContactCommands } from "../commands/contact.js";
+import { ciEnum } from "../arity/index.js";
+import { UsageError } from "../../../../domain/errors/index.js";
+import type { ContactService } from "../../../../application/use-cases/contact-service.js";
+import { registerPlugin } from "../../../../bootstrap/plugins/host.js";
+import { CapabilityRegistry } from "../../../../application/services/capability/index.js";
+import { ErrorCodeTable } from "../../../../domain/errors/codes.js";
+import type { HostServices } from "../../../../plugin-sdk/host-services.js";
 
 function makeStream(): StreamManager & { last: string | undefined } {
   const s: any = {
@@ -583,5 +591,183 @@ describe("help tags family-specific flags", () => {
     const toLine = out.split("\n").find((l) => l.includes("--to "))!;
 
     expect(toLine).not.toMatch(/\((tron|evm)\)/);
+  });
+});
+
+describe("--json-schema describes the input a caller passes", () => {
+  type Catalog = {
+    commands: {
+      id: string;
+      usage: string;
+      positionals?: string[];
+      inputSchema: {
+        required?: string[];
+        properties: Record<string, { default?: unknown }>;
+        additionalProperties?: unknown;
+      };
+    }[];
+  };
+  const catalogOf = (reg: CommandRegistry): Catalog => {
+    const stream = makeStream();
+    new HelpService(reg, stream, "0.0.0").handleMeta(["--json-schema"]);
+    return JSON.parse(stream.last!);
+  };
+  const entry = (catalog: Catalog, id: string) => catalog.commands.find((c) => c.id === id)!;
+
+  function coreRegistry(): CommandRegistry {
+    const reg = new CommandRegistry();
+    reg.addChain(
+      chainSpec(["account", "history"], {
+        address: z.string(),
+        limit: z.number().int().default(20),
+        dryRun: z.boolean().default(false),
+      }),
+      "tron",
+      { run: async () => ({}) },
+    );
+    registerContactCommands(reg, {} as ContactService);
+    return reg;
+  }
+
+  it("leaves a core option with a default out of required and keeps its default", () => {
+    const schema = entry(catalogOf(coreRegistry()), "account.history").inputSchema;
+    expect(schema.required).toEqual(["address"]);
+    expect(schema.properties.limit!.default).toBe(20);
+    expect(schema.properties.dryRun!.default).toBe(false);
+  });
+
+  function pluginSchema(fields: z.ZodObject<z.ZodRawShape>, kind: "chain" | "neutral" = "chain") {
+    const reg = new CommandRegistry();
+    const result = registerPlugin(
+      {
+        name: "demo",
+        groups: [{ name: "demo", summary: "Demo commands", families: ["tron"] }],
+        credentials: [],
+      },
+      (host) =>
+        host.command({
+          path: ["demo", "show"],
+          ...(kind === "chain" ? { families: ["tron"] as const } : { network: "none" as const }),
+          wallet: "none",
+          auth: "none",
+          fields,
+          examples: [],
+          run: async () => ({}),
+        }),
+      {
+        commands: reg,
+        capabilities: new CapabilityRegistry(),
+        errorCodes: new ErrorCodeTable(),
+        networks: [],
+        services: { config: { credential: () => undefined } } as unknown as HostServices,
+      },
+    );
+    expect(result).toEqual({ ok: true });
+    return entry(catalogOf(reg), "demo.show").inputSchema;
+  }
+
+  it("leaves a plugin option with a default out of required and keeps its default", () => {
+    const schema = pluginSchema(z.object({ value: z.string(), sign: z.boolean().default(false) }));
+    expect(schema.required).toEqual(["value"]);
+    expect(schema.properties.sign!.default).toBe(false);
+  });
+
+  it("keeps the default and values of a field that normalizes its input", () => {
+    const schema = pluginSchema(
+      z.object({ resource: ciEnum(["energy", "bandwidth"]).default("bandwidth") }),
+    );
+    expect(schema.properties.resource).toMatchObject({
+      default: "bandwidth",
+      enum: ["energy", "bandwidth"],
+    });
+  });
+
+  it("keeps the values of a piped enum", () => {
+    const protocol = z
+      .string()
+      .transform((value) => value.trim().toUpperCase())
+      .pipe(z.enum(["V3", "V4"]));
+    const schema = pluginSchema(z.object({ protocol }));
+    expect(schema.properties.protocol).toMatchObject({ type: "string", enum: ["V3", "V4"] });
+  });
+
+  it("keeps a piped field with no default required", () => {
+    const schema = pluginSchema(z.object({ value: z.string().optional().pipe(z.string()) }));
+    expect(schema.required).toEqual(["value"]);
+  });
+
+  it("keeps a field whose default is only an annotation required", () => {
+    const schema = pluginSchema(z.object({ value: z.string().meta({ default: "sample" }) }));
+    expect(schema.required).toEqual(["value"]);
+  });
+
+  it("keeps a prefaulted field required, because its value is still validated", () => {
+    const schema = pluginSchema(z.object({ value: z.string().min(1).prefault("") }));
+    expect(schema.required).toEqual(["value"]);
+  });
+
+  it("keeps a defaulted field with its own check required", () => {
+    const schema = pluginSchema(
+      z.object({
+        value: z
+          .string()
+          .default("sample")
+          .refine((v) => v !== "sample"),
+      }),
+    );
+    expect(schema.required).toEqual(["value"]);
+  });
+
+  it("keeps a caught field required", () => {
+    const schema = pluginSchema(z.object({ value: z.string().catch("sample") }));
+    expect(schema.required).toEqual(["value"]);
+  });
+
+  it("keeps a caught field required when its inner parser throws on omission", () => {
+    const value = z
+      .preprocess((v) => {
+        if (v === undefined)
+          throw new UsageError("missing_option", "missing required option --value");
+        return v;
+      }, z.string())
+      .catch("sample");
+    const schema = pluginSchema(z.object({ value }), "neutral");
+    expect(schema.required).toEqual(["value"]);
+  });
+
+  it("keeps unknown properties refused, in the catalog and in a command's own schema", () => {
+    const reg = coreRegistry();
+    expect(entry(catalogOf(reg), "account.history").inputSchema.additionalProperties).toBe(false);
+    const stream = makeStream();
+    new HelpService(reg, stream, "0.0.0").handleMeta(["account", "history", "--json-schema"]);
+    const own = JSON.parse(stream.last!);
+    expect(own.additionalProperties).toBe(false);
+    expect(own.required).toEqual(["address"]);
+  });
+
+  it("names positionals in argv order, with the help usage line", () => {
+    const reg = coreRegistry();
+    const add = entry(catalogOf(reg), "contact.add");
+    expect(add.usage).toBe("wallet-cli contact add <name> <address> [options]");
+    expect(add.positionals).toEqual(["name", "address"]);
+    const stream = makeStream();
+    new HelpService(reg, stream, "0.0.0").handleMeta(["contact", "add", "--help"]);
+    expect(stream.last).toContain(`  ${add.usage}\n`);
+    expect(entry(catalogOf(reg), "account.history")).not.toHaveProperty("positionals");
+  });
+
+  it("renders an optional positional as [<name>]", () => {
+    const reg = new CommandRegistry();
+    reg.addChain(
+      {
+        ...chainSpec(["block"], { number: z.string().optional() }),
+        positionals: [{ field: "number" }],
+      },
+      "tron",
+      { run: async () => ({}) },
+    );
+    const block = entry(catalogOf(reg), "block");
+    expect(block.usage).toBe("wallet-cli block [<number>] [options]");
+    expect(block.positionals).toEqual(["number"]);
   });
 });
