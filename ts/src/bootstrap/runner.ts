@@ -53,9 +53,15 @@ async function loadInstalledPlugins(
   const listing =
     commandPathOf(tokens, (path) => path.length === 2 && path.join(" ") === "plugin list") !==
     undefined;
+  const schema = tokens.includes("--json-schema");
+  // `plugin list` reports each plugin's state and reason itself.
+  const warn =
+    listing && !schema
+      ? () => {}
+      : (message: string) => runtime.streams.diagnostic("warn", message);
   await runtime.plugins.load(
-    { all: tokens.includes("--json-schema") || listing, ...(word === undefined ? {} : { word }) },
-    (message) => runtime.streams.diagnostic("warn", message),
+    { all: schema || listing, ...(word === undefined ? {} : { word }) },
+    warn,
   );
   runtime.registerCapabilities();
   const owner = word === undefined ? undefined : runtime.plugins.owner(word);
