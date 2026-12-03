@@ -13,7 +13,12 @@ import type {
   TronHistoryReader,
 } from "../../ports/chain/tron/tron-history-reader.js";
 import type { PriceProvider } from "../../ports/price-provider.js";
-import { holding, portfolioTotal, unavailableHolding } from "../portfolio-holdings.js";
+import {
+  holding,
+  portfolioTotal,
+  unavailableHolding,
+  unavailableReason,
+} from "../portfolio-holdings.js";
 import type { TokenRepository } from "../../ports/token-repository.js";
 import type { TxPipeline } from "../../services/pipeline/index.js";
 import {
@@ -219,10 +224,9 @@ export class TronAccountService {
             : gateway.getTrc20Balance(token.id, address)
           )
             .then((raw) => ({ raw }) as const)
-            // Downstream errors may contain endpoint credentials.
             .catch((error: unknown) => {
               if (endedByDeadline(error, scope.deadline)) throw error;
-              return { unavailable: true } as const;
+              return { unavailable: true, reason: unavailableReason(error) } as const;
             }),
         ),
       ),
@@ -253,7 +257,7 @@ export class TronAccountService {
         const result = tokenBalances[index]!;
         const extra = { id: token.id, name: token.name, source: token.source };
         if ("unavailable" in result) {
-          return unavailableHolding(token.kind, token.symbol, token.decimals, extra);
+          return unavailableHolding(token.kind, token.symbol, token.decimals, result.reason, extra);
         }
         return holding(
           token.kind,

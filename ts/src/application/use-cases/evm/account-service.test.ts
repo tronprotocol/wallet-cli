@@ -6,6 +6,7 @@ import type { NetworkDescriptor } from "../../../domain/types/index.js";
 import type { TokenRepository } from "../../ports/token-repository.js";
 import type { PriceProvider } from "../../ports/price-provider.js";
 import { CommandDeadline } from "../../services/command-deadline.js";
+import { ChainError } from "../../../domain/errors/index.js";
 
 const scope: AccountScope = {
   deadline: new CommandDeadline(0),
@@ -159,6 +160,23 @@ describe("EvmAccountService.portfolio", () => {
     });
     expect(out.holdings[0]!.valueUsd).toBe(1500);
     expect(out.totalValueUsd).toBe(1500);
+  });
+
+  it("reports the code of a classified token read error as the row's reason", async () => {
+    const out = await portfolioService({
+      balances: {
+        [USDT]: new ChainError("provider_rate_limited", "eth_call rate limit exceeded", {
+          httpStatus: 429,
+        }),
+      },
+    }).portfolio(scope, net);
+
+    expect(out.holdings[1]).toMatchObject({
+      symbol: "USDT",
+      balanceUnavailable: true,
+      reason: "provider_rate_limited",
+    });
+    expect(JSON.stringify(out.holdings[1])).not.toContain("rate limit exceeded");
   });
 
   it("reports a stable reason when the price provider fails, and still lists balances", async () => {

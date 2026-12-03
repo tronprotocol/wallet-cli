@@ -2,7 +2,12 @@ import { endedByDeadline, requestDispatchCheck } from "../../services/command-de
 import type { EffectiveTokenEntry, NetworkDescriptor } from "../../../domain/types/index.js";
 import type { TokenRepository } from "../../ports/token-repository.js";
 import type { PriceProvider } from "../../ports/price-provider.js";
-import { holding, portfolioTotal, unavailableHolding } from "../portfolio-holdings.js";
+import {
+  holding,
+  portfolioTotal,
+  unavailableHolding,
+  unavailableReason,
+} from "../portfolio-holdings.js";
 import { FAMILIES } from "../../../domain/family/index.js";
 import type { AccountScope } from "../../contracts/execution-scope.js";
 import type { ChainGatewayProvider } from "../../ports/chain/gateway-provider.js";
@@ -25,10 +30,9 @@ export class EvmAccountService {
           gateway
             .getErc20Balance(token.id, address)
             .then((raw) => ({ raw }) as const)
-            // Raw errors may expose endpoint credentials; report only a stable reason.
             .catch((error: unknown) => {
               if (endedByDeadline(error, scope.deadline)) throw error;
-              return { unavailable: true } as const;
+              return { unavailable: true, reason: unavailableReason(error) } as const;
             }),
         ),
       ),
@@ -57,7 +61,7 @@ export class EvmAccountService {
         const result = balances[index]!;
         const extra = { id: token.id, name: token.name, source: token.source };
         return "unavailable" in result
-          ? unavailableHolding(token.kind, token.symbol, token.decimals, extra)
+          ? unavailableHolding(token.kind, token.symbol, token.decimals, result.reason, extra)
           : holding(
               token.kind,
               token.symbol,
