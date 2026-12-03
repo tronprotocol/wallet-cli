@@ -147,6 +147,11 @@ function throwIfReverted(response: unknown): void {
   );
 }
 
+// One request start per second; TronGrid answers faster callers with HTTP 429.
+export function tronRequestPacer(): RequestPacer {
+  return new RequestPacer({ minIntervalMs: 1000, maxInFlight: 2 });
+}
+
 interface AxiosSignalConfig {
   signal?: AbortSignal;
 }
@@ -167,13 +172,15 @@ export class TronRpcClient implements TronGateway, Broadcaster {
   readonly #transport: HttpTransport;
   readonly #broadcastGuard: BroadcastGuard;
   // Share one request budget across this client's raw HTTP and TronWeb providers.
-  readonly #pacer = new RequestPacer({ minIntervalMs: 400, maxInFlight: 2 });
+  readonly #pacer: RequestPacer;
   readonly #pacedProviders = new WeakSet<object>();
   constructor(
     fullHostOrConfig: string | NetworkDescriptor | HttpEndpointConfig,
     transport?: HttpTransport,
     guard: BroadcastGuard = UNWIRED_BROADCAST_GUARD,
+    pacer: RequestPacer = tronRequestPacer(),
   ) {
+    this.#pacer = pacer;
     let config: HttpEndpointConfig;
     try {
       config =

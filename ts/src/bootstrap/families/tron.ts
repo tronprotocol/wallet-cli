@@ -1,7 +1,9 @@
 import { processBroadcastGuard } from "../../application/services/broadcast-guard.js";
 import { FAMILIES } from "../../domain/family/index.js";
 import { tronSignStrategy } from "../../adapters/outbound/chain/tron/signing-strategy.js";
-import { TronRpcClient } from "../../adapters/outbound/chain/tron/tron.js";
+import { TronRpcClient, tronRequestPacer } from "../../adapters/outbound/chain/tron/tron.js";
+import type { RequestPacer } from "../../adapters/outbound/http/request-pacer.js";
+import type { NetworkDescriptor } from "../../domain/types/index.js";
 import { TronGridHistoryReader } from "../../adapters/outbound/chain/tron/history-reader.js";
 import { blockSpec, blockTronBinding } from "../../adapters/inbound/cli/commands/block.js";
 import {
@@ -154,10 +156,19 @@ import type { FamilyPlugin } from "./types.js";
 import type { TronLinkCollaborationPort } from "../../application/ports/tronlink-collaboration.js";
 import type { RecipientResolver } from "../../application/services/recipient-resolver.js";
 
+// The node client and the history reader of one network share one pacer per process.
+const tronPacers = new Map<string, RequestPacer>();
+function tronPacer(network: NetworkDescriptor): RequestPacer {
+  const pacer = tronPacers.get(network.id) ?? tronRequestPacer();
+  tronPacers.set(network.id, pacer);
+  return pacer;
+}
+
 export const tronFamily: FamilyPlugin<"tron"> = {
   meta: FAMILIES.tron,
   signStrategy: tronSignStrategy,
-  createGateway: (network) => new TronRpcClient(network, undefined, processBroadcastGuard),
+  createGateway: (network) =>
+    new TronRpcClient(network, undefined, processBroadcastGuard, tronPacer(network)),
 };
 
 export interface TronChainCommandDependencies {
@@ -181,7 +192,7 @@ export function registerTronChainCommands(
 ): void {
   const account = new TronAccountService(
     deps.gateways,
-    new TronGridHistoryReader(),
+    new TronGridHistoryReader(tronPacer),
     deps.tokens,
     deps.prices,
     deps.transactions,
