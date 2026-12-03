@@ -5,7 +5,7 @@ import { WalletFormatters } from "./wallet.js";
 import { AccountFormatters } from "./account.js";
 import { AssetFormatters } from "./asset.js";
 import { ExchangeFormatters } from "./exchange.js";
-import { TxFormatters } from "./tx.js";
+import { CoreTxFormatters } from "./tx.js";
 import { StakeFormatters } from "./stake.js";
 import { VoteFormatters } from "./vote.js";
 import { RewardFormatters } from "./reward.js";
@@ -25,7 +25,7 @@ export const TextFormatters = {
   ...AccountFormatters,
   ...AssetFormatters,
   ...ExchangeFormatters,
-  ...TxFormatters,
+  ...CoreTxFormatters,
   ...StakeFormatters,
   ...VoteFormatters,
   ...RewardFormatters,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TxFormatters } from "./tx.js";
+import { CoreTxFormatters, TxFormatters } from "./tx.js";
 import type { TxReceiptView } from "../../../../domain/types/index.js";
 
 const ctx = { net: { id: "tron:3448148188", family: "tron", nativeSymbol: "TRX" } } as never;
@@ -52,8 +52,17 @@ describe("build-only and sign-only receipts end with the full hex", () => {
     hex: HEX,
   } as never as TxReceiptView;
 
+  const core = (receipt: TxReceiptView) => CoreTxFormatters.txReceipt(receipt, ctx);
+
+  it.each(["build-only", "sign-only"] as const)(
+    "the plugin SDK's TxFormatters.txReceipt still returns the bare hex for %s",
+    (mode) => {
+      expect(render({ ...tronSend, mode })).toBe(HEX);
+    },
+  );
+
   it("TRON tx send --sign-only", () => {
-    expect(render({ ...tronSend, mode: "sign-only", txId: TXID, signed: {} as never })).toBe(
+    expect(core({ ...tronSend, mode: "sign-only", txId: TXID, signed: {} as never })).toBe(
       [
         "✅ Signed tx send",
         "  To      TEipRV1LSaXpEw3oZPEM89k9vbbWEA7ouZ",
@@ -66,7 +75,7 @@ describe("build-only and sign-only receipts end with the full hex", () => {
   });
 
   it("TRON tx send --build-only has no TxID row", () => {
-    expect(render({ ...tronSend, mode: "build-only", tx: {} as never })).toBe(
+    expect(core({ ...tronSend, mode: "build-only", tx: {} as never })).toBe(
       [
         "⏳ Built tx send (unsigned)",
         "  To      TEipRV1LSaXpEw3oZPEM89k9vbbWEA7ouZ",
@@ -78,7 +87,7 @@ describe("build-only and sign-only receipts end with the full hex", () => {
   });
 
   it.each(["build-only", "sign-only"] as const)("EVM tx send --%s", (mode) => {
-    const out = TxFormatters.txReceipt(
+    const out = CoreTxFormatters.txReceipt(
       { ...evmSend, mode, ...(mode === "sign-only" ? { txId: "0xabc", signed: {} } : {}) } as never,
       evmCtx,
     );

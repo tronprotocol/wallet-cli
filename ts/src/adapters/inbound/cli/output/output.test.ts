@@ -6,6 +6,7 @@ import { commandId } from "../command-id.js";
 import type { NetworkDescriptor } from "../../../../domain/types/index.js";
 import type { CommandDefinition, TextFormatter } from "../contracts/index.js";
 import { renderGenericText, TextFormatters } from "../render/index.js";
+import { TxFormatters as SdkTxFormatters } from "../../../../plugin-sdk/cli.js";
 
 function capture(output: "text" | "json") {
   const out: string[] = [];
@@ -374,10 +375,9 @@ describe("text output of build-only and sign-only results", () => {
   const HEX = "0a85010a0290dd220867b87615672cb86e";
   const txReceipt = TextFormatters.txReceipt as TextFormatter;
   const data = { kind: "send", mode: "sign-only", hex: HEX, txId: "abc", signed: {} };
-  const send = (terminal: boolean, plugin = false) => {
+  const send = (terminal: boolean) => {
     const { sm } = capture("text");
     const f = createOutputFormatter("text", sm, 0, terminal);
-    if (plugin) f.attribute({ name: "probe", version: "1.0.0" });
     return f.success("tx.send", net, data, txReceipt);
   };
 
@@ -399,7 +399,31 @@ describe("text output of build-only and sign-only results", () => {
     ).toBe(HEX);
   });
 
-  it("leaves a plugin command's text as its formatter returns it", () => {
-    expect(send(false, true)).toBe(send(true));
+  const plugin = (terminal: boolean, value: unknown, formatText: TextFormatter) => {
+    const f = createOutputFormatter("text", capture("text").sm, 0, terminal);
+    f.attribute({ name: "probe", version: "1.0.0" });
+    return f.success("probe.write", net, value, formatText);
+  };
+
+  it.each([true, false])("leaves a plugin's own receipt as it is (terminal: %s)", (terminal) => {
+    const built = { kind: "send", mode: "build-only", hex: HEX };
+    expect(plugin(terminal, built, () => "⏳ Built probe write")).toBe("⏳ Built probe write");
   });
+
+  it.each([
+    ["build-only", true],
+    ["build-only", false],
+    ["sign-only", true],
+    ["sign-only", false],
+  ] as const)(
+    "a plugin that delegates to the SDK's TxFormatters.txReceipt prints the bare hex (%s, terminal: %s)",
+    (mode, terminal) => {
+      const value = { kind: "contract-send", mode, hex: HEX, txId: "abc", signed: {} };
+      const delegate = ((v, ctx) =>
+        SdkTxFormatters.txReceipt(v as never, ctx, [
+          ["URI", "https://example.com"],
+        ])) as TextFormatter;
+      expect(plugin(terminal, value, delegate)).toBe(HEX);
+    },
+  );
 });

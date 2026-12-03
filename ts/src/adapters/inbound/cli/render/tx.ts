@@ -25,9 +25,10 @@ import { type Pair, asObj, query, receipt, ok, fail, pending, unknown } from "./
 import { FAMILY_RENDER, renderFamily, renderSymbol } from "./family.js";
 
 export const TxFormatters = {
-  // `rows` are a caller's own detail rows, shown after the receipt's detail rows.
+  // `rows` are a caller's own detail rows, shown after the receipt's detail rows. A build-only or
+  // sign-only result with hex renders as the bare hex: plugin commands redirect it into a file.
   txReceipt: ((r, ctx?: TextRenderContext, rows: Pair[] = []) =>
-    renderTxReceipt(r, ctx, rows)) satisfies TextFormatter<TxReceiptView>,
+    renderTxReceipt(r, ctx, rows, false)) satisfies TextFormatter<TxReceiptView>,
   txStatus: ((r) => {
     const status = {
       confirmed: `confirmed ${ok()}`,
@@ -47,10 +48,19 @@ export const TxFormatters = {
   }) satisfies TextFormatter<TxInfoView>,
 };
 
+// Core commands show a receipt for build-only and sign-only results; the output formatter prints the
+// bare hex instead when stdout is not a terminal.
+export const CoreTxFormatters = {
+  ...TxFormatters,
+  txReceipt: ((r, ctx?: TextRenderContext, rows: Pair[] = []) =>
+    renderTxReceipt(r, ctx, rows, true)) satisfies TextFormatter<TxReceiptView>,
+};
+
 function renderTxReceipt(
   r: TxReceiptView,
   ctx: TextRenderContext | undefined,
   rows: Pair[],
+  artifactReceipt: boolean,
 ): string {
   const family = renderFamily(ctx);
   const symbol = renderSymbol(ctx);
@@ -69,6 +79,7 @@ function renderTxReceipt(
     return r.checks?.length ? `${body}\n\n${renderChecks(r.checks)}` : body;
   }
   if ((r.mode === "build-only" || r.mode === "sign-only") && r.hex) {
+    if (!artifactReceipt) return r.hex;
     const signed = r.mode === "sign-only";
     return receipt(
       signed ? ok() : pending(),
