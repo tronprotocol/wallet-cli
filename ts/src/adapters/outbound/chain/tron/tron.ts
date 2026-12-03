@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { decodeReceivedAmount } from "./received-amount.js";
 import { providers, TronWeb, utils as tronUtils } from "tronweb";
 import type { Types } from "tronweb";
@@ -150,6 +151,17 @@ interface AxiosSignalConfig {
   signal?: AbortSignal;
 }
 
+// TronWeb rethrows provider errors as plain text, so a TronWeb request records its HTTP 429 here
+// for the port call that sent it.
+const rateLimitScope = new AsyncLocalStorage<{ limited: boolean }>();
+
+function rateLimitError(label: string, details: { txId?: string } = {}): ChainError {
+  return new ChainError("provider_rate_limited", `TRON ${label} rate limit exceeded`, {
+    httpStatus: 429,
+    ...details,
+  });
+}
+
 export class TronRpcClient implements TronGateway, Broadcaster {
   #tw: InstanceType<typeof TronWeb>;
   readonly #transport: HttpTransport;
@@ -243,7 +255,12 @@ export class TronRpcClient implements TronGateway, Broadcaster {
       const request = provider.request.bind(provider);
       provider.request = ((...args: Parameters<typeof request>) =>
         this.#pacer.run(async () => {
-          const response = await request(...args);
+          const response = await request(...args).catch((e: unknown) => {
+            const status = (e as { response?: { status?: unknown } } | null)?.response?.status;
+            const scope = rateLimitScope.getStore();
+            if (status === 429 && scope) scope.limited = true;
+            throw e;
+          });
           // Classify a revert before TronWeb throws result.message as a plain Error.
           if (String(args[0]).endsWith("/triggerconstantcontract")) throwIfReverted(response);
           return response;
@@ -261,7 +278,11 @@ export class TronRpcClient implements TronGateway, Broadcaster {
     try {
       res = await withDispatchCheck(check, () =>
         untilAborted(
-          this.#tw.trx.sendRawTransaction(signed as unknown as Types.SignedTransaction),
+          this.#rateLimited(
+            "broadcast",
+            () => this.#tw.trx.sendRawTransaction(signed as unknown as Types.SignedTransaction),
+            "txID" in signed ? { txId: signed.txID } : {},
+          ),
           "TRON broadcast",
         ),
       );
@@ -478,7 +499,11 @@ export class TronRpcClient implements TronGateway, Broadcaster {
     const hex = normalizeTransactionHex(input);
     const { txID } = decodeTransactionHex(hex);
     const response = await withDispatchCheck(check, () =>
-      this.#wrap("broadcast hex", () => this.#tw.trx.sendHexTransaction(hex)),
+      this.#wrap("broadcast hex", () =>
+        this.#rateLimited("broadcast hex", () => this.#tw.trx.sendHexTransaction(hex), {
+          txId: txID,
+        }),
+      ),
     );
     return broadcastResult(response, txID);
   }
@@ -574,9 +599,28 @@ export class TronRpcClient implements TronGateway, Broadcaster {
   #wrap<T>(label: string, fn: () => Promise<T>): Promise<T> {
     return untilAborted(this.#guard(label, fn), `TRON ${label}`);
   }
+  // Maps a recorded TronWeb HTTP 429 to provider_rate_limited; classified errors keep their code.
+  async #rateLimited<T>(
+    label: string,
+    fn: () => Promise<T>,
+    details: { txId?: string } = {},
+  ): Promise<T> {
+    const scope = { limited: false };
+    try {
+      return await rateLimitScope.run(scope, fn);
+    } catch (e) {
+      if (
+        scope.limited &&
+        !(e instanceof ChainError || e instanceof UsageError || e instanceof TransportError) &&
+        !(e instanceof DeadlineExpiredError)
+      )
+        throw rateLimitError(label, details);
+      throw e;
+    }
+  }
   async #guard<T>(label: string, fn: () => Promise<T>): Promise<T> {
     try {
-      return await fn();
+      return await this.#rateLimited(label, fn);
     } catch (e) {
       if (
         e instanceof ChainError ||
@@ -589,6 +633,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
         if (e.kind === "timeout") {
           throw new ChainError("timeout", `TRON ${label} timed out`);
         }
+        if (e.status === 429) throw rateLimitError(label);
         throw new TransportError("rpc_error", `TRON ${label} failed: ${httpTransportFailure(e)}`);
       }
       throw new TransportError(

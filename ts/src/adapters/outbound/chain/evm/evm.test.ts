@@ -117,7 +117,7 @@ describe("EvmRpcClient.getNativeBalance", () => {
   it("surfaces a non-200 response as rpc_error", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: false, status: 429, text: async () => "" })),
+      vi.fn(async () => ({ ok: false, status: 503, text: async () => "" })),
     );
 
     await expect(
@@ -125,6 +125,23 @@ describe("EvmRpcClient.getNativeBalance", () => {
         ADDR,
       ),
     ).rejects.toMatchObject({ code: "rpc_error" });
+  });
+
+  it("surfaces HTTP 429 as provider_rate_limited", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, status: 429, text: async () => "" })),
+    );
+
+    await expect(
+      new EvmRpcClient("https://node.example", undefined, processBroadcastGuard).getNativeBalance(
+        ADDR,
+      ),
+    ).rejects.toMatchObject({
+      code: "provider_rate_limited",
+      message: "eth_getBalance rate limit exceeded",
+      details: { httpStatus: 429 },
+    });
   });
 
   it("surfaces malformed JSON as rpc_error", async () => {

@@ -272,6 +272,11 @@ export class EvmRpcClient implements EvmGateway {
       if (e instanceof HttpTransportError && e.kind === "timeout") {
         throw new ChainError("timeout", `${method} timed out`);
       }
+      if (e instanceof HttpTransportError && e.status === 429) {
+        throw new ChainError("provider_rate_limited", `${method} rate limit exceeded`, {
+          httpStatus: 429,
+        });
+      }
       const failure =
         e instanceof HttpTransportError ? httpTransportFailure(e) : "network request failed";
       throw new ChainError("rpc_error", `${method} failed: ${failure}`);
