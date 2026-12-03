@@ -84,15 +84,14 @@ function renderGovernanceReceipt(data: Obj, ctx: TextRenderContext): string {
     fields.push(["Fee", estimateFee(data)]);
     return appendChanges(receipt(pending(), `Dry run ${label}`, fields), data);
   }
-  // Emit bare artifact hex so build-only and sign-only output can be piped.
   if (mode === "build-only") {
-    if (data.hex) return String(data.hex);
+    if (data.hex) fields.push(["Fee", estimateFee(data)], ["Hex", String(data.hex)]);
     return appendChanges(receipt(ok(), `Built unsigned ${label}`, fields), data);
   }
   if (mode === "sign-only") {
-    if (data.hex) return String(data.hex);
     fields.push(["TxID", String(data.txId ?? "")]);
-    fields.push(["Signed", signedSummary(data.signed)]);
+    if (data.hex) fields.push(["Fee", estimateFee(data)], ["Hex", String(data.hex)]);
+    else fields.push(["Signed", signedSummary(data.signed)]);
     return appendChanges(receipt(ok(), `Signed ${label}`, fields), data);
   }
 

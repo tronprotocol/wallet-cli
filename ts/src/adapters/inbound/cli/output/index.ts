@@ -46,6 +46,10 @@ abstract class BaseOutputFormatter {
     this.#plugin = { name: plugin.name, version: plugin.version };
   }
 
+  protected get pluginServed(): boolean {
+    return this.#plugin !== undefined;
+  }
+
   protected meta() {
     return {
       durationMs: Date.now() - this.startedAt,
@@ -135,6 +139,14 @@ function extractPagination(data: unknown): { data: unknown; pagination?: Paginat
 class HumanOutputFormatter extends BaseOutputFormatter implements OutputFormatter {
   readonly format = "text";
 
+  constructor(
+    streams: StreamManager,
+    startedAt: number,
+    private readonly stdoutIsTerminal: boolean,
+  ) {
+    super(streams, startedAt);
+  }
+
   // Sanitize text frames against terminal injection; JSON retains raw values.
   success(
     command: string,
@@ -144,6 +156,9 @@ class HumanOutputFormatter extends BaseOutputFormatter implements OutputFormatte
     accountLabel?: string,
   ): string {
     const env = OutputEnvelope.success(command, net, data, this.meta());
+    // Redirected build-only and sign-only output of core commands is the bare hex, so `> tx.hex` writes a usable file.
+    const hex = this.stdoutIsTerminal || this.pluginServed ? undefined : artifactHex(env.data);
+    if (hex !== undefined) return sanitizeText(hex);
     const custom = formatText?.(env.data, { command: env.command, net, accountLabel });
     return sanitizeText(custom ?? renderGenericText(env.command, net, env.data));
   }
@@ -164,10 +179,19 @@ export function createOutputFormatter(
   output: OutputMode,
   streams: StreamManager,
   startedAt: number,
+  stdoutIsTerminal = false,
 ): OutputFormatter {
   return output === "json"
     ? new JsonOutputFormatter(streams, startedAt)
-    : new HumanOutputFormatter(streams, startedAt);
+    : new HumanOutputFormatter(streams, startedAt, stdoutIsTerminal);
+}
+
+function artifactHex(data: unknown): string | undefined {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+  const { mode, hex } = data as Record<string, unknown>;
+  return (mode === "build-only" || mode === "sign-only") && typeof hex === "string" && hex !== ""
+    ? hex
+    : undefined;
 }
 
 function renderEvent(e: ProgressEvent): string {

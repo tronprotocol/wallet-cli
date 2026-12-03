@@ -4,7 +4,7 @@ import { StreamManager } from "../stream/index.js";
 import { UsageError } from "../../../../domain/errors/index.js";
 import { commandId } from "../command-id.js";
 import type { NetworkDescriptor } from "../../../../domain/types/index.js";
-import type { CommandDefinition } from "../contracts/index.js";
+import type { CommandDefinition, TextFormatter } from "../contracts/index.js";
 import { renderGenericText, TextFormatters } from "../render/index.js";
 
 function capture(output: "text" | "json") {
@@ -367,5 +367,39 @@ describe("meta.plugin", () => {
     });
     f.error(new UsageError("invalid_value", "bad"), { commandId: "qaprobe.read" });
     expect(JSON.parse(out.at(-1)!).meta.plugin).toEqual({ name: "qaprobe", version: "1.0.0" });
+  });
+});
+
+describe("text output of build-only and sign-only results", () => {
+  const HEX = "0a85010a0290dd220867b87615672cb86e";
+  const txReceipt = TextFormatters.txReceipt as TextFormatter;
+  const data = { kind: "send", mode: "sign-only", hex: HEX, txId: "abc", signed: {} };
+  const send = (terminal: boolean, plugin = false) => {
+    const { sm } = capture("text");
+    const f = createOutputFormatter("text", sm, 0, terminal);
+    if (plugin) f.attribute({ name: "probe", version: "1.0.0" });
+    return f.success("tx.send", net, data, txReceipt);
+  };
+
+  it("prints the receipt on a terminal", () => {
+    const text = send(true);
+    expect(text.split("\n")[0]).toBe("✅ Signed tx send");
+    expect(text.split("\n").at(-1)).toBe(`  Hex   ${HEX}`);
+  });
+
+  it("prints only the hex when stdout is not a terminal", () => {
+    expect(send(false)).toBe(HEX);
+    expect(
+      createOutputFormatter("text", capture("text").sm, 0, false).success(
+        "tx.send",
+        net,
+        { kind: "send", mode: "build-only", hex: HEX },
+        txReceipt,
+      ),
+    ).toBe(HEX);
+  });
+
+  it("leaves a plugin command's text as its formatter returns it", () => {
+    expect(send(false, true)).toBe(send(true));
   });
 });

@@ -129,7 +129,12 @@ export function composeCliRuntime(options: BootstrapOptions) {
   );
   // What plugins add to this table belongs to this runtime only.
   const errorCodes = new ErrorCodeTable();
-  const formatter = createOutputFormatter(output, streams, options.startedAt);
+  const formatter = createOutputFormatter(
+    output,
+    streams,
+    options.startedAt,
+    process.stdout.isTTY === true,
+  );
 
   const store = new AtomicFileStore(deadline);
   const configService = new ConfigService(

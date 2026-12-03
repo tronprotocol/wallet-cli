@@ -68,17 +68,28 @@ function renderTxReceipt(
     // Show skipped pre-broadcast checks; an unperformed check proves nothing.
     return r.checks?.length ? `${body}\n\n${renderChecks(r.checks)}` : body;
   }
-  if (r.mode === "build-only") {
-    return (
-      r.hex ??
-      receipt(pending(), `Built ${actionLabel(r.kind)}`, [
-        ["Fee", formatFee(r.fee, family, symbol)],
-        ["Tx", summarizeTx(r.tx)],
-      ])
+  if ((r.mode === "build-only" || r.mode === "sign-only") && r.hex) {
+    const signed = r.mode === "sign-only";
+    return receipt(
+      signed ? ok() : pending(),
+      signed ? `Signed ${actionLabel(r.kind)}` : `Built ${actionLabel(r.kind)} (unsigned)`,
+      [
+        ...receiptRows(r),
+        ["Amount", r.kind === "send" ? receiptAmount(r, family, symbol) : ""],
+        ...rows,
+        ["Fee", r.fee && r.multiSignFeeSun === undefined ? formatFee(r.fee, family, symbol) : ""],
+        ["TxID", String(r.txId ?? "")],
+        ["Hex", r.hex],
+      ],
     );
   }
+  if (r.mode === "build-only") {
+    return receipt(pending(), `Built ${actionLabel(r.kind)}`, [
+      ["Fee", formatFee(r.fee, family, symbol)],
+      ["Tx", summarizeTx(r.tx)],
+    ]);
+  }
   if (r.mode === "sign-only") {
-    if (r.hex) return r.hex;
     return receipt(ok(), `Signed ${actionLabel(r.kind)}`, [
       ["Address", r.address ?? ""],
       ["TxID", String(r.txId ?? "")],
