@@ -4,7 +4,7 @@ import type {
 } from "../../../../domain/types/index.js";
 import type { TextFormatter, TextRenderContext } from "../contracts/index.js";
 import { formatInt, formatSun } from "./scalars.js";
-import { fail, ok, pending, receipt, type Pair } from "./layout.js";
+import { fail, lastRowAfter, ok, pending, receipt, type Pair } from "./layout.js";
 
 function operationLines(labels: string[]): string[] {
   const lines: string[] = [];
@@ -83,7 +83,9 @@ function updateReceipt(value: any): string {
             : value.stage === "confirmed"
               ? receipt(ok(), "Permissions updated", pairs)
               : receipt(pending(), "Permission update submitted", pairs);
-  return value.permissions ? `${header}\n\n${renderPermissions(value.permissions)}` : header;
+  if (!value.permissions) return header;
+  const cards = `\n\n${renderPermissions(value.permissions)}`;
+  return value.hex ? lastRowAfter(header, (head) => `${head}${cards}\n`) : `${header}${cards}`;
 }
 
 export const PermissionFormatters = {

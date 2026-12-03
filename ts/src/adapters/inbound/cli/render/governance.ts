@@ -1,6 +1,6 @@
 import { structuredText } from "./structured.js";
 import type { TextFormatter, TextRenderContext } from "../contracts/index.js";
-import { asObj, ok, pending, receipt, titled } from "./layout.js";
+import { asObj, lastRowAfter, ok, pending, receipt, titled } from "./layout.js";
 import { formatInt, formatSun } from "./scalars.js";
 
 type Obj = Record<string, unknown>;
@@ -84,15 +84,21 @@ function renderGovernanceReceipt(data: Obj, ctx: TextRenderContext): string {
     fields.push(["Fee", estimateFee(data)]);
     return appendChanges(receipt(pending(), `Dry run ${label}`, fields), data);
   }
-  if (mode === "build-only") {
-    if (data.hex) fields.push(["Fee", estimateFee(data)], ["Hex", String(data.hex)]);
-    return appendChanges(receipt(ok(), `Built unsigned ${label}`, fields), data);
-  }
-  if (mode === "sign-only") {
-    fields.push(["TxID", String(data.txId ?? "")]);
-    if (data.hex) fields.push(["Fee", estimateFee(data)], ["Hex", String(data.hex)]);
-    else fields.push(["Signed", signedSummary(data.signed)]);
-    return appendChanges(receipt(ok(), `Signed ${label}`, fields), data);
+  if (mode === "build-only" || mode === "sign-only") {
+    const signed = mode === "sign-only";
+    if (signed) fields.push(["TxID", String(data.txId ?? "")]);
+    if (!data.hex) {
+      if (signed) fields.push(["Signed", signedSummary(data.signed)]);
+      return appendChanges(
+        receipt(ok(), `${signed ? "Signed" : "Built unsigned"} ${label}`, fields),
+        data,
+      );
+    }
+    fields.push(["Fee", estimateFee(data)], ["Hex", String(data.hex)]);
+    return lastRowAfter(
+      receipt(ok(), `${signed ? "Signed" : "Built unsigned"} ${label}`, fields),
+      (head) => appendChanges(head, data),
+    );
   }
 
   fields.push(["TxID", String(data.txId ?? data.hash ?? "")]);
