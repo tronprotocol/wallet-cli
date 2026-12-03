@@ -95,7 +95,9 @@ The node accepted the connection but rejected the request — a TRON API call, o
 - *Insufficient balance / bandwidth / energy*: fund the account, or stake for resources (`stake freeze`) — see [Networks](concepts/networks.md) for how resources work; on Nile use the faucet.
 - *TRC20 send reverting* (`execution_reverted`, "TRON constant call reverted"): work through it in this order — (1) the recipient or the contract address is wrong; (2) only once that is ruled out, consider raising `--fee-limit` (default 100000000 SUN) — it only lets a genuinely expensive call through. A token balance too low for the amount fails before this, with `insufficient_token_balance`: check it with `token balance --contract <address>`, and remember a TRX faucet does not give you tokens.
 
-- *`Request failed with status code 429`*: the public TronGrid endpoint is rate-limiting you. Space the calls out and retry, or configure an API key with `config networks.<id>.apiKey --api-key-stdin`. (A 429 from TronLink, a service a plugin calls, or `account history` is `provider_rate_limited` instead.)
+## `provider_rate_limited` (exit 1)
+
+A node or service answered HTTP 429. From a TRON node the message is `TRON <label> rate limit exceeded`, e.g. `TRON triggerSmartContract rate limit exceeded`; the public TronGrid endpoint is rate-limiting you. Wait and retry the same command, or configure an API key with `config networks.<id>.apiKey --api-key-stdin`. The same code covers a 429 from an EVM JSON-RPC node, TronLink, `account history`, or a service a plugin calls.
 
 ## `unsupported_network_capability` (exit 2)
 
