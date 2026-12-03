@@ -10,6 +10,6 @@ export const CONFIG_DEFAULTS: {
 } = {
   defaultNetwork: "tron:728126428",
   defaultOutput: "text",
-  timeoutMs: 90_000,
+  timeoutMs: 180_000,
   pluginRegistry: "https://registry.npmjs.org",
 };

@@ -194,7 +194,7 @@ The command groups of an installed plugin are documented by the plugin. Their `-
                            an address matching several accounts that are not interchangeable
                            signers for the family being acted on is `ambiguous_account`
 --timeout <number>         deadline for the whole command, ms; 0 = no limit
-                           (default: config.timeoutMs, built-in 90000)
+                           (default: config.timeoutMs, built-in 180000)
 -v, --verbose              extra diagnostic output
 -h, --help / -V, --version
 ```

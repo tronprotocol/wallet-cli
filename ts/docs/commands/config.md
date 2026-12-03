@@ -29,7 +29,7 @@ Known keys:
 |---|---|---|---|
 | `defaultNetwork` | network id | `tron:728126428` | Network used when `--network` is omitted |
 | `defaultOutput` | `text` \| `json` | `text` | Output format when `-o` is omitted |
-| `timeoutMs` | integer ms, 0–2147483647 | `90000` | Default deadline for the whole command; `0` = no limit (`--timeout` overrides). A value in `config.yaml` outside this range is ignored and the built-in default applies |
+| `timeoutMs` | integer ms, 0–2147483647 | `180000` | Default deadline for the whole command; `0` = no limit (`--timeout` overrides). A value in `config.yaml` outside this range is ignored and the built-in default applies |
 | `pluginRegistry` | http(s) URL | `https://registry.npmjs.org` | The npm registry that [`plugin install`](plugin/install.md) and [`plugin update`](plugin/update.md) fetch packages from |
 | `tronlinkSecretId` | string | (unset) | TronLink multi-sig service secretId ([`tx multisig`](tx/multisig.md)). **Secret** — set only through `--api-key-stdin` |
 | `tronlinkSecretKey` | string | (unset) | TronLink multi-sig service secretKey. **Secret** — set only through `--api-key-stdin` |
@@ -47,7 +47,7 @@ A plugin credential is a **secret** under the same rules as the core's (below): 
 
 `networks` and `aliases` are read-only as a whole; the writable network settings are the three `networks.<id>.…` leaves. Any other sub-key is `invalid_value`, and the error names the ones that are supported.
 
-Precedence for a value that has both a flag and a config key (highest first): command-line flag > config value > built-in default — e.g. `--timeout` > config `timeoutMs` > built-in 90000.
+Precedence for a value that has both a flag and a config key (highest first): command-line flag > config value > built-in default — e.g. `--timeout` > config `timeoutMs` > built-in 180000.
 
 **Secrets are never rendered in clear text.** `tronlinkSecretId`, `tronlinkSecretKey`, `networks.<id>.apiKey` and every declared plugin credential come back as `********` from every read, and setting one echoes `value` and `input` as `"********"` too. Any other output that repeats a configured value — a result, an error from a node or service, a warning, a progress line or a log line — shows `********` in its place. In JSON output, a string holding the value keeps its other text, and a number, `true`, `false` or `null` equal to the value becomes the string `"********"`, so the output stays valid JSON.
 
@@ -72,7 +72,7 @@ wallet-cli config
 ```console
 defaultNetwork     tron:728126428
 defaultOutput      text
-timeoutMs          90000
+timeoutMs          180000
 pluginRegistry     https://registry.npmjs.org
 networks
   tron:728126428
@@ -120,7 +120,7 @@ wallet-cli config timeoutMs
 ```
 
 ```console
-timeoutMs  90000
+timeoutMs  180000
 ```
 
 ```bash

@@ -45,7 +45,7 @@ This is your best defense against address-swapping malware: what the device scre
 
 ## 3. When the device doesn't respond
 
-Device calls count against the command's `--timeout` (default 90000 ms), and a command that runs out of time fails with `error.code: "timeout"`. In order:
+Device calls count against the command's `--timeout` (default 180000 ms), and a command that runs out of time fails with `error.code: "timeout"`. In order:
 
 1. Is the Ledger unlocked and the right app open — the one the account was registered with, not the dashboard?
 2. Replug the cable; avoid USB hubs.

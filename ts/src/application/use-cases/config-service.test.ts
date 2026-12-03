@@ -5,7 +5,7 @@ import type { NetworkRegistry } from "../ports/network-registry.js";
 import type { Config } from "../../domain/types/index.js";
 import { PLUGIN_CREDENTIALS } from "../../domain/plugins/__test-support__/credentials.js";
 
-const effective = { timeoutMs: 90_000, networks: {}, credentials: new Map() } as unknown as Config;
+const effective = { timeoutMs: 180_000, networks: {}, credentials: new Map() } as unknown as Config;
 
 // A plugin credential lives in `credentials`; a core one is a field of its own.
 function configuredWith(key: string, value: string): Config {

@@ -79,7 +79,7 @@ A credential, secret, or signing-device approval was needed but none was availab
 
 ## `timeout` (exit 1)
 
-The command did not finish within `--timeout` (default 90000 ms), which covers the whole command, or a node, service or Ledger device did not answer in time.
+The command did not finish within `--timeout` (default 180000 ms), which covers the whole command, or a node, service or Ledger device did not answer in time.
 
 - Check basic connectivity to the network; if you are behind a proxy, verify the CLI's traffic actually goes through it.
 - Raise the limit: `--timeout 180000`. A `--timeout` below 2000 never submits a transaction or payment.

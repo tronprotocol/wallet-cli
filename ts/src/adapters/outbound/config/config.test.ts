@@ -559,7 +559,7 @@ describe("ConfigLoader applies the config set rules", () => {
   it.each(["-1", "0.5", ".inf", "'5000'", "2147483648"])(
     "ignores timeoutMs %s and keeps the default",
     (v) => {
-      expect(ConfigLoader.load(envWithConfig(`timeoutMs: ${v}\n`)).timeoutMs).toBe(90000);
+      expect(ConfigLoader.load(envWithConfig(`timeoutMs: ${v}\n`)).timeoutMs).toBe(180000);
     },
   );
 

@@ -29,7 +29,7 @@
       "minimum": 0,
       "maximum": 2147483647,
       "description": "deadline for the whole command, in milliseconds (0-2147483647); 0 = no limit",
-      "defaultValue": "config.timeoutMs (built-in: 90000)"
+      "defaultValue": "config.timeoutMs (built-in: 180000)"
     },
     {
       "flag": "--verbose",
