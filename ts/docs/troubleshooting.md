@@ -82,7 +82,7 @@ A credential, secret, or signing-device approval was needed but none was availab
 The command did not finish within `--timeout` (default 180000 ms), which covers the whole command, or a node, service or Ledger device did not answer in time.
 
 - Check basic connectivity to the network; if you are behind a proxy, verify the CLI's traffic actually goes through it.
-- Raise the limit: `--timeout 180000`. A `--timeout` below 2000 never submits a transaction or payment.
+- Raise the limit: `--timeout 300000`. A `--timeout` below 2000 never submits a transaction or payment.
 - A transaction that was accepted but not yet confirmed when the time runs out returns `stage: "submitted"` and a warning instead of `timeout`; check it with `tx status`.
 - Ledger: confirm the device is unlocked and the app the account was registered with (`--app tron` or `--app ethereum`) is open, then retry.
 - **If `error.details.outcome` is `"unknown"`**, the transaction, payment or service write may have taken effect. When `error.details.txId` is present, check `tx status` with that id before resending; otherwise reconcile with the command's own evidence, as its reference page describes. See [unknown outcome](machine-interface.md#unknown-outcome-errordetailsoutcome).
