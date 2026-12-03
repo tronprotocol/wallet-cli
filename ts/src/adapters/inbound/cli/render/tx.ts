@@ -78,6 +78,7 @@ function renderTxReceipt(
     // Show skipped pre-broadcast checks; an unperformed check proves nothing.
     return r.checks?.length ? `${body}\n\n${renderChecks(r.checks)}` : body;
   }
+  if (!artifactReceipt && r.mode === "build-only" && r.hex !== undefined) return r.hex;
   if ((r.mode === "build-only" || r.mode === "sign-only") && r.hex) {
     if (!artifactReceipt) return r.hex;
     const signed = r.mode === "sign-only";

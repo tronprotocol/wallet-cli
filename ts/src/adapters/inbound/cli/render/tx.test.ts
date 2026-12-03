@@ -61,6 +61,10 @@ describe("build-only and sign-only receipts end with the full hex", () => {
     },
   );
 
+  it("the plugin SDK's TxFormatters.txReceipt returns an empty build-only hex as it is", () => {
+    expect(render({ ...tronSend, mode: "build-only", hex: "" })).toBe("");
+  });
+
   it("TRON tx send --sign-only", () => {
     expect(core({ ...tronSend, mode: "sign-only", txId: TXID, signed: {} as never })).toBe(
       [
