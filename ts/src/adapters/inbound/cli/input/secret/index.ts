@@ -41,6 +41,12 @@ export class SecretResolver implements ISecretResolver {
   // Reads stdin once, before any secret is needed, when a secret is configured to come from it.
   async loadStdin(signal: AbortSignal): Promise<void> {
     if (this.#stdin !== undefined || !Object.values(this.paths).includes("-")) return;
+    // A read from a terminal would wait for Ctrl-D until the command deadline.
+    if (this.paths.password === "-" && isatty(0))
+      throw new UsageError(
+        "invalid_option",
+        "stdin is a terminal; pipe the password into --password-stdin, or omit --password-stdin where the command prompts for the password (create, import, backup, change-password)",
+      );
     if (this.paths.apiKey === "-" && isatty(0))
       this.streams.diagnostic(
         "info",
