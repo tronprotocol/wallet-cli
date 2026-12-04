@@ -412,9 +412,7 @@ describe("--dry-run bars broadcasting", () => {
       return {};
     });
 
-    await expect(
-      buildCli(shellOpts).parseAsync(["tx", "broadcast", flag]),
-    ).rejects.toMatchObject({
+    await expect(buildCli(shellOpts).parseAsync(["tx", "broadcast", flag])).rejects.toMatchObject({
       code: "dry_run_violation",
       message: expect.stringContaining("reached the signing path"),
     });
