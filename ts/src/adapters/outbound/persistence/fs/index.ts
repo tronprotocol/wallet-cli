@@ -8,7 +8,6 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   unlinkSync,
   writeFileSync,
   writeSync,
@@ -25,29 +24,68 @@ function sleepMs(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-function isStaleLock(lock: string, staleMs: number): boolean {
-  let st;
+// A lock file holds `<pid>\n<nonce>\n`; a file without a complete first line names no owner yet.
+function readLock(lock: string): string | undefined {
   try {
-    st = statSync(lock);
-  } catch {
+    return readFileSync(lock, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw e;
+  }
+}
+
+function lockOwnerPid(content: string): number | undefined {
+  const match = /^([1-9][0-9]*)\n/.exec(content);
+  return match ? Number(match[1]) : undefined;
+}
+
+function isDeadProcess(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
     return false;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ESRCH";
   }
-  const pid = parseInt(readFileSync(lock, "utf8").trim(), 10);
-  if (Number.isInteger(pid) && pid > 0) {
-    try {
-      process.kill(pid, 0);
-      return false; // Never steal a live process's lock, regardless of age.
-    } catch (e) {
-      return (e as NodeJS.ErrnoException).code === "ESRCH";
-    }
+}
+
+// Removes the lock only when its owner is dead. Only the holder of `<lock>.takeover` removes another
+// owner's lock, so between its check and its unlink nobody else can replace that lock.
+function takeOverDeadLock(lock: string, record: string): boolean {
+  const seen = readLock(lock);
+  if (seen === undefined) return true;
+  const pid = lockOwnerPid(seen);
+  if (pid === undefined || !isDeadProcess(pid)) return false;
+  const guard = `${lock}.takeover`;
+  let fd: number;
+  try {
+    fd = openSync(guard, "wx");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw e;
   }
-  return Date.now() - st.mtimeMs > staleMs;
+  try {
+    writeSync(fd, record);
+    if (readLock(lock) === seen) unlinkSync(lock);
+  } finally {
+    closeSync(fd);
+    unlinkSync(guard);
+  }
+  return true;
+}
+
+// Removes the lock only while it still holds this owner's record.
+function releaseLock(lock: string, record: string): void {
+  try {
+    if (readLock(lock) === record) unlinkSync(lock);
+  } catch {
+    // Best-effort cleanup.
+  }
 }
 
 function lockHolder(lock: string): string {
   try {
-    const pid = parseInt(readFileSync(lock, "utf8").trim(), 10);
-    return Number.isInteger(pid) && pid > 0 ? `, held by process ${pid}` : "";
+    const pid = lockOwnerPid(readLock(lock) ?? "");
+    return pid === undefined ? ", which names no owner process" : `, held by process ${pid}`;
   } catch {
     return "";
   }
@@ -345,29 +383,25 @@ export class AtomicFileStore {
     }
   }
 
-  withLock<T>(path: string, fn: () => T, opts: { timeoutMs?: number; staleMs?: number } = {}): T {
+  // A lock is taken over only when its owner process is dead, never because of its age.
+  withLock<T>(path: string, fn: () => T, opts: { timeoutMs?: number } = {}): T {
     const lock = `${path}.lock`;
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const lockWaitMs = opts.timeoutMs ?? 5000;
     const remainingMs = this.deadline?.remainingMs() ?? Number.POSITIVE_INFINITY;
     const waitUntil = Date.now() + Math.min(lockWaitMs, remainingMs);
-    const staleMs = opts.staleMs ?? 30000;
+    const record = `${process.pid}\n${randomBytes(16).toString("hex")}\n`;
     let fd: number | undefined;
     while (fd === undefined) {
       try {
         fd = openSync(lock, "wx");
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-        if (isStaleLock(lock, staleMs)) {
-          try {
-            unlinkSync(lock);
-          } catch {
-            // Another process may have removed the stale lock.
-          }
-          continue;
-        }
+        if (takeOverDeadLock(lock, record)) continue;
         if (Date.now() > waitUntil) {
-          const blocked = `lock ${lock}${lockHolder(lock)}; if no wallet-cli command is running, delete ${lock} and retry`;
+          const guard = `${lock}.takeover`;
+          const remove = existsSync(guard) ? `${lock} and ${guard}` : lock;
+          const blocked = `lock ${lock}${lockHolder(lock)}; if no wallet-cli command is running, delete ${remove} and retry`;
           if (remainingMs < lockWaitMs) {
             throw new DeadlineExpiredError(
               `the command did not finish within its time limit while waiting for ${blocked}`,
@@ -379,16 +413,19 @@ export class AtomicFileStore {
       }
     }
     try {
+      writeSync(fd, record);
+    } catch (e) {
+      // The file is still the one this process just created, holding no complete record.
+      closeSync(fd);
+      unlinkSync(lock);
+      throw e;
+    }
+    try {
       this.deadline?.assertActive();
-      writeSync(fd, `${process.pid}\n`); // Record the PID so dead owners can be detected.
       return fn();
     } finally {
       closeSync(fd);
-      try {
-        unlinkSync(lock);
-      } catch {
-        // Best-effort cleanup.
-      }
+      releaseLock(lock, record);
     }
   }
 
