@@ -155,9 +155,9 @@ describe("readPackageTarball", () => {
     expect(hex(files)).toEqual(tarFiles(archive));
   });
 
-  // A PAX record is "<length> <key>=<value>\n", and a value may hold a newline. A reader that
-  // splits records on newlines takes the "path" hidden in the comment value as a real record.
-  it("reads the entry that tar shows when a pax comment hides a path record", () => {
+  // A PAX record is "<length> <key>=<value>\n", and a value may hold a newline. npm's tar 7 splits
+  // records on newlines and takes the "path" hidden in the comment value as a real record.
+  it("refuses a pax comment that hides a path record", () => {
     const record = (key: string, value: string) => {
       const line = ` ${key}=${value}\n`;
       let length = line.length;
@@ -181,10 +181,26 @@ describe("readPackageTarball", () => {
         ZERO,
       ]),
     );
-    const files = readPackageTarball(archive);
-    expect([...files.keys()]).toEqual(["package.json", "dist/index.mjs", "dist/notes.txt"]);
-    expect(text(files.get("dist/index.mjs"))).toBe(benign);
-    expect(text(files.get("dist/notes.txt"))).toBe(smuggled);
+    expect(() => readPackageTarball(archive)).toThrow(
+      refusal("a pax header can be read in two ways"),
+    );
+    expect(tarFiles(archive).get("dist/index.mjs")).toBe(Buffer.from(benign).toString("hex"));
+  });
+
+  it.each([
+    ["a newline in an unknown key's value", "x", "27 example.note=a\n9 path=x\n"],
+    ["a newline in a global header", "g", "22 comment=a\n9 path=x\n"],
+  ])("refuses %s", (_label, type, body) => {
+    const archive = gzipSync(
+      Buffer.concat([
+        raw("package/package.json", "{}"),
+        raw("PaxHeader", body, { type }),
+        raw("package/m", "x"),
+        ZERO,
+        ZERO,
+      ]),
+    );
+    expect(() => readPackageTarball(archive)).toThrow(refusal("can be read in two ways"));
   });
 
   it("refuses a tar archive gzipped twice", () => {

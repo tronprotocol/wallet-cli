@@ -50,6 +50,41 @@ function packagePath(raw: string, root: { name?: string }, directory: boolean): 
   return inside;
 }
 
+const PAX_TYPES = new Set(["x", "g", "X"]);
+
+// npm's tar 7 splits a PAX body on newlines; tar 8 reads each record by its length prefix.
+// Both must see the same records, so every line has to be one whole "<length> key=value" record.
+function paxReadsOneWay(body: Buffer): boolean {
+  for (let at = 0; at < body.length;) {
+    const end = body.indexOf(0x0a, at);
+    if (end === -1) return body.subarray(at).every((byte) => byte === 0);
+    const length = /^([0-9]+) /.exec(body.toString("latin1", at, Math.min(end, at + 24)));
+    if (!length || Number(length[1]) !== end + 1 - at) return false;
+    at = end + 1;
+  }
+  return true;
+}
+
+// Walks the metadata headers in tar[from, to), the blocks between two entries, and refuses a PAX
+// body that tar 7 and tar 8 read differently. A walk that does not land on `to` is refused too.
+function checkMetadata(tar: Buffer, from: number, to: number): void {
+  let at = from;
+  while (at < to) {
+    const sizeText = tar
+      .toString("latin1", at + 124, at + 136)
+      .replace(/\0/g, "")
+      .trim();
+    if (!/^[0-7]+$/.test(sizeText)) throw unsafe("the archive is corrupt");
+    const size = parseInt(sizeText, 8);
+    const body = tar.subarray(at + 512, at + 512 + size);
+    if (PAX_TYPES.has(String.fromCharCode(tar[at + 156]!)) && !paxReadsOneWay(body)) {
+      throw unsafe("a pax header can be read in two ways");
+    }
+    at += 512 + 512 * Math.ceil(size / 512);
+  }
+  if (at !== to) throw unsafe("the archive is corrupt");
+}
+
 // Extraction lets a directory replace a file or skips the later entry, so a path that is both is
 // refused. With a trailing "/", the paths below a file directly follow it in sorted order.
 function fileDirectoryConflict(
@@ -122,6 +157,7 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
   parser.push(tar);
   parser.end();
   let current: { path: string; chunks: Uint8Array[] } | undefined;
+  let entryEnd = 0;
   let done = false;
   try {
     for (let event = parser.next(); event !== undefined; event = parser.next()) {
@@ -131,6 +167,9 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
       }
       if (failure) break;
       if (event.type === "entry") {
+        // At an entry event, parser.offset is the start of the entry's body.
+        checkMetadata(tar, entryEnd, parser.offset - 512);
+        entryEnd = parser.offset + 512 * Math.ceil(event.entry.size / 512);
         const path = read(event.entry);
         if (path === undefined) event.entry.ignore = true;
         else current = { path, chunks: [] };
