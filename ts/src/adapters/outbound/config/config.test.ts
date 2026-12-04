@@ -39,7 +39,9 @@ describe("ConfigLoader pluginRegistry", () => {
   );
 
   it("does not load an http registry on a non-loopback host", () => {
-    const config = ConfigLoader.load(envWithConfig("pluginRegistry: http://registry.example.com\n"));
+    const config = ConfigLoader.load(
+      envWithConfig("pluginRegistry: http://registry.example.com\n"),
+    );
     expect(config.pluginRegistry).toBe(CONFIG_DEFAULTS.pluginRegistry);
   });
 });

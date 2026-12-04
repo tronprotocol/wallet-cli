@@ -2,7 +2,12 @@
 import { createHash } from "node:crypto";
 import type { DispatchCheck } from "../../../application/contracts/deadline.js";
 import type { PluginPackage } from "../../../application/ports/plugin-source.js";
-import { ChainError, ExecutionError, TransportError } from "../../../domain/errors/index.js";
+import {
+  errorMessage,
+  ChainError,
+  ExecutionError,
+  TransportError,
+} from "../../../domain/errors/index.js";
 import { formatRegistrySpec, type RegistrySpec } from "../../../domain/plugins/index.js";
 import { fetchBounded } from "../http/http-response.js";
 import { rateLimitedError, requestJson } from "../http/json-service.js";
@@ -14,10 +19,15 @@ type Fetch = typeof fetch;
 const SERVICE = "plugin registry";
 
 const errors = (what: string) => ({
-  timeout: () => new TransportError("timeout", `the ${SERVICE} did not answer in time (${what})`),
+  timeout: () =>
+    new TransportError("timeout", errorMessage`the ${SERVICE} did not answer in time (${what})`),
   unreachable: () =>
-    new TransportError("provider_error", `the ${SERVICE} could not be reached (${what})`),
-  malformed: () => new TransportError("provider_error", `the ${SERVICE} sent malformed ${what}`),
+    new TransportError(
+      "provider_error",
+      errorMessage`the ${SERVICE} could not be reached (${what})`,
+    ),
+  malformed: () =>
+    new TransportError("provider_error", errorMessage`the ${SERVICE} sent malformed ${what}`),
 });
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -44,14 +54,14 @@ export function verifyIntegrity(bytes: Uint8Array, integrity: string, spec: stri
   if (declared === undefined) {
     throw new ExecutionError(
       "plugin_integrity",
-      `the registry gives no SHA-512 integrity value for ${spec}`,
+      errorMessage`the registry gives no SHA-512 integrity value for ${spec}`,
     );
   }
   const actual = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
   if (actual !== declared) {
     throw new ExecutionError(
       "plugin_integrity",
-      `the download of ${spec} does not match the registry's integrity value; nothing was installed`,
+      errorMessage`the download of ${spec} does not match the registry's integrity value; nothing was installed`,
       { expected: declared, actual },
     );
   }
@@ -76,7 +86,7 @@ export class RegistryClient {
             ? notFound(`package ${spec.name} was not found in the registry ${registry}`)
             : new TransportError(
                 "provider_error",
-                `the ${SERVICE} answered ${response.status} for ${spec.name}`,
+                errorMessage`the ${SERVICE} answered ${response.status} for ${spec.name}`,
               ),
       },
     );
@@ -116,7 +126,7 @@ export class RegistryClient {
       );
     } catch (error) {
       if (error instanceof TransportError && error.code === "response_too_large") {
-        throw new ExecutionError("plugin_invalid", `the package ${label} is too large`);
+        throw new ExecutionError("plugin_invalid", errorMessage`the package ${label} is too large`);
       }
       if (error instanceof TransportError || error instanceof ExecutionError) throw error;
       throw errors(`the package ${label}`).unreachable();
@@ -129,7 +139,7 @@ export class RegistryClient {
     if (!response.ok) {
       throw new TransportError(
         "provider_error",
-        `the ${SERVICE} answered ${response.status} for the package ${label}`,
+        errorMessage`the ${SERVICE} answered ${response.status} for the package ${label}`,
       );
     }
     return new Uint8Array(await response.arrayBuffer());

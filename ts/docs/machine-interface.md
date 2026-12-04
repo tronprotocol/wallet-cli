@@ -9,6 +9,7 @@ wallet-cli <command> -o json [--network <id|alias>] [--timeout <ms>] [--account 
 ```
 
 - Always pass `-o json`. Text output is for humans and carries no stability promise.
+- Text output shows a line break inside a value or a warning as `\n`, and invisible formatting characters as `<U+XXXX>`, so remote text such as a token name cannot add an output line. JSON keeps every value as it is.
 - One text-mode exception depends on stdout: with `--build-only` or `--sign-only`, a core command prints a titled receipt ending with a `Hex` row when stdout is a terminal, and only the transaction hex and a newline when stdout is redirected or piped, so `> tx.hex` writes a file that `tx sign`, `tx broadcast` and `tx multisig --create` read. JSON output is the same either way.
 - In JSON mode, stdout carries **exactly one terminal frame** — the result envelope. Nothing else is ever written to stdout. Diagnostics go to stderr.
 - A long-running command may also report progress on stderr: `⏳ …` lines in text mode, and one `{"type":"activity","message":"…"}` line per step in JSON mode. Ledger device prompts go there the same way (`{"type":"awaiting_device",…}` in JSON mode). They are informational — ignore them or show them to a user, but never parse them for the outcome.

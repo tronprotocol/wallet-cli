@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { ExecutionError, UsageError } from "../../../domain/errors/index.js";
+import { errorMessage, ExecutionError, UsageError } from "../../../domain/errors/index.js";
 import type { KeypairTarget, KeypairWriter } from "../../../application/ports/keypair-writer.js";
 
 // Plaintext private-key files require exclusive creation and mode 0600.
@@ -30,7 +30,7 @@ export class SecureKeypairWriter implements KeypairWriter {
     } catch {
       throw new ExecutionError(
         "io_error",
-        `could not create keypair directory: ${dirname(target)}`,
+        errorMessage`could not create keypair directory: ${dirname(target)}`,
       );
     }
     let descriptor: number | undefined;
@@ -61,7 +61,10 @@ export class SecureKeypairWriter implements KeypairWriter {
       if (descriptor !== undefined) closeSync(descriptor);
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "EEXIST" || code === "ELOOP") {
-        throw new UsageError("output_exists", `refusing to overwrite existing file: ${target}`);
+        throw new UsageError(
+          "output_exists",
+          errorMessage`refusing to overwrite existing file: ${target}`,
+        );
       }
       // Remove unfinished files so exclusive creation permits a retry.
       if (created) {
@@ -71,7 +74,7 @@ export class SecureKeypairWriter implements KeypairWriter {
           // Preserve the original write failure.
         }
       }
-      throw new ExecutionError("io_error", `could not write keypair file: ${target}`);
+      throw new ExecutionError("io_error", errorMessage`could not write keypair file: ${target}`);
     }
   }
 }

@@ -1,4 +1,4 @@
-import { ChainError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError } from "../../../../domain/errors/index.js";
 import type { TronTransactionArtifact } from "../../../../domain/types/index.js";
 
 type Json = Record<string, unknown>;
@@ -9,7 +9,7 @@ export function assertBuiltTx(tx: unknown, type: string): TronTransactionArtifac
   if (!Array.isArray(list) || list.length !== 1 || String((list[0] as Json)?.type ?? "") !== type) {
     throw new ChainError(
       "tx_integrity",
-      `locally built transaction is not a single ${type}; refusing to sign`,
+      errorMessage`locally built transaction is not a single ${type}; refusing to sign`,
     );
   }
   return tx as TronTransactionArtifact;

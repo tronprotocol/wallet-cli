@@ -42,7 +42,8 @@ describe("StreamManager", () => {
     sm.diagnostic("debug", hostile);
     sm.errorLine(hostile);
     const shown = "a\\x1b]0;PWNED\\x07\\x1b[2J\\x9b\\x7f\tb\nc<U+202E>";
-    expect(err).toEqual([`warning: ${shown}\n`, `${shown}\n`, `${shown}\n`]);
+    const oneLine = "a\\x1b]0;PWNED\\x07\\x1b[2J\\x9b\\x7f\tb\\nc<U+202E>";
+    expect(err).toEqual([`warning: ${oneLine}\n`, `${shown}\n`, `${shown}\n`]);
   });
 
   it("keeps warnings verbatim for the JSON envelope", () => {

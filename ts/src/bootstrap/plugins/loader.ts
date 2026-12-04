@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import type { InstalledPlugin, PluginStore } from "../../application/ports/plugin-store.js";
 import type { PluginLoadState } from "../../application/use-cases/plugin-service.js";
-import { ExecutionError, type CliError } from "../../domain/errors/index.js";
+import { errorMessage, ExecutionError, type CliError } from "../../domain/errors/index.js";
 import {
   incompatiblePlugin,
   incompatibleReason,
@@ -34,7 +34,7 @@ interface Entry {
 function broken(name: string, reason: string): ExecutionError {
   return new ExecutionError(
     "plugin_load_failed",
-    `plugin ${name} could not be loaded: ${reason}; run plugin list for details, or reinstall it`,
+    errorMessage`plugin ${name} could not be loaded: ${reason}; run plugin list for details, or reinstall it`,
     { plugin: name },
   );
 }

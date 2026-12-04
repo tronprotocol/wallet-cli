@@ -9,7 +9,7 @@ import type {
   StreamManager,
   TextFormatter,
 } from "../contracts/index.js";
-import type { CliError } from "../../../../domain/errors/index.js";
+import { singleLineErrorValue, type CliError } from "../../../../domain/errors/index.js";
 import { OutputEnvelope, toJson } from "./envelope.js";
 import { renderErrorDetails, renderGenericText } from "../render/index.js";
 import { sanitizeText } from "../render/scalars.js";
@@ -159,8 +159,9 @@ class HumanOutputFormatter extends BaseOutputFormatter implements OutputFormatte
     // Redirected build-only and sign-only output of core commands is the bare hex, so `> tx.hex` writes a usable file.
     const hex = this.stdoutIsTerminal || this.pluginServed ? undefined : artifactHex(env.data);
     if (hex !== undefined) return sanitizeText(hex);
-    const custom = formatText?.(env.data, { command: env.command, net, accountLabel });
-    return sanitizeText(custom ?? renderGenericText(env.command, net, env.data));
+    const values = singleLineStrings(env.data);
+    const custom = formatText?.(values, { command: env.command, net, accountLabel });
+    return sanitizeText(custom ?? renderGenericText(env.command, net, values));
   }
 
   error(err: CliError): void {
@@ -186,6 +187,18 @@ export function createOutputFormatter(
     : new HumanOutputFormatter(streams, startedAt, stdoutIsTerminal);
 }
 
+// Layout line breaks come from renderers; a line break inside a value would forge an output line.
+function singleLineStrings(value: unknown): unknown {
+  if (typeof value === "string") return singleLineErrorValue(value);
+  if (Array.isArray(value)) return value.map(singleLineStrings);
+  if (value === null || typeof value !== "object") return value;
+  const proto = Object.getPrototypeOf(value) as unknown;
+  if (proto !== Object.prototype && proto !== null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, singleLineStrings(entry)]),
+  );
+}
+
 function artifactHex(data: unknown): string | undefined {
   if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
   const { mode, hex } = data as Record<string, unknown>;
@@ -197,7 +210,7 @@ function artifactHex(data: unknown): string | undefined {
 function renderEvent(e: ProgressEvent): string {
   switch (e.type) {
     case "activity":
-      return `⏳ ${e.message}`;
+      return `⏳ ${singleLineErrorValue(e.message)}`;
     case "awaiting_device":
       switch (e.reason) {
         case "sign":

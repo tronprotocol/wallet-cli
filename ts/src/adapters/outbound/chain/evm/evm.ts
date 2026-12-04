@@ -81,7 +81,7 @@ export class EvmRpcClient implements EvmGateway {
     } catch (error) {
       const failure =
         error instanceof HttpTransportError ? httpTransportFailure(error) : "invalid HTTP endpoint";
-      throw new ChainError("rpc_error", `EVM RPC configuration failed: ${failure}`);
+      throw new ChainError("rpc_error", errorMessage`EVM RPC configuration failed: ${failure}`);
     }
     this.#transport = transport ?? new FetchHttpTransport(config);
     this.#broadcastGuard = guard;
@@ -198,23 +198,29 @@ export class EvmRpcClient implements EvmGateway {
       const known = classifyEvmRejection(method, message);
       // Include node wording in the message because text output omits details.
       if (known) {
-        throw new ChainError(known.code, `${known.message}: ${message}`, { nodeMessage: message });
-      }
-      if (isDefiniteSubmitRefusal(body.error.code)) {
-        throw new ChainError("transaction_rejected", `EVM broadcast rejected: ${message}`, {
+        throw new ChainError(known.code, errorMessage`${known.message}: ${message}`, {
           nodeMessage: message,
         });
       }
+      if (isDefiniteSubmitRefusal(body.error.code)) {
+        throw new ChainError(
+          "transaction_rejected",
+          errorMessage`EVM broadcast rejected: ${message}`,
+          {
+            nodeMessage: message,
+          },
+        );
+      }
       throw new ChainError(
         "rpc_error",
-        `EVM broadcast outcome unknown (JSON-RPC error ${body.error.code}): ${message}`,
+        errorMessage`EVM broadcast outcome unknown (JSON-RPC error ${body.error.code}): ${message}`,
         { nodeMessage: message },
       );
     }
     if (typeof body.result !== "string" || !isTxHash("evm", body.result)) {
       throw new ChainError(
         "invalid_node_response",
-        `EVM broadcast returned no transaction hash: ${JSON.stringify(body.result ?? null)}`,
+        errorMessage`EVM broadcast returned no transaction hash: ${JSON.stringify(body.result ?? null)}`,
       );
     }
     return { hash: body.result };
@@ -270,16 +276,16 @@ export class EvmRpcClient implements EvmGateway {
     } catch (e) {
       if (e instanceof DeadlineExpiredError) throw e;
       if (e instanceof HttpTransportError && e.kind === "timeout") {
-        throw new ChainError("timeout", `${method} timed out`);
+        throw new ChainError("timeout", errorMessage`${method} timed out`);
       }
       if (e instanceof HttpTransportError && e.status === 429) {
-        throw new ChainError("provider_rate_limited", `${method} rate limit exceeded`, {
+        throw new ChainError("provider_rate_limited", errorMessage`${method} rate limit exceeded`, {
           httpStatus: 429,
         });
       }
       const failure =
         e instanceof HttpTransportError ? httpTransportFailure(e) : "network request failed";
-      throw new ChainError("rpc_error", `${method} failed: ${failure}`);
+      throw new ChainError("rpc_error", errorMessage`${method} failed: ${failure}`);
     }
     const malformedCode =
       method === "eth_sendRawTransaction" ? "invalid_node_response" : "rpc_error";
@@ -289,11 +295,14 @@ export class EvmRpcClient implements EvmGateway {
     } catch (e) {
       throw new ChainError(
         malformedCode,
-        `${method} returned malformed JSON: ${(e as Error).message}`,
+        errorMessage`${method} returned malformed JSON: ${(e as Error).message}`,
       );
     }
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
-      throw new ChainError(malformedCode, `${method} returned a malformed JSON-RPC response`);
+      throw new ChainError(
+        malformedCode,
+        errorMessage`${method} returned a malformed JSON-RPC response`,
+      );
     }
     return body as JsonRpcResponse;
   }
@@ -304,7 +313,7 @@ export class EvmRpcClient implements EvmGateway {
     } catch (e) {
       throw new UsageError(
         "invalid_value",
-        `could not encode an ERC-20 transfer: ${(e as Error).message}`,
+        errorMessage`could not encode an ERC-20 transfer: ${(e as Error).message}`,
       );
     }
   }
@@ -331,7 +340,7 @@ export class EvmRpcClient implements EvmGateway {
     } catch (e) {
       throw new ChainError(
         "invalid_transaction",
-        `EVM transaction could not be serialised: ${(e as Error).message}`,
+        errorMessage`EVM transaction could not be serialised: ${(e as Error).message}`,
       );
     }
   }
@@ -350,7 +359,7 @@ export class EvmRpcClient implements EvmGateway {
     } catch (e) {
       throw new UsageError(
         "invalid_payload",
-        `EVM transaction could not be encoded: ${(e as Error).message}`,
+        errorMessage`EVM transaction could not be encoded: ${(e as Error).message}`,
       );
     }
   }
@@ -379,7 +388,7 @@ export class EvmRpcClient implements EvmGateway {
     } catch (e) {
       throw new UsageError(
         "invalid_value",
-        `could not encode ${signature}: ${(e as Error).message}`,
+        errorMessage`could not encode ${signature}: ${(e as Error).message}`,
       );
     }
   }
@@ -415,7 +424,7 @@ export class EvmRpcClient implements EvmGateway {
     } catch (e) {
       throw new ChainError(
         "invalid_value",
-        `could not derive the contract address: ${(e as Error).message}`,
+        errorMessage`could not derive the contract address: ${(e as Error).message}`,
       );
     }
   }
@@ -457,7 +466,7 @@ export class EvmRpcClient implements EvmGateway {
     if (raw === "0x" || raw === "") {
       throw new ChainError(
         "token_metadata_unavailable",
-        `${contract} did not answer balanceOf — it may not be a token contract`,
+        errorMessage`${contract} did not answer balanceOf — it may not be a token contract`,
       );
     }
     return baseUnitAmount(ERC20.decodeFunctionResult("balanceOf", raw)[0] as bigint);
@@ -527,14 +536,14 @@ export class EvmRpcClient implements EvmGateway {
       const known = classifyEvmRejection(method, message);
       if (known) {
         // Include node wording in the message because text output omits details.
-        throw new ChainError(known.code, `${known.message}: ${message}`, {
+        throw new ChainError(known.code, errorMessage`${known.message}: ${message}`, {
           nodeMessage: message,
           ...(typeof body.error.data === "string" && /^0x[0-9a-f]+$/i.test(body.error.data)
             ? { revertData: body.error.data }
             : {}),
         });
       }
-      throw new ChainError("rpc_error", `${method} failed: ${message}`);
+      throw new ChainError("rpc_error", errorMessage`${method} failed: ${message}`);
     }
     return body.result;
   }
@@ -574,7 +583,10 @@ function toRpcQuantities(tx: Record<string, unknown>): Record<string, unknown> {
     try {
       out[field] = `0x${BigInt(value).toString(16)}`;
     } catch {
-      throw new ChainError("invalid_value", `${field} is not a quantity: ${String(value)}`);
+      throw new ChainError(
+        "invalid_value",
+        errorMessage`${field} is not a quantity: ${String(value)}`,
+      );
     }
   }
   return out;
@@ -588,14 +600,13 @@ function rpcObjectOrNull(result: unknown, method: string): RpcObject | null {
   if (result === undefined) {
     throw new ChainError(
       "invalid_node_response",
-      `the node's answer to ${method} had neither a result nor an error field, ` +
-        "in violation of JSON-RPC",
+      errorMessage`the node's answer to ${method} had neither a result nor an error field, in violation of JSON-RPC`,
     );
   }
   if (typeof result !== "object" || Array.isArray(result)) {
     throw new ChainError(
       "invalid_node_response",
-      `the node's answer to ${method} is not an object`,
+      errorMessage`the node's answer to ${method} is not an object`,
     );
   }
   return result as RpcObject;
@@ -647,12 +658,12 @@ function optionalQuantity(value: EvmRpcJson | undefined, field: string): string 
   if (typeof value === "string" && /^0x[0-9a-fA-F]+$/.test(value)) {
     return BigInt(value).toString(10);
   }
-  throw new ChainError("invalid_node_response", `${field} must be a hex quantity`);
+  throw new ChainError("invalid_node_response", errorMessage`${field} must be a hex quantity`);
 }
 
 function nodeAddress(value: EvmRpcJson | undefined, field: string): string {
   if (typeof value !== "string" || !isEvmAddress(value)) {
-    throw new ChainError("invalid_node_response", `${field} must be an EVM address`);
+    throw new ChainError("invalid_node_response", errorMessage`${field} must be an EVM address`);
   }
   return evmChecksumAddress(hexToBytes(value.slice(2).toLowerCase()));
 }
@@ -672,7 +683,7 @@ function valueError(message: string) {
 // Convert hex quantities through BigInt to preserve base-unit precision.
 function toDecimalString(hex: unknown): string {
   if (typeof hex !== "string") {
-    throw new ChainError("rpc_error", `expected a hex quantity, got ${typeof hex}`);
+    throw new ChainError("rpc_error", errorMessage`expected a hex quantity, got ${typeof hex}`);
   }
   return BigInt(hex).toString(10);
 }
@@ -680,7 +691,7 @@ function toDecimalString(hex: unknown): string {
 // Preserve hex byte strings without numeric conversion.
 function toData(value: unknown): string {
   if (typeof value !== "string") {
-    throw new ChainError("rpc_error", `expected hex data, got ${typeof value}`);
+    throw new ChainError("rpc_error", errorMessage`expected hex data, got ${typeof value}`);
   }
   return value;
 }
@@ -715,7 +726,7 @@ export function decodeEvmRawTransaction(hex: string): EvmRawTransaction {
   } catch (e) {
     throw new ChainError(
       "invalid_transaction",
-      `not a valid EVM transaction: ${(e as Error).message}`,
+      errorMessage`not a valid EVM transaction: ${(e as Error).message}`,
     );
   }
   const signed = parsed.signature !== null;
@@ -744,7 +755,7 @@ export function evmTypedDataDigest(payload: TypedDataPayload): string {
   } catch (e) {
     throw new UsageError(
       "invalid_payload",
-      `typed data could not be hashed: ${(e as Error).message}`,
+      errorMessage`typed data could not be hashed: ${(e as Error).message}`,
     );
   }
 }
@@ -755,7 +766,7 @@ export function evmTransactionChainId(tx: UnsignedTx): string | undefined {
   } catch (e) {
     throw new UsageError(
       "invalid_payload",
-      `EVM transaction could not be encoded: ${(e as Error).message}`,
+      errorMessage`EVM transaction could not be encoded: ${(e as Error).message}`,
     );
   }
 }

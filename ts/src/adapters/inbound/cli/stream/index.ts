@@ -7,7 +7,7 @@ import type {
   StreamManager as IStreamManager,
   WarningItem,
 } from "../contracts/index.js";
-import { ExecutionError } from "../../../../domain/errors/index.js";
+import { ExecutionError, singleLineErrorValue } from "../../../../domain/errors/index.js";
 import { escapeControls } from "../render/scalars.js";
 import { CredentialMask } from "../output/mask.js";
 
@@ -43,7 +43,9 @@ export class StreamManager implements IStreamManager {
     if (level === "warn") {
       this.#warnings.push(msg);
       if (this.output === "text")
-        this.#err(`warning: ${escapeControls(typeof msg === "string" ? msg : msg.message)}\n`);
+        this.#err(
+          `warning: ${escapeControls(singleLineErrorValue(typeof msg === "string" ? msg : msg.message))}\n`,
+        );
       return;
     }
     if (level === "debug" && !this.verbose) return;

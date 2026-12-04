@@ -23,7 +23,7 @@ import type {
   PluginStoreChange,
   StoredPlugin,
 } from "../../../application/ports/plugin-store.js";
-import { ExecutionError } from "../../../domain/errors/index.js";
+import { errorMessage, ExecutionError } from "../../../domain/errors/index.js";
 import {
   formatRegistrySpec,
   isPackagePath,
@@ -247,12 +247,12 @@ export class FilePluginStore implements PluginStore {
       throw published
         ? new ExecutionError(
             "io_error",
-            `plugin ${name} ${change.plugin.version} is installed, but the change could not be confirmed on disk`,
+            errorMessage`plugin ${name} ${change.plugin.version} is installed, but the change could not be confirmed on disk`,
             { committed: true, error: String(error) },
           )
         : new ExecutionError(
             "io_error",
-            `could not install plugin ${name}; the previous state is unchanged`,
+            errorMessage`could not install plugin ${name}; the previous state is unchanged`,
             { committed: false, error: String(error) },
           );
     }

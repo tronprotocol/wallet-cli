@@ -19,7 +19,13 @@ import type {
   TronTransactionArtifact,
 } from "../../../domain/types/index.js";
 import type { BroadcastGuard } from "../../../application/contracts/broadcast-guard.js";
-import { CliError, ChainError, TransportError, UsageError } from "../../../domain/errors/index.js";
+import {
+  errorMessage,
+  CliError,
+  ChainError,
+  TransportError,
+  UsageError,
+} from "../../../domain/errors/index.js";
 import { TronAddress, tronHexToBase58 } from "../../../domain/address/index.js";
 import {
   encodeTronLinkQuery,
@@ -262,7 +268,7 @@ function httpError(response: Response): CliError {
   }
   return new TransportError(
     "provider_error",
-    `TronLink collaboration service returned HTTP ${response.status}`,
+    errorMessage`TronLink collaboration service returned HTTP ${response.status}`,
     {
       status: response.status,
     },
@@ -274,7 +280,7 @@ function tronLinkEndpoint(network: NetworkDescriptor): string {
   if (!endpoint) {
     throw new UsageError(
       "unsupported_network",
-      `network ${network.id} has no TronLink collaboration endpoint`,
+      errorMessage`network ${network.id} has no TronLink collaboration endpoint`,
     );
   }
   let parsed: URL;
@@ -283,7 +289,7 @@ function tronLinkEndpoint(network: NetworkDescriptor): string {
   } catch {
     throw new UsageError(
       "invalid_config",
-      `network ${network.id} has an invalid TronLink endpoint`,
+      errorMessage`network ${network.id} has an invalid TronLink endpoint`,
     );
   }
   if (
@@ -394,7 +400,10 @@ function recordStatus(code: number): TronLinkRemoteRecord["status"] {
   if (code === 0) return "open";
   if (code === 1) return "success";
   if (code === 2) return "failed";
-  throw new ChainError("provider_error", `TronLink returned unsupported transaction state ${code}`);
+  throw new ChainError(
+    "provider_error",
+    errorMessage`TronLink returned unsupported transaction state ${code}`,
+  );
 }
 
 // A malformed entry discards the whole message.
@@ -424,14 +433,20 @@ function hash(value: string): string {
 function base58Address(value: unknown, field: string): string {
   const normalized = tronHexToBase58(stringValue(value, field));
   if (!ADDRESS.validate(normalized)) {
-    throw new ChainError("provider_error", `TronLink ${field} is not a valid TRON address`);
+    throw new ChainError(
+      "provider_error",
+      errorMessage`TronLink ${field} is not a valid TRON address`,
+    );
   }
   return normalized;
 }
 
 function stringValue(value: unknown, field: string): string {
   if (typeof value !== "string" || value.length === 0 || value.length > 256) {
-    throw new ChainError("provider_error", `TronLink ${field} must be a non-empty string`);
+    throw new ChainError(
+      "provider_error",
+      errorMessage`TronLink ${field} must be a non-empty string`,
+    );
   }
   return value;
 }
@@ -439,12 +454,12 @@ function stringValue(value: unknown, field: string): string {
 function booleanFlag(value: unknown, field: string): boolean {
   if (value === true || value === 1 || value === "1" || value === "true") return true;
   if (value === false || value === 0 || value === "0" || value === "false") return false;
-  throw new ChainError("provider_error", `TronLink ${field} must be a boolean flag`);
+  throw new ChainError("provider_error", errorMessage`TronLink ${field} must be a boolean flag`);
 }
 
 function record(value: unknown, field: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new ChainError("provider_error", `TronLink ${field} must be an object`);
+    throw new ChainError("provider_error", errorMessage`TronLink ${field} must be an object`);
   }
   return value as Record<string, unknown>;
 }
@@ -455,7 +470,7 @@ function safeInteger(value: unknown, field: string, minimum: number): number {
     const parsed = Number(value);
     if (Number.isSafeInteger(parsed) && parsed >= minimum) return parsed;
   }
-  throw new ChainError("provider_error", `TronLink ${field} must be a safe integer`);
+  throw new ChainError("provider_error", errorMessage`TronLink ${field} must be a safe integer`);
 }
 
 function normalizeLossless(value: unknown): unknown {

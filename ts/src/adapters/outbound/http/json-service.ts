@@ -1,5 +1,10 @@
 import type { DispatchCheck } from "../../../application/contracts/deadline.js";
-import { ChainError, type CliError, TransportError } from "../../../domain/errors/index.js";
+import {
+  errorMessage,
+  ChainError,
+  type CliError,
+  TransportError,
+} from "../../../domain/errors/index.js";
 import { boundedResponse, MAX_HTTP_RESPONSE_BYTES } from "./http-response.js";
 
 type FetchFunction = typeof globalThis.fetch;
@@ -41,7 +46,7 @@ export function rateLimitedError(
   headers: Headers,
   context: Readonly<Record<string, string | number | boolean>> = {},
 ): ChainError {
-  return new ChainError("provider_rate_limited", `${service} rate limit exceeded`, {
+  return new ChainError("provider_rate_limited", errorMessage`${service} rate limit exceeded`, {
     ...context,
     ...rateLimitDetails(headers),
   });

@@ -274,7 +274,7 @@ export class TronAssetService {
     if (now < asset.start_time || now >= asset.end_time) {
       throw new ChainError(
         "not_in_ico_window",
-        `${asset.name} is not accepting participation right now`,
+        errorMessage`${asset.name} is not accepting participation right now`,
       );
     }
     const paidSun = BigInt(toBaseUnits(input.pay, TRX_DECIMALS, "TRX"));
@@ -324,7 +324,10 @@ export class TronAssetService {
 
     const tranches = asset.frozen_supply ?? [];
     if (tranches.length === 0) {
-      throw new ChainError("no_frozen_supply", `${asset.name} has no frozen supply to release`);
+      throw new ChainError(
+        "no_frozen_supply",
+        errorMessage`${asset.name} has no frozen supply to release`,
+      );
     }
     // Unlocks are relative to start_time, not the block that included issuance.
     const now = this.now();

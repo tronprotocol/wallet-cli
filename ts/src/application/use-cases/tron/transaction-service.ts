@@ -332,7 +332,7 @@ async function assertTokenBalance(
   if (BigInt(held) < BigInt(transfer.rawAmount)) {
     throw new ChainError(
       "insufficient_token_balance",
-      `this transfer needs ${transfer.rawAmount} of ${transfer.tokenSymbol ?? contract} in base units and the account holds ${held}`,
+      errorMessage`this transfer needs ${transfer.rawAmount} of ${transfer.tokenSymbol ?? contract} in base units and the account holds ${held}`,
     );
   }
 }

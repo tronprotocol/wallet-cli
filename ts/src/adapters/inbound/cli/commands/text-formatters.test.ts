@@ -180,7 +180,7 @@ describe("walletCurrent formatter", () => {
       addresses: {
         tron: "TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC",
       },
-      receiveQr: "█▀█\n▀▄▀",
+      receiveQr: ["█▀█", "▀▄▀"],
       receiveAddress: "TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC",
     });
 

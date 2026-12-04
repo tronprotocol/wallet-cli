@@ -268,7 +268,7 @@ export class TronMultisigCollaborationService {
     } catch (error) {
       throw new ChainError(
         "invalid_transaction",
-        `this client cannot reconstruct the TronLink transaction bytes: ${reason(error)}`,
+        errorMessage`this client cannot reconstruct the TronLink transaction bytes: ${reason(error)}`,
       );
     }
     if (transaction.txID !== remote.txId) {

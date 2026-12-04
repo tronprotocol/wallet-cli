@@ -438,7 +438,8 @@ export function registerWalletCommands(
       }
       return {
         ...descriptor,
-        receiveQr: qr,
+        // Lines, so the text output's single-line rule for values leaves the code intact.
+        receiveQr: qr.split("\n"),
         receiveAddress: address,
       };
     },

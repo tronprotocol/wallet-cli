@@ -1,4 +1,5 @@
 import {
+  errorMessage,
   ChainError,
   CliError,
   ExecutionError,
@@ -191,7 +192,7 @@ function historyTransportError(error: unknown): CliError {
   }
   return new TransportError(
     "rpc_error",
-    `TRON account history failed: ${httpTransportFailure(error)}`,
+    errorMessage`TRON account history failed: ${httpTransportFailure(error)}`,
   );
 }
 

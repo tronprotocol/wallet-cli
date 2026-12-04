@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { ExecutionError } from "../../../../domain/errors/index.js";
+import { errorMessage, ExecutionError } from "../../../../domain/errors/index.js";
 import {
   DeadlineExpiredError,
   type ExecutionDeadline,
@@ -67,7 +67,9 @@ export class AtomicFileStore {
     try {
       return JSON.parse(raw) as T;
     } catch (e) {
-      throw new ExecutionError("encoding_error", `corrupt JSON at ${path}`, { error: String(e) });
+      throw new ExecutionError("encoding_error", errorMessage`corrupt JSON at ${path}`, {
+        error: String(e),
+      });
     }
   }
 
@@ -107,7 +109,7 @@ export class AtomicFileStore {
           if (existsSync(bak))
             throw new ExecutionError(
               "io_error",
-              `backup path already exists, refusing to overwrite: ${bak}`,
+              errorMessage`backup path already exists, refusing to overwrite: ${bak}`,
             );
           this.commitRename(path, bak);
         }
@@ -272,7 +274,10 @@ export class AtomicFileStore {
       !Array.isArray(journal.files) ||
       !journal.files.every(isJournalFile)
     ) {
-      throw new ExecutionError("encoding_error", `invalid write journal at ${journalPath}`);
+      throw new ExecutionError(
+        "encoding_error",
+        errorMessage`invalid write journal at ${journalPath}`,
+      );
     }
     return journal as Journal;
   }
@@ -368,7 +373,7 @@ export class AtomicFileStore {
               `the command did not finish within its time limit while waiting for ${blocked}`,
             );
           }
-          throw new ExecutionError("execution_error", `timed out acquiring ${blocked}`);
+          throw new ExecutionError("execution_error", errorMessage`timed out acquiring ${blocked}`);
         }
         sleepMs(25);
       }
@@ -406,7 +411,10 @@ function stagedPath(path: string): string {
 function journalFile(root: string, path: string): string {
   const file = relative(root, path).split(sep).join("/");
   if (!isJournalFile(file)) {
-    throw new ExecutionError("io_error", `journaled write target is outside ${root}: ${path}`);
+    throw new ExecutionError(
+      "io_error",
+      errorMessage`journaled write target is outside ${root}: ${path}`,
+    );
   }
   return file;
 }

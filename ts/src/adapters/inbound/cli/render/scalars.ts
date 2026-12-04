@@ -141,9 +141,12 @@ export function methodName(sig: string): string {
 const CONTROL_BYTES = new RegExp("[\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F]", "g");
 
 // Escape invisible formatting characters to expose spoofing without silently altering RTL text.
+// The class lists combining characters on purpose: each is matched and marked on its own.
 const INVISIBLE_FORMATTING = new RegExp(
-  "[\\u061C\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]",
-  "g",
+  // eslint-disable-next-line no-misleading-character-class
+  "[\\u00AD\\u034F\\u061C\\u115F\\u1160\\u17B4\\u17B5\\u180E\\u200B-\\u200F\\u202A-\\u202E" +
+    "\\u2060-\\u2064\\u2066-\\u2069\\u3164\\uFE00-\\uFE0F\\uFEFF\\u{E0000}-\\u{E007F}]",
+  "gu",
 );
 
 const markInvisible = (c: string) =>

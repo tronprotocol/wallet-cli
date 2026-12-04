@@ -47,7 +47,12 @@ import type {
   TronVote,
   TronWitness,
 } from "../../../../application/ports/chain/tron/tron-gateway.js";
-import { ChainError, TransportError, UsageError } from "../../../../domain/errors/index.js";
+import {
+  errorMessage,
+  ChainError,
+  TransportError,
+  UsageError,
+} from "../../../../domain/errors/index.js";
 import { redactErrorMessage } from "../../../../domain/errors/redact.js";
 import { activeDispatch, untilAborted, withDispatchCheck } from "../../http/dispatch-context.js";
 import {
@@ -161,7 +166,7 @@ interface AxiosSignalConfig {
 const rateLimitScope = new AsyncLocalStorage<{ limited: boolean }>();
 
 function rateLimitError(label: string, details: { txId?: string } = {}): ChainError {
-  return new ChainError("provider_rate_limited", `TRON ${label} rate limit exceeded`, {
+  return new ChainError("provider_rate_limited", errorMessage`TRON ${label} rate limit exceeded`, {
     httpStatus: 429,
     ...details,
   });
@@ -192,7 +197,10 @@ export class TronRpcClient implements TronGateway, Broadcaster {
     } catch (error) {
       const failure =
         error instanceof HttpTransportError ? httpTransportFailure(error) : "invalid HTTP endpoint";
-      throw new TransportError("rpc_error", `TRON RPC configuration failed: ${failure}`);
+      throw new TransportError(
+        "rpc_error",
+        errorMessage`TRON RPC configuration failed: ${failure}`,
+      );
     }
     const tronProvider = () => {
       // 0 = no Axios timer; the dispatch check's signal ends the request.
@@ -303,7 +311,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
         throw e;
       throw new TransportError(
         "rpc_error",
-        `TRON broadcast failed: ${redactErrorMessage((e as Error).message ?? "")}`,
+        errorMessage`TRON broadcast failed: ${redactErrorMessage((e as Error).message ?? "")}`,
       );
     }
     return broadcastResult(res, "txID" in signed ? signed.txID : undefined);
@@ -365,7 +373,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
     const account = await this.#account(address);
     const returnedAddress = hexToBase58(account.address);
     if (!returnedAddress) {
-      throw new ChainError("not_found", `TRON account is not activated: ${address}`);
+      throw new ChainError("not_found", errorMessage`TRON account is not activated: ${address}`);
     }
     if (returnedAddress !== address) {
       throw new ChainError(
@@ -526,7 +534,10 @@ export class TronRpcClient implements TronGateway, Broadcaster {
   async #chainParameter(key: string): Promise<number> {
     const parameter = (await this.getChainParameters()).find((entry) => entry.key === key);
     if (parameter?.value === undefined) {
-      throw new ChainError("provider_error", `TRON chain parameter is unavailable: ${key}`);
+      throw new ChainError(
+        "provider_error",
+        errorMessage`TRON chain parameter is unavailable: ${key}`,
+      );
     }
     return safeNodeInteger(parameter.value, key);
   }
@@ -596,7 +607,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
       if (!matchesIntent) {
         throw new ChainError(
           "tx_integrity",
-          `locally built ${type} fields do not match the requested operation`,
+          errorMessage`locally built ${type} fields do not match the requested operation`,
         );
       }
       return assertBuiltTx(transaction, type);
@@ -638,14 +649,17 @@ export class TronRpcClient implements TronGateway, Broadcaster {
         throw e;
       if (e instanceof HttpTransportError) {
         if (e.kind === "timeout") {
-          throw new ChainError("timeout", `TRON ${label} timed out`);
+          throw new ChainError("timeout", errorMessage`TRON ${label} timed out`);
         }
         if (e.status === 429) throw rateLimitError(label);
-        throw new TransportError("rpc_error", `TRON ${label} failed: ${httpTransportFailure(e)}`);
+        throw new TransportError(
+          "rpc_error",
+          errorMessage`TRON ${label} failed: ${httpTransportFailure(e)}`,
+        );
       }
       throw new TransportError(
         "rpc_error",
-        `TRON ${label} failed: ${redactErrorMessage((e as Error).message?.split("\n")[0] ?? "")}`,
+        errorMessage`TRON ${label} failed: ${redactErrorMessage((e as Error).message?.split("\n")[0] ?? "")}`,
       );
     }
   }
@@ -729,7 +743,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
     } catch (e) {
       throw new UsageError(
         "invalid_payload",
-        `typed data could not be hashed: ${(e as Error).message}`,
+        errorMessage`typed data could not be hashed: ${(e as Error).message}`,
       );
     }
   }
@@ -805,12 +819,18 @@ export class TronRpcClient implements TronGateway, Broadcaster {
     );
     // Reverts were already thrown by the provider; TronWeb returns a non-JSON body as a string.
     if (typeof res !== "object" || res === null || typeof res.result !== "object") {
-      throw new ChainError("invalid_node_response", `TRON ${fn} returned no call result`);
+      throw new ChainError(
+        "invalid_node_response",
+        errorMessage`TRON ${fn} returned no call result`,
+      );
     }
     if (res.result.result !== true) {
       const { code } = res.result as { code?: unknown };
       const reason = decodeTronMessage(res.result.message) || String(code ?? "no result");
-      throw new TransportError("rpc_error", `TRON ${fn} failed: ${redactErrorMessage(reason)}`);
+      throw new TransportError(
+        "rpc_error",
+        errorMessage`TRON ${fn} failed: ${redactErrorMessage(reason)}`,
+      );
     }
     return (res.constant_result ?? []) as string[];
   }
@@ -836,7 +856,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
       ) {
         throw new ChainError(
           "token_metadata_unavailable",
-          `${contract} did not answer ${method} — it may not be a token contract`,
+          errorMessage`${contract} did not answer ${method} — it may not be a token contract`,
         );
       }
       throw e;
@@ -1070,7 +1090,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
       if (Number(found.exchange_id) !== exchangeId) {
         throw new ChainError(
           "invalid_node_response",
-          `asked the node for exchange ${exchangeId} and it answered with ${JSON.stringify(found.exchange_id)}`,
+          errorMessage`asked the node for exchange ${exchangeId} and it answered with ${JSON.stringify(found.exchange_id)}`,
         );
       }
       return this.#toExchange(found);
@@ -1626,7 +1646,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
     ]);
     // getContract determines existence; getContractInfo is optional metadata.
     if (!isDeployedContract(contract)) {
-      throw new ChainError("not_found", `no contract deployed at ${address}`);
+      throw new ChainError("not_found", errorMessage`no contract deployed at ${address}`);
     }
     return normalizeContractResponses(contract, info);
   }
@@ -1716,7 +1736,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
     if (n > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new UsageError(
         "invalid_amount",
-        `${label} ${value} exceeds the safe-integer limit for this client`,
+        errorMessage`${label} ${value} exceeds the safe-integer limit for this client`,
       );
     }
     return Number(n);

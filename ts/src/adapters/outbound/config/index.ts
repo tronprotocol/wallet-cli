@@ -116,7 +116,7 @@ export class ConfigLoader {
           if (claimedBy !== undefined) {
             throw new UsageError(
               "invalid_value",
-              `config.yaml configures ${id} twice, under "${claimedBy}" and "${key}"; keep one`,
+              errorMessage`config.yaml configures ${id} twice, under "${claimedBy}" and "${key}"; keep one`,
             );
           }
           seen.set(id, key);
@@ -166,7 +166,7 @@ function validConnectionFields(
     if (!rule.accepts(value)) {
       throw new UsageError(
         "invalid_value",
-        `network ${id} in config.yaml has an invalid ${field}: expected ${rule.description}`,
+        errorMessage`network ${id} in config.yaml has an invalid ${field}: expected ${rule.description}`,
       );
     }
     if (field === "apiKeyHeader") fields[field] = value.trim();
@@ -178,7 +178,10 @@ function validNetwork(id: string, merged: Record<string, unknown>): NetworkDescr
   const require = (field: string): unknown => {
     const value = merged[field];
     if (typeof value !== "string" || value === "") {
-      throw new UsageError("invalid_value", `network ${id} in config.yaml is missing ${field}`);
+      throw new UsageError(
+        "invalid_value",
+        errorMessage`network ${id} in config.yaml is missing ${field}`,
+      );
     }
     return value;
   };
@@ -188,7 +191,7 @@ function validNetwork(id: string, merged: Record<string, unknown>): NetworkDescr
   if (!CHAIN_FAMILIES.includes(family as ChainFamily)) {
     throw new UsageError(
       "invalid_value",
-      `network ${id} in config.yaml has an unsupported family: ${String(family)}`,
+      errorMessage`network ${id} in config.yaml has an unsupported family: ${String(family)}`,
     );
   }
   return { capabilities: [], ...merged } as unknown as NetworkDescriptor;
@@ -239,14 +242,15 @@ function readConfigDocument(path: string) {
   try {
     text = readFileSync(path, "utf8");
   } catch {
-    throw new UsageError("invalid_config", `config.yaml cannot be read: ${path}`);
+    throw new UsageError("invalid_config", errorMessage`config.yaml cannot be read: ${path}`);
   }
   return parseConfigYaml(text, path);
 }
 
 // parseDocument records YAML warnings instead of emitting them; they are not shown because they quote the source line.
 export function parseConfigYaml(text: string, path: string) {
-  const invalid = () => new UsageError("invalid_config", `config.yaml is not valid YAML: ${path}`);
+  const invalid = () =>
+    new UsageError("invalid_config", errorMessage`config.yaml is not valid YAML: ${path}`);
   let document: ReturnType<typeof parseDocument>;
   try {
     document = parseDocument(text);
@@ -313,13 +317,13 @@ export class NetworkRegistry implements INetworkRegistry {
 
     const target = ownValue(this.config.aliases, key);
     if (target === undefined) {
-      throw new UsageError("unsupported_network", `unknown network: ${id}`);
+      throw new UsageError("unsupported_network", errorMessage`unknown network: ${id}`);
     }
     const aliased = this.#byId.get(target.toLowerCase());
     if (!aliased) {
       throw new UsageError(
         "unsupported_network",
-        `alias "${id}" points at unknown network ${target}`,
+        errorMessage`alias "${id}" points at unknown network ${target}`,
       );
     }
     return { ...aliased };

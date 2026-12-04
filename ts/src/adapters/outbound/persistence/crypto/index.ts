@@ -11,7 +11,7 @@ import {
   scryptWorkProblem,
   Web3Crypto,
 } from "../../../../domain/keystore/index.js";
-import { ExecutionError } from "../../../../domain/errors/index.js";
+import { errorMessage, ExecutionError } from "../../../../domain/errors/index.js";
 
 const KDF = SCRYPT_STANDARD;
 
@@ -44,12 +44,12 @@ export class CryptoEnvelope {
     if (c.kdfparams.dklen !== KDF.dklen) {
       throw new ExecutionError(
         "encoding_error",
-        `wallet file declares an unsupported derived key length ${String(c.kdfparams.dklen)}; expected ${KDF.dklen}`,
+        errorMessage`wallet file declares an unsupported derived key length ${String(c.kdfparams.dklen)}; expected ${KDF.dklen}`,
       );
     }
     const problem = scryptWorkProblem(c.kdfparams);
     if (problem !== undefined)
-      throw new ExecutionError("encoding_error", `wallet file: ${problem}`);
+      throw new ExecutionError("encoding_error", errorMessage`wallet file: ${problem}`);
     const dk = Web3Crypto.scryptKey(password, hexToBytes(c.kdfparams.salt), c.kdfparams);
     const ciphertext = hexToBytes(c.ciphertext);
     if (bytesToHex(mac(dk, ciphertext)) !== c.mac) {

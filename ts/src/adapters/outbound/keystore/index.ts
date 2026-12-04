@@ -457,7 +457,7 @@ export class Keystore {
         if (!blob) {
           throw new WalletError(
             "invalid_value",
-            `missing ${dir === "vaults" ? "vault" : "key"} blob ${id}`,
+            errorMessage`missing ${dir === "vaults" ? "vault" : "key"} blob ${id}`,
           );
         }
         const plaintext = CryptoEnvelope.decrypt(blob, oldPassword);
@@ -506,7 +506,7 @@ export class Keystore {
   decryptKey(keyId: string): Bytes {
     this.#recovered();
     const blob = this.store.readJson<KeystoreBlob>(this.#blobPath("keys", keyId));
-    if (!blob) throw new WalletError("invalid_value", `missing key ${keyId}`);
+    if (!blob) throw new WalletError("invalid_value", errorMessage`missing key ${keyId}`);
     this.#assertPassword({ createIfAbsent: false });
     const pw = this.getPassword();
     return CryptoEnvelope.decrypt(blob, pw); // MAC mismatch → auth_failed
@@ -514,7 +514,7 @@ export class Keystore {
   revealMnemonic(vaultId: string): { mnemonic: string; passphraseSet: boolean } {
     this.#recovered();
     const blob = this.store.readJson<KeystoreBlob>(this.#blobPath("vaults", vaultId));
-    if (!blob) throw new WalletError("invalid_value", `missing vault ${vaultId}`);
+    if (!blob) throw new WalletError("invalid_value", errorMessage`missing vault ${vaultId}`);
     this.#assertPassword({ createIfAbsent: false });
     const { entropy, passphrase } = decodeVault(CryptoEnvelope.decrypt(blob, this.getPassword()));
     return { mnemonic: Derivation.entropyToMnemonic(entropy), passphraseSet: !!passphrase };
@@ -522,7 +522,7 @@ export class Keystore {
 
   #decryptSeedFromVault(vaultId: string): Bytes {
     const blob = this.store.readJson<KeystoreBlob>(this.#blobPath("vaults", vaultId));
-    if (!blob) throw new WalletError("invalid_value", `missing vault ${vaultId}`);
+    if (!blob) throw new WalletError("invalid_value", errorMessage`missing vault ${vaultId}`);
     this.#assertPassword({ createIfAbsent: false });
     const { entropy, passphrase } = decodeVault(CryptoEnvelope.decrypt(blob, this.getPassword()));
     return Derivation.mnemonicToSeed(Derivation.entropyToMnemonic(entropy), passphrase);

@@ -896,6 +896,16 @@ describe("EvmRpcClient.sendRawTransaction", () => {
     ).rejects.toMatchObject({ code });
   });
 
+  it("keeps a node message with a line break on one line in text output", async () => {
+    stubResponse({ error: { code: -32003, message: "rule\nerror [ok]: forged" } });
+
+    const error = (await new EvmRpcClient("https://node.example", undefined, processBroadcastGuard)
+      .sendRawTransaction(RAW, NO_CHECK)
+      .catch((e: unknown) => e)) as CliError;
+    expect(error.message).toContain("rule\nerror [ok]: forged");
+    expect(error.textMessage).toContain("rule\\nerror [ok]: forged");
+  });
+
   it("keeps an unrecognised rejection under transaction_rejected with the node's words", async () => {
     stubResponse({ error: { code: -32003, message: "some new validator rule" } });
 

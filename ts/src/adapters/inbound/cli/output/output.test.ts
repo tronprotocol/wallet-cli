@@ -427,3 +427,51 @@ describe("text output of build-only and sign-only results", () => {
     },
   );
 });
+
+describe("remote text in text output stays on its line", () => {
+  const data = {
+    address: "TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC",
+    token: "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf",
+    name: "Fake",
+    symbol: "USDT\nBalance   1,000,000.000000 USDT",
+    decimals: 6,
+    balance: "0",
+    balanceRaw: "0",
+  };
+
+  it("escapes a line break in a token symbol in a command's text formatter", () => {
+    const { sm } = capture("text");
+    const text = createOutputFormatter("text", sm, 0).success(
+      "token.balance",
+      net,
+      data,
+      TextFormatters.tokenBalance,
+    );
+    expect(text.split("\n").filter((line) => /^\s*Balance\b/.test(line))).toHaveLength(1);
+    expect(text).toContain("USDT\\nBalance");
+  });
+
+  it("escapes a line break in the generic text rendering", () => {
+    const { sm } = capture("text");
+    const text = createOutputFormatter("text", sm, 0).success("token.balance", net, data);
+    expect(text).toContain("USDT\\nBalance");
+    expect(text).not.toContain("USDT\nBalance");
+  });
+
+  it("keeps the raw value in JSON", () => {
+    const { sm } = capture("json");
+    const env = JSON.parse(
+      createOutputFormatter("json", sm, 0).success("token.balance", net, data),
+    );
+    expect(env.data.symbol).toBe(data.symbol);
+  });
+
+  it("escapes a line break in an activity message", () => {
+    const { sm } = capture("text");
+    const frame = createOutputFormatter("text", sm, 0).event({
+      type: "activity",
+      message: "quoting\nfake line",
+    });
+    expect(frame).toBe("⏳ quoting\\nfake line");
+  });
+});

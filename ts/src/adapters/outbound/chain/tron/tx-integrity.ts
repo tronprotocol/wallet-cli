@@ -1,7 +1,7 @@
 // Bind txID to raw_data_hex, then verify declared contract types and encodable JSON fields.
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { ChainError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError } from "../../../../domain/errors/index.js";
 import { normalizeTxHash } from "../../../../domain/family/index.js";
 import { rawDataHexOf } from "./transaction-codec.js";
 
@@ -42,7 +42,7 @@ function assertContractTypeBinding(rawData: unknown, rawDataHex: string): void {
   } catch (e) {
     throw new ChainError(
       "tx_integrity",
-      `TRON transaction raw_data_hex is not a decodable transaction: ${(e as Error).message}`,
+      errorMessage`TRON transaction raw_data_hex is not a decodable transaction: ${(e as Error).message}`,
     );
   }
 
@@ -59,7 +59,7 @@ function assertContractTypeBinding(rawData: unknown, rawDataHex: string): void {
     if (num === undefined) {
       throw new ChainError(
         "tx_integrity",
-        `TRON transaction declares an unknown contract type "${(c as { type?: unknown })?.type}"; refusing to sign`,
+        errorMessage`TRON transaction declares an unknown contract type "${(c as { type?: unknown })?.type}"; refusing to sign`,
       );
     }
     return num;
@@ -95,7 +95,7 @@ export function assertTronTxIntegrity(tx: unknown): void {
   } catch (e) {
     throw new ChainError(
       "tx_integrity",
-      `TRON transaction raw_data_hex is not valid hex: ${(e as Error).message}`,
+      errorMessage`TRON transaction raw_data_hex is not valid hex: ${(e as Error).message}`,
     );
   }
   if (derived !== claimed) {
@@ -118,7 +118,7 @@ export function assertTronTxIntegrity(tx: unknown): void {
     // Any other encoding failure must refuse signing.
     throw new ChainError(
       "tx_integrity",
-      `TRON transaction raw_data could not be re-encoded for verification: ${message}`,
+      errorMessage`TRON transaction raw_data could not be re-encoded for verification: ${message}`,
     );
   }
   if (!matchesRawData) {
