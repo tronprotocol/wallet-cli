@@ -28,8 +28,9 @@ const MAX_SCRYPT_N = 2 ** 20;
 const MAX_SCRYPT_R = 8;
 const MAX_SCRYPT_P = 16;
 const MAX_SCRYPT_WORK = 128 * MAX_SCRYPT_R * MAX_SCRYPT_N;
-// About the time of scrypt at MAX_SCRYPT_WORK.
-const MAX_PBKDF2_ITERATIONS = 4_000_000;
+// SHA-256 block iterations, about the time of scrypt at MAX_SCRYPT_WORK. PBKDF2 runs every
+// iteration once per 32-byte block of the derived key, so the bound covers c·ceil(dklen/32).
+const MAX_PBKDF2_WORK = 4_000_000;
 
 // Returns why the scrypt parameters exceed the supported work, or undefined when they are within it.
 export function scryptWorkProblem(params: {
@@ -182,10 +183,11 @@ function deriveKey(c: Record<string, unknown>, password: string): Bytes {
     if (p.prf !== undefined && p.prf !== "hmac-sha256")
       throw invalid(`unsupported pbkdf2 prf ${JSON.stringify(p.prf)}`);
     const c = intField(p.c, "crypto.kdfparams.c");
-    // Bound PBKDF2 iterations before running the KDF.
-    if (c > MAX_PBKDF2_ITERATIONS) {
+    // Bound PBKDF2 work before running the KDF.
+    const blocks = Math.ceil(dklen / 32);
+    if (c * blocks > MAX_PBKDF2_WORK) {
       throw invalid(
-        `crypto.kdfparams.c must be at most ${MAX_PBKDF2_ITERATIONS}, got ${c}: deriving the key would take longer than any import should`,
+        `crypto.kdfparams.c times the ${blocks} derived 32-byte blocks must be at most ${MAX_PBKDF2_WORK}, got ${c * blocks}: deriving the key would take longer than any import should`,
       );
     }
     return derived(() => pbkdf2(sha256, utf8ToBytes(password), salt, { c, dkLen: dklen }));

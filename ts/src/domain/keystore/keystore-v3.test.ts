@@ -319,6 +319,17 @@ describe("V3 import bounds the work an imported file can demand", () => {
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
+  it("refuses pbkdf2 whose iterations times derived blocks pass the ceiling, before deriving", () => {
+    const started = performance.now();
+    expect(() =>
+      KeystoreV3.decrypt(withKdfParams("pbkdf2", { c: 4_000_000, dklen: 1024 }), PW),
+    ).toThrowError(expect.objectContaining({ code: "invalid_keystore" }));
+    expect(() =>
+      KeystoreV3.decrypt(withKdfParams("pbkdf2", { c: 2_000_001, dklen: 64 }), PW),
+    ).toThrowError(expect.objectContaining({ code: "invalid_keystore" }));
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("refuses a pbkdf2 iteration count just past its ceiling", () => {
     expect(() => KeystoreV3.decrypt(withKdfParams("pbkdf2", { c: 4_000_001 }), PW)).toThrowError(
       expect.objectContaining({ code: "invalid_keystore" }),
