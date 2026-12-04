@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  NODE_VERSION: "22"
+  NODE_VERSION: "24"
   # `node --build-sea` needs Node 26, and the executable embeds the Node that builds it.
   SEA_NODE_VERSION: "26.13.1"
 
