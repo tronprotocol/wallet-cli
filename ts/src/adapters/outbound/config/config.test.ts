@@ -28,6 +28,22 @@ describe("ConfigLoader defaults", () => {
   });
 });
 
+describe("ConfigLoader pluginRegistry", () => {
+  it.each(["https://registry.example.com", "http://127.0.0.1:4873", "http://localhost:4873"])(
+    "loads %s",
+    (value) => {
+      expect(ConfigLoader.load(envWithConfig(`pluginRegistry: ${value}\n`)).pluginRegistry).toBe(
+        value,
+      );
+    },
+  );
+
+  it("does not load an http registry on a non-loopback host", () => {
+    const config = ConfigLoader.load(envWithConfig("pluginRegistry: http://registry.example.com\n"));
+    expect(config.pluginRegistry).toBe(CONFIG_DEFAULTS.pluginRegistry);
+  });
+});
+
 describe("ConfigLoader defaultNetwork", () => {
   it("loads explicit defaultNetwork", () => {
     const config = ConfigLoader.load(envWithConfig("defaultNetwork: base\n"));

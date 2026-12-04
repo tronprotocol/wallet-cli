@@ -45,6 +45,32 @@ describe("ConfigService timeoutMs validation", () => {
   });
 });
 
+describe("ConfigService pluginRegistry", () => {
+  it.each(["http://registry.example.com", "http://192.168.1.10:4873", "ftp://127.0.0.1"])(
+    "rejects %s",
+    (value) => {
+      const { svc, update } = service();
+      expect(() => svc.execute({ key: "pluginRegistry", value }, effective, networks)).toThrow(
+        /pluginRegistry must be an absolute https URL, or http for 127.0.0.1, \[::1\] or localhost/,
+      );
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["https://registry.example.com/", "https://registry.example.com"],
+    ["http://127.0.0.1:4873", "http://127.0.0.1:4873"],
+    ["http://[::1]:4873", "http://[::1]:4873"],
+    ["http://localhost:4873/", "http://localhost:4873"],
+  ])("accepts %s", (value, stored) => {
+    const { svc } = service();
+    expect(svc.execute({ key: "pluginRegistry", value }, effective, networks)).toMatchObject({
+      key: "pluginRegistry",
+      value: stored,
+    });
+  });
+});
+
 describe("ConfigService waitTimeoutMs", () => {
   it("is an unknown key for reads and writes", () => {
     const { svc, update } = service();

@@ -89,6 +89,25 @@ export const HTTP_URL_RULE: ValueRule<string> = {
   description: "an absolute http(s) URL",
 };
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+
+// Plugin code runs in the wallet process and its integrity comes from the same response as the
+// package, so only TLS or a loopback host keeps a network attacker from swapping both.
+export const REGISTRY_URL_RULE: ValueRule<string> = {
+  accepts: (value): value is string => {
+    if (typeof value !== "string") return false;
+    try {
+      const url = new URL(value.trim());
+      return (
+        url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))
+      );
+    } catch {
+      return false;
+    }
+  },
+  description: "an absolute https URL, or http for 127.0.0.1, [::1] or localhost",
+};
+
 /**
  * Sets one field of a network's configuration, keyed by its canonical id. Entries that name the
  * same network by an alias are folded into it first: two keys for one network are invalid.

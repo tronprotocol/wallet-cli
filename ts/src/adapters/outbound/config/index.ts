@@ -19,6 +19,7 @@ import {
   CREDENTIAL_VALUE_RULE,
   HEADER_NAME_RULE,
   HTTP_URL_RULE,
+  REGISTRY_URL_RULE,
   isOutputMode,
   NETWORK_CREDENTIAL_FIELD,
   normalizeRegistryUrl,
@@ -73,7 +74,7 @@ export class ConfigLoader {
       // Invalid scalar values fall back to their defaults.
       if (isOutputMode(raw.defaultOutput)) defaultOutput = raw.defaultOutput;
       if (TIMEOUT_MS_RULE.accepts(raw.timeoutMs)) timeoutMs = raw.timeoutMs;
-      if (HTTP_URL_RULE.accepts(raw.pluginRegistry)) {
+      if (REGISTRY_URL_RULE.accepts(raw.pluginRegistry)) {
         pluginRegistry = normalizeRegistryUrl(raw.pluginRegistry);
       }
       if (raw.price && typeof raw.price === "object") {

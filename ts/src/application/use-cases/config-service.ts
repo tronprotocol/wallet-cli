@@ -13,6 +13,7 @@ import {
   HEADER_NAME_RULE,
   type ValueRule,
   HTTP_URL_RULE,
+  REGISTRY_URL_RULE,
   isCredentialConfigKey,
   isOutputMode,
   NETWORK_CREDENTIAL_FIELD,
@@ -260,7 +261,7 @@ export class ConfigService {
     networks: NetworkRegistry,
   ): string | number {
     if (key === "timeoutMs") return ruled(key, timeoutMsFromText(raw), TIMEOUT_MS_RULE);
-    if (key === "pluginRegistry") return normalizeRegistryUrl(ruled(key, raw, HTTP_URL_RULE));
+    if (key === "pluginRegistry") return normalizeRegistryUrl(ruled(key, raw, REGISTRY_URL_RULE));
     if (key === "defaultOutput") {
       if (!isOutputMode(raw)) {
         throw new UsageError(
