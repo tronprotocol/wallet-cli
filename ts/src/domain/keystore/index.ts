@@ -20,10 +20,41 @@ export const SCRYPT_STANDARD = { n: 262144, r: 8, p: 1, dklen: 32 } as const;
 
 const PRIVATE_KEY_BYTES = 32;
 
-// Bound imported KDF work before authentication; scrypt also enforces library memory limits.
+// Bound imported KDF work before authentication: the KDF is synchronous, so a command deadline
+// cannot stop it. The library bounds scrypt memory only, not its CPU work of 128·r·n·p.
 // Allow padded derived keys while bounding allocation.
 const MAX_DKLEN = 1024;
-const MAX_PBKDF2_ITERATIONS = 10_000_000;
+const MAX_SCRYPT_N = 2 ** 20;
+const MAX_SCRYPT_R = 8;
+const MAX_SCRYPT_P = 16;
+const MAX_SCRYPT_WORK = 128 * MAX_SCRYPT_R * MAX_SCRYPT_N;
+// SHA-256 block iterations, about the time of scrypt at MAX_SCRYPT_WORK. PBKDF2 runs every
+// iteration once per 32-byte block of the derived key, so the bound covers c·ceil(dklen/32).
+const MAX_PBKDF2_WORK = 4_000_000;
+
+// Returns why the scrypt parameters exceed the supported work, or undefined when they are within it.
+export function scryptWorkProblem(params: {
+  n: unknown;
+  r: unknown;
+  p: unknown;
+}): string | undefined {
+  const { n, r, p } = params;
+  if (
+    typeof n !== "number" ||
+    !Number.isSafeInteger(n) ||
+    n < 2 ||
+    n > MAX_SCRYPT_N ||
+    (n & (n - 1)) !== 0
+  )
+    return `crypto.kdfparams.n must be a power of two from 2 to ${MAX_SCRYPT_N}, got ${String(n)}`;
+  if (typeof r !== "number" || !Number.isSafeInteger(r) || r < 1 || r > MAX_SCRYPT_R)
+    return `crypto.kdfparams.r must be an integer from 1 to ${MAX_SCRYPT_R}, got ${String(r)}`;
+  if (typeof p !== "number" || !Number.isSafeInteger(p) || p < 1 || p > MAX_SCRYPT_P)
+    return `crypto.kdfparams.p must be an integer from 1 to ${MAX_SCRYPT_P}, got ${String(p)}`;
+  if (128 * r * n * p > MAX_SCRYPT_WORK)
+    return `crypto.kdfparams n·r·p is ${n * r * p}, above the supported ${MAX_SCRYPT_WORK / 128}: deriving the key would take longer than any import should`;
+  return undefined;
+}
 
 export const Web3Crypto = {
   scryptKey(
@@ -138,24 +169,25 @@ function deriveKey(c: Record<string, unknown>, password: string): Bytes {
     );
   }
   if (c.kdf === "scrypt") {
+    const params = {
+      n: intField(p.n, "crypto.kdfparams.n"),
+      r: intField(p.r, "crypto.kdfparams.r"),
+      p: intField(p.p, "crypto.kdfparams.p"),
+    };
+    const problem = scryptWorkProblem(params);
+    if (problem !== undefined) throw invalid(problem);
     // Convert library parameter refusals into invalid-keystore errors.
-    return derived(() =>
-      Web3Crypto.scryptKey(password, salt, {
-        n: intField(p.n, "crypto.kdfparams.n"),
-        r: intField(p.r, "crypto.kdfparams.r"),
-        p: intField(p.p, "crypto.kdfparams.p"),
-        dklen,
-      }),
-    );
+    return derived(() => Web3Crypto.scryptKey(password, salt, { ...params, dklen }));
   }
   if (c.kdf === "pbkdf2") {
     if (p.prf !== undefined && p.prf !== "hmac-sha256")
       throw invalid(`unsupported pbkdf2 prf ${JSON.stringify(p.prf)}`);
     const c = intField(p.c, "crypto.kdfparams.c");
-    // Bound PBKDF2 iterations before running the KDF.
-    if (c > MAX_PBKDF2_ITERATIONS) {
+    // Bound PBKDF2 work before running the KDF.
+    const blocks = Math.ceil(dklen / 32);
+    if (c * blocks > MAX_PBKDF2_WORK) {
       throw invalid(
-        `crypto.kdfparams.c must be at most ${MAX_PBKDF2_ITERATIONS}, got ${c}: deriving the key would take longer than any import should`,
+        `crypto.kdfparams.c times the ${blocks} derived 32-byte blocks must be at most ${MAX_PBKDF2_WORK}, got ${c * blocks}: deriving the key would take longer than any import should`,
       );
     }
     return derived(() => pbkdf2(sha256, utf8ToBytes(password), salt, { c, dkLen: dklen }));

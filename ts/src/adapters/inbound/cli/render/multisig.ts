@@ -8,7 +8,7 @@ import type { TextFormatter, TextRenderContext } from "../contracts/index.js";
 import { formatAtWithRelative, formatInt, formatSun } from "./scalars.js";
 import { ok, query, receipt, table } from "./layout.js";
 import { renderApproval } from "./approval.js";
-import { TxFormatters } from "./tx.js";
+import { CoreTxFormatters } from "./tx.js";
 
 function renderTronLink(value: TronLinkMultisigView): string {
   if ("transactions" in value) {
@@ -132,7 +132,7 @@ export const MultisigFormatters = {
   txSign: ((value: TxSignView | any, ctx?: TextRenderContext) =>
     value.kind === "tx-sign"
       ? renderSign(value)
-      : TxFormatters.txReceipt(value, ctx)) satisfies TextFormatter,
+      : CoreTxFormatters.txReceipt(value, ctx)) satisfies TextFormatter,
   txTronLinkMultisig: ((value: TronLinkMultisigView) =>
     renderTronLink(value)) satisfies TextFormatter<TronLinkMultisigView>,
 };

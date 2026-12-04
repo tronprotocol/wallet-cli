@@ -1,5 +1,5 @@
 import { isLosslessNumber } from "lossless-json";
-import { ChainError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError } from "../../../../domain/errors/index.js";
 
 export function quantityString(value: unknown): string {
   if (typeof value === "bigint") return value >= 0n ? value.toString() : "0";
@@ -46,7 +46,7 @@ export function nodeQuantity(value: unknown, field: string): string {
   if (value === undefined) return "0";
   if (typeof value === "string" && /^\d+$/.test(value)) return value;
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
-  throw new ChainError("provider_error", `TRON node returned an invalid ${field}`);
+  throw new ChainError("provider_error", errorMessage`TRON node returned an invalid ${field}`);
 }
 
 // Epoch milliseconds; 0 and absence both mean the time is unset.
@@ -62,7 +62,10 @@ export function safeNodeInteger(value: unknown, field: string): number {
     const parsed = Number(value);
     if (Number.isSafeInteger(parsed)) return parsed;
   }
-  throw new ChainError("provider_error", `TRON node returned an imprecise or invalid ${field}`);
+  throw new ChainError(
+    "provider_error",
+    errorMessage`TRON node returned an imprecise or invalid ${field}`,
+  );
 }
 
 // A node may report -1 for a parameter that is not active; readers that use a value as a fee check its sign.
@@ -72,7 +75,10 @@ export function safeChainParameter(value: unknown, key: string): number {
     const parsed = Number(value);
     if (Number.isSafeInteger(parsed)) return parsed;
   }
-  throw new ChainError("provider_error", `TRON node returned an imprecise or invalid ${key}`);
+  throw new ChainError(
+    "provider_error",
+    errorMessage`TRON node returned an imprecise or invalid ${key}`,
+  );
 }
 
 const ACCOUNT_QUANTITY_KEYS = new Set([

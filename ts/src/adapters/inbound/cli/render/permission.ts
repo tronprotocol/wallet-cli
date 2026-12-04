@@ -4,7 +4,7 @@ import type {
 } from "../../../../domain/types/index.js";
 import type { TextFormatter, TextRenderContext } from "../contracts/index.js";
 import { formatInt, formatSun } from "./scalars.js";
-import { fail, ok, pending, receipt, type Pair } from "./layout.js";
+import { fail, lastRowAfter, ok, pending, receipt, type Pair } from "./layout.js";
 
 function operationLines(labels: string[]): string[] {
   const lines: string[] = [];
@@ -61,8 +61,6 @@ function renderPermissions(value: AccountPermissionsView, ctx?: TextRenderContex
 }
 
 function updateReceipt(value: any): string {
-  if ((value.mode === "build-only" || value.mode === "sign-only") && value.hex)
-    return String(value.hex);
   const pairs: Pair[] = [];
   if (value.txId) pairs.push(["TxID", String(value.txId)]);
   if (value.blockNumber !== undefined) pairs.push(["Block", `#${formatInt(value.blockNumber)}`]);
@@ -72,15 +70,22 @@ function updateReceipt(value: any): string {
   else if (value.stage === "submitted") pairs.push(["Status", "pending — not yet on-chain"]);
   else if (value.stage === "failed") pairs.push(["Status", String(value.result ?? "failed")]);
   else if (value.stage === "confirmed") pairs.push(["Status", "success"]);
+  if (value.hex) pairs.push(["Hex", String(value.hex)]);
   const header =
-    value.mode === "dry-run"
-      ? receipt(pending(), "Permission update dry run", pairs)
-      : value.stage === "failed"
-        ? receipt(fail(), "Permission update failed", pairs)
-        : value.stage === "confirmed"
-          ? receipt(ok(), "Permissions updated", pairs)
-          : receipt(pending(), "Permission update submitted", pairs);
-  return value.permissions ? `${header}\n\n${renderPermissions(value.permissions)}` : header;
+    value.mode === "build-only"
+      ? receipt(pending(), "Permission update built (unsigned)", pairs)
+      : value.mode === "sign-only"
+        ? receipt(ok(), "Permission update signed", pairs)
+        : value.mode === "dry-run"
+          ? receipt(pending(), "Permission update dry run", pairs)
+          : value.stage === "failed"
+            ? receipt(fail(), "Permission update failed", pairs)
+            : value.stage === "confirmed"
+              ? receipt(ok(), "Permissions updated", pairs)
+              : receipt(pending(), "Permission update submitted", pairs);
+  if (!value.permissions) return header;
+  const cards = `\n\n${renderPermissions(value.permissions)}`;
+  return value.hex ? lastRowAfter(header, (head) => `${head}${cards}\n`) : `${header}${cards}`;
 }
 
 export const PermissionFormatters = {

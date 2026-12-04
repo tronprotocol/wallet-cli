@@ -1,4 +1,6 @@
 import { fromBaseUnits } from "../../domain/amounts/index.js";
+import { CliError } from "../../domain/errors/index.js";
+import { errorCodeEntry } from "../../domain/errors/codes.js";
 
 const round6 = (value: number): number => Math.round(value * 1e6) / 1e6;
 
@@ -25,11 +27,17 @@ export function holding(
   };
 }
 
+// Only a registered code, never error text: raw errors may contain endpoint credentials.
+export function unavailableReason(error: unknown): string {
+  return error instanceof CliError && errorCodeEntry(error.code) ? error.code : "rpc_error";
+}
+
 // Keep unreadable holdings visible with unknown amounts, not fictitious zeroes.
 export function unavailableHolding(
   kind: string,
   symbol: string,
   decimals: number,
+  reason: string,
   extra: Record<string, unknown> = {},
 ): Record<string, unknown> {
   return {
@@ -41,7 +49,7 @@ export function unavailableHolding(
     priceUsd: null,
     valueUsd: null,
     balanceUnavailable: true,
-    reason: "rpc_error",
+    reason,
     ...extra,
   };
 }

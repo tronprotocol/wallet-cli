@@ -1,6 +1,6 @@
 import { CommandDeadline, requestDispatchCheck } from "../application/services/command-deadline.js";
 import { describe, it, expect, vi } from "vitest";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Readable } from "node:stream";
@@ -135,7 +135,7 @@ describe("bootstrap error boundary", () => {
   }
 
   const BROKEN = [
-    'gasfreeApiSecret: "SUPERSECRET123"',
+    'tronlinkSecretKey: "SUPERSECRET123"',
     'defaultNetwork: "unterminated',
     "  bad: [1,2",
     "",
@@ -164,6 +164,55 @@ describe("bootstrap error boundary", () => {
 
     expect(code).toBe(2);
     expect(stderr).toMatch(/invalid_config/);
+  });
+});
+
+describe("plugin list with a plugin that cannot load", () => {
+  async function run(tokens: string[]) {
+    const root = mkdtempSync(join(tmpdir(), "wcli-plugin-list-"));
+    mkdirSync(join(root, "plugins", "demo"), { recursive: true });
+    writeFileSync(join(root, "plugins", "demo", "active.json"), JSON.stringify({ schema: 1 }));
+    const previous = process.env.WALLET_CLI_HOME;
+    process.env.WALLET_CLI_HOME = root;
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    const outSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      stdout.push(String(chunk));
+      return true;
+    });
+    const errSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      stderr.push(String(chunk));
+      return true;
+    });
+    try {
+      const code = await main(["node", "wallet-cli", ...tokens]);
+      return { code, stdout: stdout.join(""), stderr: stderr.join("") };
+    } finally {
+      outSpy.mockRestore();
+      errSpy.mockRestore();
+      if (previous === undefined) delete process.env.WALLET_CLI_HOME;
+      else process.env.WALLET_CLI_HOME = previous;
+    }
+  }
+
+  it("reports the state in its output and repeats no load warning", async () => {
+    const text = await run(["plugin", "list"]);
+    expect(text.code).toBe(0);
+    expect(text.stdout).toMatch(/demo: /);
+    expect(text.stderr).not.toContain("warning");
+
+    const json = await run(["plugin", "list", "-o", "json"]);
+    const envelope = JSON.parse(json.stdout);
+    expect(json.stderr).not.toContain("warning");
+    expect(envelope.meta.warnings).toEqual([]);
+    expect(envelope.data).toEqual([
+      expect.objectContaining({ name: "demo", state: "broken", reason: expect.any(String) }),
+    ]);
+  });
+
+  it("still warns in --json-schema, whose catalog misses the plugin", async () => {
+    const { stderr } = await run(["--json-schema"]);
+    expect(stderr).toContain("warning: plugin demo is broken");
   });
 });
 

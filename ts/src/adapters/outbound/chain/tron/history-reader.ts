@@ -1,4 +1,5 @@
 import {
+  errorMessage,
   ChainError,
   CliError,
   ExecutionError,
@@ -15,6 +16,7 @@ import type {
 import type { NetworkDescriptor } from "../../../../domain/types/index.js";
 import {
   FetchHttpTransport,
+  type HttpTransport,
   HttpTransportError,
   httpTransportFailure,
   networkHttpConfig,
@@ -25,10 +27,17 @@ import {
   type DispatchCheck,
 } from "../../../../application/contracts/deadline.js";
 import { withDispatchCheck } from "../../http/dispatch-context.js";
+import { PacedHttpTransport, type RequestPacer } from "../../http/request-pacer.js";
+import { tronRequestPacer } from "./tron.js";
 import type { TronAsset } from "../../../../application/ports/chain/tron/tron-gateway.js";
 import { assertUsableAsset, parseTronAssetResponse } from "./asset-response.js";
 
 export class TronGridHistoryReader implements HistoryPort {
+  // Pass the pacer of the network's TronRpcClient so both share one request budget.
+  constructor(
+    private readonly pacerFor: (network: NetworkDescriptor) => RequestPacer = tronRequestPacer,
+  ) {}
+
   async get(
     network: NetworkDescriptor,
     address: string,
@@ -44,7 +53,10 @@ export class TronGridHistoryReader implements HistoryPort {
     }
     const resource = query.only === "token" ? "transactions/trc20" : "transactions";
     const path = `/v1/accounts/${encodeURIComponent(address)}/${resource}?limit=${query.limit}&visible=true`;
-    const transport = new FetchHttpTransport(networkHttpConfig(network));
+    const transport = new PacedHttpTransport(
+      new FetchHttpTransport(networkHttpConfig(network)),
+      this.pacerFor(network),
+    );
     let text: string;
     try {
       text = await withDispatchCheck(check, () => transport.requestText({ method: "GET", path }));
@@ -130,7 +142,7 @@ function transferAmount(
 // Metadata of the TRC10 assets the page transfers; an asset that cannot be read maps to undefined,
 // unless the command deadline ended the read: a read past the deadline returns no partial result.
 async function trc10Assets(
-  transport: FetchHttpTransport,
+  transport: HttpTransport,
   records: unknown[],
   check: DispatchCheck,
 ): Promise<Trc10Assets> {
@@ -180,7 +192,7 @@ function historyTransportError(error: unknown): CliError {
   }
   return new TransportError(
     "rpc_error",
-    `TRON account history failed: ${httpTransportFailure(error)}`,
+    errorMessage`TRON account history failed: ${httpTransportFailure(error)}`,
   );
 }
 

@@ -1,15 +1,24 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { TronRpcClient } from "./tron.js";
+import { TronRpcClient, tronRequestPacer } from "./tron.js";
+import { TronGridHistoryReader } from "./history-reader.js";
+import {
+  CommandDeadline,
+  requestDispatchCheck,
+} from "../../../../application/services/command-deadline.js";
+import type { NetworkDescriptor } from "../../../../domain/types/index.js";
 import { withDispatchCheck } from "../../http/dispatch-context.js";
 import { expiringCheck } from "../../http/__test-support__/dispatch.js";
 import type { HttpTransport } from "../../http/index.js";
 import { withTronWeb } from "./__test-support__/tronweb.js";
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const ADDRESS = "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf";
-const INTERVAL_MS = 400;
+const INTERVAL_MS = 1000;
 
 // Handle rejections while advancing the fake clock to avoid unhandled promises.
 const settle = async <T>(work: Promise<T>): Promise<T> => {
@@ -109,19 +118,51 @@ describe("TronRpcClient request pacing", () => {
     const transport: HttpTransport = {
       async requestText() {
         sent += 1;
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await new Promise((resolve) => setTimeout(resolve, 1600));
         return "{}";
       },
     };
     const client = new TronRpcClient("http://localhost:1", transport);
     const results = await settle(
-      withDispatchCheck(expiringCheck(500), () =>
+      withDispatchCheck(expiringCheck(1200), () =>
         Promise.allSettled(Array.from({ length: 4 }, () => client.getAccount(ADDRESS))),
       ),
     );
     expect(results.every((r) => r.status === "rejected")).toBe(true);
     // The two queued requests expire before obtaining permits.
     expect(sent).toBe(2);
+  });
+
+  it("shares one pacer with the history reader of the same network", async () => {
+    const t = tracker();
+    const transport: HttpTransport = {
+      async requestText() {
+        await t.enter();
+        return "{}";
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        await t.enter();
+        return new Response('{"data":[]}', { status: 200 });
+      }),
+    );
+    const pacer = tronRequestPacer();
+    const client = new TronRpcClient("http://localhost:1", transport, undefined, pacer);
+    const reader = new TronGridHistoryReader(() => pacer);
+    const network = { httpEndpoint: "http://localhost:1" } as NetworkDescriptor;
+    const check = requestDispatchCheck(new CommandDeadline(0));
+    await settle(
+      Promise.all([
+        client.getAccount(ADDRESS),
+        reader.get(network, ADDRESS, { limit: 1 }, check),
+        client.getAccount(ADDRESS),
+        reader.get(network, ADDRESS, { limit: 1 }, check),
+      ]),
+    );
+    expect(t.starts).toHaveLength(4);
+    expect(t.gaps()).toEqual([INTERVAL_MS, INTERVAL_MS, INTERVAL_MS]);
   });
 
   it("keeps pacing after tronweb swaps its providers", async () => {

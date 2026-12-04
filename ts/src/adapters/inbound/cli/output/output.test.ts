@@ -4,8 +4,9 @@ import { StreamManager } from "../stream/index.js";
 import { UsageError } from "../../../../domain/errors/index.js";
 import { commandId } from "../command-id.js";
 import type { NetworkDescriptor } from "../../../../domain/types/index.js";
-import type { CommandDefinition } from "../contracts/index.js";
+import type { CommandDefinition, TextFormatter } from "../contracts/index.js";
 import { renderGenericText, TextFormatters } from "../render/index.js";
+import { TxFormatters as SdkTxFormatters } from "../../../../plugin-sdk/cli.js";
 
 function capture(output: "text" | "json") {
   const out: string[] = [];
@@ -334,10 +335,10 @@ it("renders activity as human progress in text and structured events in JSON", (
   );
 });
 
-it.each(["next-page", "", null])("preserves B.AI cursor pagination (%s)", (nextCursor) => {
+it.each(["next-page", "", null])("preserves cursor pagination (%s)", (nextCursor) => {
   const formatter = createOutputFormatter("json", capture("json").sm, 0);
   const result = JSON.parse(
-    formatter.success("bai.usage-records", undefined, {
+    formatter.success("demo.usage-records", undefined, {
       records: [],
       pagination: { offset: 0, limit: 3, hasMore: false, nextCursor },
     }),
@@ -350,4 +351,127 @@ it.each(["next-page", "", null])("preserves B.AI cursor pagination (%s)", (nextC
     nextCursor,
   });
   expect(result.data).toEqual({ records: [] });
+});
+
+describe("meta.plugin", () => {
+  it("names the installed plugin on success and on failure, and is absent otherwise", () => {
+    const plain = capture("json");
+    const core = createOutputFormatter("json", plain.sm, 0);
+    expect(JSON.parse(core.success("account.balance", net, {})).meta.plugin).toBeUndefined();
+
+    const { sm, out } = capture("json");
+    const f = createOutputFormatter("json", sm, 0);
+    f.attribute({ name: "qaprobe", version: "1.0.0" });
+    expect(JSON.parse(f.success("qaprobe.read", net, {})).meta.plugin).toEqual({
+      name: "qaprobe",
+      version: "1.0.0",
+    });
+    f.error(new UsageError("invalid_value", "bad"), { commandId: "qaprobe.read" });
+    expect(JSON.parse(out.at(-1)!).meta.plugin).toEqual({ name: "qaprobe", version: "1.0.0" });
+  });
+});
+
+describe("text output of build-only and sign-only results", () => {
+  const HEX = "0a85010a0290dd220867b87615672cb86e";
+  const txReceipt = TextFormatters.txReceipt as TextFormatter;
+  const data = { kind: "send", mode: "sign-only", hex: HEX, txId: "abc", signed: {} };
+  const send = (terminal: boolean) => {
+    const { sm } = capture("text");
+    const f = createOutputFormatter("text", sm, 0, terminal);
+    return f.success("tx.send", net, data, txReceipt);
+  };
+
+  it("prints the receipt on a terminal", () => {
+    const text = send(true);
+    expect(text.split("\n")[0]).toBe("✅ Signed tx send");
+    expect(text.split("\n").at(-1)).toBe(`  Hex   ${HEX}`);
+  });
+
+  it("prints only the hex when stdout is not a terminal", () => {
+    expect(send(false)).toBe(HEX);
+    expect(
+      createOutputFormatter("text", capture("text").sm, 0, false).success(
+        "tx.send",
+        net,
+        { kind: "send", mode: "build-only", hex: HEX },
+        txReceipt,
+      ),
+    ).toBe(HEX);
+  });
+
+  const plugin = (terminal: boolean, value: unknown, formatText: TextFormatter) => {
+    const f = createOutputFormatter("text", capture("text").sm, 0, terminal);
+    f.attribute({ name: "probe", version: "1.0.0" });
+    return f.success("probe.write", net, value, formatText);
+  };
+
+  it.each([true, false])("leaves a plugin's own receipt as it is (terminal: %s)", (terminal) => {
+    const built = { kind: "send", mode: "build-only", hex: HEX };
+    expect(plugin(terminal, built, () => "⏳ Built probe write")).toBe("⏳ Built probe write");
+  });
+
+  it.each([
+    ["build-only", true],
+    ["build-only", false],
+    ["sign-only", true],
+    ["sign-only", false],
+  ] as const)(
+    "a plugin that delegates to the SDK's TxFormatters.txReceipt prints the bare hex (%s, terminal: %s)",
+    (mode, terminal) => {
+      const value = { kind: "contract-send", mode, hex: HEX, txId: "abc", signed: {} };
+      const delegate = ((v, ctx) =>
+        SdkTxFormatters.txReceipt(v as never, ctx, [
+          ["URI", "https://example.com"],
+        ])) as TextFormatter;
+      expect(plugin(terminal, value, delegate)).toBe(HEX);
+    },
+  );
+});
+
+describe("remote text in text output stays on its line", () => {
+  const data = {
+    address: "TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC",
+    token: "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf",
+    name: "Fake",
+    symbol: "USDT\nBalance   1,000,000.000000 USDT",
+    decimals: 6,
+    balance: "0",
+    balanceRaw: "0",
+  };
+
+  it("escapes a line break in a token symbol in a command's text formatter", () => {
+    const { sm } = capture("text");
+    const text = createOutputFormatter("text", sm, 0).success(
+      "token.balance",
+      net,
+      data,
+      TextFormatters.tokenBalance,
+    );
+    expect(text.split("\n").filter((line) => /^\s*Balance\b/.test(line))).toHaveLength(1);
+    expect(text).toContain("USDT\\nBalance");
+  });
+
+  it("escapes a line break in the generic text rendering", () => {
+    const { sm } = capture("text");
+    const text = createOutputFormatter("text", sm, 0).success("token.balance", net, data);
+    expect(text).toContain("USDT\\nBalance");
+    expect(text).not.toContain("USDT\nBalance");
+  });
+
+  it("keeps the raw value in JSON", () => {
+    const { sm } = capture("json");
+    const env = JSON.parse(
+      createOutputFormatter("json", sm, 0).success("token.balance", net, data),
+    );
+    expect(env.data.symbol).toBe(data.symbol);
+  });
+
+  it("escapes a line break in an activity message", () => {
+    const { sm } = capture("text");
+    const frame = createOutputFormatter("text", sm, 0).event({
+      type: "activity",
+      message: "quoting\nfake line",
+    });
+    expect(frame).toBe("⏳ quoting\\nfake line");
+  });
 });

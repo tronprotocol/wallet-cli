@@ -9,7 +9,7 @@ import type {
   TronRawBlock,
   TronWitness,
 } from "../../../../application/ports/chain/tron/tron-gateway.js";
-import { ChainError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError } from "../../../../domain/errors/index.js";
 import { redactErrorMessage } from "../../../../domain/errors/redact.js";
 import { tronHexToBase58 } from "../../../../domain/address/index.js";
 import { normalizeTxHash } from "../../../../domain/family/index.js";
@@ -140,7 +140,7 @@ export function parsePriceTimeline(raw: unknown, resource: string): TronPricePoi
   if (points.length === 0 || !valid) {
     throw new ChainError(
       "invalid_node_response",
-      `the node returned a malformed ${resource} price timeline`,
+      errorMessage`the node returned a malformed ${resource} price timeline`,
     );
   }
   return points;
@@ -208,7 +208,7 @@ export function broadcastResult(response: unknown, sentTxId: string | undefined)
     if (!known && isOutcomeUnknownBroadcastCode(nodeCode)) {
       throw new ChainError(
         "rpc_error",
-        `TRON broadcast outcome unknown (${nodeCode}): ${redactErrorMessage(reason)}`,
+        errorMessage`TRON broadcast outcome unknown (${nodeCode}): ${redactErrorMessage(reason)}`,
         { nodeCode, nodeMessage: redactErrorMessage(reason) },
       );
     }

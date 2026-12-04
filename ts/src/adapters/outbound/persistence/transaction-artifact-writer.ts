@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
-import { ExecutionError, UsageError } from "../../../domain/errors/index.js";
+import { errorMessage, ExecutionError, UsageError } from "../../../domain/errors/index.js";
 import type { TransactionArtifactWriter } from "../../../application/ports/transaction-artifact-writer.js";
 
 // Transaction artifacts require exclusive creation and mode 0600; an existing path is never replaced.
@@ -22,7 +22,7 @@ export class SecureTransactionArtifactWriter implements TransactionArtifactWrite
     } catch (error) {
       throw new ExecutionError(
         "io_error",
-        `could not write transaction artifact: ${(error as Error).message}`,
+        errorMessage`could not write transaction artifact: ${(error as Error).message}`,
       );
     }
     let fd: number | undefined;
@@ -60,7 +60,10 @@ export class SecureTransactionArtifactWriter implements TransactionArtifactWrite
       }
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "EEXIST" || code === "ELOOP") {
-        throw new UsageError("output_exists", `refusing to overwrite existing file: ${path}`);
+        throw new UsageError(
+          "output_exists",
+          errorMessage`refusing to overwrite existing file: ${path}`,
+        );
       }
       // Remove unfinished files so exclusive creation permits a retry.
       if (created) {
@@ -72,7 +75,7 @@ export class SecureTransactionArtifactWriter implements TransactionArtifactWrite
       }
       throw new ExecutionError(
         "io_error",
-        `could not write transaction artifact: ${(error as Error).message}`,
+        errorMessage`could not write transaction artifact: ${(error as Error).message}`,
       );
     }
   }

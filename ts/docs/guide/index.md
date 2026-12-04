@@ -1,6 +1,6 @@
 # Guides
 
-Task-oriented walkthroughs. New here? Start with **Getting started**, then reach for the others as you need them. Every example runs on the Nile testnet unless it is demonstrating an EVM network.
+Start with [Getting started](getting-started.md). Check each example's `--network` value before you run it.
 
 | Guide | What it covers |
 |---|---|
@@ -9,5 +9,6 @@ Task-oriented walkthroughs. New here? Start with **Getting started**, then reach
 | [Staking and resources](stake-and-resources.md) | Stake, delegate, and unstake TRX to earn energy / bandwidth (TRON) |
 | [Using a Ledger](ledger.md) | Register and sign with a Ledger hardware wallet |
 | [Scripting](scripting.md) | Call wallet-cli from shell scripts and CI, safely |
+| [Plugins](plugins.md) | Add command groups such as SunSwap and SunPump, and keep them up to date |
 
 For per-command detail see the [command reference](../commands/index.md); for the JSON contract see [machine-interface](../machine-interface.md).

@@ -6,8 +6,16 @@ import environmentReads from "./eslint-rules/environment-reads.mjs";
 
 export default tseslint.config(
   {
-    // Build scripts use Node/Bun streams directly.
-    ignores: ["dist/**", "node_modules/**", ".wallet-cli/**", ".private/**", "scripts/**"],
+    // Build scripts use Node streams directly; plugin-sdk/dist is generated.
+    ignores: [
+      "dist/**",
+      "node_modules/**",
+      ".wallet-cli/**",
+      ".private/**",
+      "scripts/**",
+      "plugin-sdk/bin/**",
+      "plugin-sdk/dist/**",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -58,6 +66,7 @@ export default tseslint.config(
       "src/application/ports/**/*.ts",
       "src/application/contracts/**/*.ts",
       "src/domain/types/**/*.ts",
+      "src/plugin-sdk/**/*.ts",
     ],
     ignores: ["**/*.test.ts"],
     languageOptions: {

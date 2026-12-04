@@ -29,7 +29,7 @@
       "minimum": 0,
       "maximum": 2147483647,
       "description": "deadline for the whole command, in milliseconds (0-2147483647); 0 = no limit",
-      "defaultValue": "config.timeoutMs (built-in: 90000)"
+      "defaultValue": "config.timeoutMs (built-in: 180000)"
     },
     {
       "flag": "--verbose",
@@ -295,11 +295,6 @@
       "retry": "never",
       "meaning": "the token's on-chain metadata could not be read"
     },
-    "unsupported_token": {
-      "exit": 2,
-      "retry": "never",
-      "meaning": "the token standard is not one this command handles"
-    },
     "ambiguous_token_symbol": {
       "exit": 2,
       "retry": "never",
@@ -350,16 +345,6 @@
       "retry": "never",
       "meaning": "the signature was declined on the device"
     },
-    "payer_mismatch": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the payload names a payer other than the signing account"
-    },
-    "fee_cap_exceeded": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the payload's fee exceeds the ceiling the caller set"
-    },
     "signed_payload_mismatch": {
       "exit": 1,
       "retry": "never",
@@ -368,7 +353,7 @@
     "dry_run_violation": {
       "exit": 1,
       "retry": "never",
-      "meaning": "a dry-run path attempted to broadcast; the attempt was barred"
+      "meaning": "a dry-run or build-only path attempted to sign or broadcast; the attempt was barred"
     },
     "invalid_permission": {
       "exit": 2,
@@ -480,51 +465,6 @@
       "retry": "later",
       "meaning": "an external service is rate-limiting this client"
     },
-    "gasfree_insufficient_balance": {
-      "exit": 1,
-      "retry": "changed",
-      "meaning": "the GasFree token balance cannot cover payment and maximum fee"
-    },
-    "gasfree_asset_unsupported": {
-      "exit": 1,
-      "retry": "changed",
-      "meaning": "the selected token contract is unavailable in the GasFree account; check the asset and relay"
-    },
-    "gasfree_not_activated": {
-      "exit": 1,
-      "retry": "changed",
-      "meaning": "the GasFree account is not activated"
-    },
-    "permit2_allowance_required": {
-      "exit": 1,
-      "retry": "changed",
-      "meaning": "the token allowance for Permit2 is insufficient"
-    },
-    "approval_reset_required": {
-      "exit": 1,
-      "retry": "changed",
-      "meaning": "the token requires zero allowance before a new approval"
-    },
-    "invalid_x402_response": {
-      "exit": 1,
-      "retry": "same",
-      "meaning": "an x402 response could not be decoded"
-    },
-    "invalid_settlement": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the paid response carried an invalid settlement receipt"
-    },
-    "no_matching_requirement": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "no offered x402 payment route matched the requested filters"
-    },
-    "amount_exceeds_limit": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the requested x402 payment exceeds its configured limit"
-    },
     "response_too_large": {
       "exit": 1,
       "retry": "changed",
@@ -554,41 +494,6 @@
       "exit": 1,
       "retry": "never",
       "meaning": "the node does not report that chain parameter"
-    },
-    "gasfree_auth_failed": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the GasFree service rejected the request's credentials"
-    },
-    "gasfree_credentials_missing": {
-      "exit": 2,
-      "retry": "never",
-      "meaning": "no GasFree credentials are configured"
-    },
-    "gasfree_integrity": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the GasFree service's answer failed its integrity check"
-    },
-    "gasfree_rejected": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the GasFree service refused the transfer"
-    },
-    "bai_rejected": {
-      "exit": 1,
-      "retry": "changed",
-      "meaning": "the B.AI service rejected an operation with a recognized business reason"
-    },
-    "bai_auth_failed": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the B.AI service rejected the configured API key"
-    },
-    "bai_credentials_missing": {
-      "exit": 2,
-      "retry": "never",
-      "meaning": "no B.AI API key is configured"
     },
     "tronlink_credentials_missing": {
       "exit": 2,
@@ -785,51 +690,6 @@
       "retry": "never",
       "meaning": "the pair's reserve cannot support the requested amount"
     },
-    "pool_not_found": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "no liquidity pool exists for that pair"
-    },
-    "pool_already_exists": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "a liquidity pool already exists for that pool key, so it cannot be created"
-    },
-    "position_not_found": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "no liquidity position with that id under that protocol"
-    },
-    "no_matching_route": {
-      "exit": 1,
-      "retry": "same",
-      "meaning": "the route service found no path for that pair"
-    },
-    "launchpad_token_not_found": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "that address is not a SunPump token on this network"
-    },
-    "launchpad_trading_closed": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the token's bonding curve is closed: it is awaiting launch, or has already launched"
-    },
-    "launch_outcome_unknown": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "a token launch may have created a token, but no token came back to say so"
-    },
-    "permit_mismatch": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "a Permit2 authorization did not match the swap it was planned for, so it was not signed"
-    },
-    "router_call_mismatch": {
-      "exit": 1,
-      "retry": "never",
-      "meaning": "the encoded Universal Router call did not match the swap that was quoted, so it was not sent"
-    },
     "self_participation": {
       "exit": 1,
       "retry": "never",
@@ -850,25 +710,35 @@
       "retry": "never",
       "meaning": "the account did not deploy this contract"
     },
-    "port_in_use": {
-      "exit": 1,
+    "plugin_conflict": {
+      "exit": 2,
       "retry": "never",
-      "meaning": "the requested server port is already in use"
+      "meaning": "a plugin of that name is already installed, a command group belongs to wallet-cli or another installed plugin, or the plugin changed while it was being updated"
     },
-    "agent_not_found": {
-      "exit": 1,
+    "plugin_not_installed": {
+      "exit": 2,
       "retry": "never",
-      "meaning": "the agent token does not exist"
+      "meaning": "no installed plugin by that name"
     },
-    "provider_not_found": {
+    "plugin_invalid": {
       "exit": 1,
       "retry": "never",
-      "meaning": "the requested provider does not exist"
+      "meaning": "the plugin package is malformed, incomplete, or holds an unsafe archive entry"
     },
-    "catalog_schema_unsupported": {
+    "plugin_incompatible": {
       "exit": 1,
       "retry": "never",
-      "meaning": "the provider catalog schema version is unsupported"
+      "meaning": "the plugin SDK version of this wallet-cli is outside the range the plugin declares"
+    },
+    "plugin_integrity": {
+      "exit": 1,
+      "retry": "same",
+      "meaning": "the downloaded plugin package does not match the registry's integrity value"
+    },
+    "plugin_load_failed": {
+      "exit": 1,
+      "retry": "never",
+      "meaning": "an installed plugin could not be loaded or registered"
     },
     "internal_error": {
       "exit": 1,
@@ -877,575 +747,6 @@
     }
   },
   "commands": [
-    {
-      "id": "8004.add-operator",
-      "kind": "chain",
-      "families": [
-        "tron",
-        "evm"
-      ],
-      "path": [
-        "8004",
-        "add-operator"
-      ],
-      "usage": "wallet-cli 8004 add-operator [options]",
-      "summary": "Give an operator access to all Agents owned by this account",
-      "requires": {
-        "network": "optional",
-        "auth": "conditional",
-        "wallet": "optional"
-      },
-      "capability": "erc8004.identity.write",
-      "support": {
-        "eip155:1": "unsupported",
-        "eip155:11155111": "unsupported",
-        "eip155:56": "supported",
-        "eip155:97": "supported",
-        "eip155:8453": "supported",
-        "eip155:84532": "supported"
-      },
-      "examples": [],
-      "exclusive": [
-        {
-          "label": "the transaction mode; omit all for sign and broadcast",
-          "flags": [
-            "dry-run",
-            "sign-only",
-            "build-only"
-          ],
-          "select": "at-most-one"
-        }
-      ],
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "operator": {
-            "type": "string",
-            "minLength": 1,
-            "description": "operator address"
-          },
-          "dryRun": {
-            "default": false,
-            "description": "build and estimate only, with no signature and no broadcast",
-            "type": "boolean"
-          },
-          "signOnly": {
-            "default": false,
-            "description": "sign and output complete transaction hex without broadcasting",
-            "type": "boolean"
-          },
-          "buildOnly": {
-            "default": false,
-            "description": "build and output unsigned complete transaction hex without unlocking; the entry point for multi-party signing (relay it with `tx sign`, or open a queue with `tx multisig --create`)",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "operator",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "id": "8004.approve",
-      "kind": "chain",
-      "families": [
-        "tron",
-        "evm"
-      ],
-      "path": [
-        "8004",
-        "approve"
-      ],
-      "usage": "wallet-cli 8004 approve [options]",
-      "summary": "Approve or revoke an operator for one Agent",
-      "requires": {
-        "network": "optional",
-        "auth": "conditional",
-        "wallet": "optional"
-      },
-      "capability": "erc8004.identity.write",
-      "support": {
-        "eip155:1": "unsupported",
-        "eip155:11155111": "unsupported",
-        "eip155:56": "supported",
-        "eip155:97": "supported",
-        "eip155:8453": "supported",
-        "eip155:84532": "supported"
-      },
-      "examples": [],
-      "exclusive": [
-        {
-          "label": "the transaction mode; omit all for sign and broadcast",
-          "flags": [
-            "dry-run",
-            "sign-only",
-            "build-only"
-          ],
-          "select": "at-most-one"
-        }
-      ],
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "agent token id, optionally chain-scoped"
-          },
-          "operator": {
-            "description": "address approved for this Agent",
-            "type": "string",
-            "minLength": 1
-          },
-          "revoke": {
-            "default": false,
-            "description": "clear the current per-Agent approval",
-            "type": "boolean"
-          },
-          "dryRun": {
-            "default": false,
-            "description": "build and estimate only, with no signature and no broadcast",
-            "type": "boolean"
-          },
-          "signOnly": {
-            "default": false,
-            "description": "sign and output complete transaction hex without broadcasting",
-            "type": "boolean"
-          },
-          "buildOnly": {
-            "default": false,
-            "description": "build and output unsigned complete transaction hex without unlocking; the entry point for multi-party signing (relay it with `tx sign`, or open a queue with `tx multisig --create`)",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "revoke",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "id": "8004.operator-check",
-      "kind": "chain",
-      "families": [
-        "tron",
-        "evm"
-      ],
-      "path": [
-        "8004",
-        "operator-check"
-      ],
-      "usage": "wallet-cli 8004 operator-check [options]",
-      "summary": "Check an owner-wide Agent operator approval",
-      "requires": {
-        "network": "optional",
-        "auth": "none",
-        "wallet": "none"
-      },
-      "capability": "erc8004.identity.read",
-      "support": {
-        "eip155:1": "unsupported",
-        "eip155:11155111": "unsupported",
-        "eip155:56": "supported",
-        "eip155:97": "supported",
-        "eip155:8453": "supported",
-        "eip155:84532": "supported"
-      },
-      "examples": [
-        "wallet-cli 8004 operator-check T... T... --network nile",
-        "wallet-cli 8004 operator-check 0x... 0x... --network bsc-testnet"
-      ],
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "owner": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Agent owner address"
-          },
-          "operator": {
-            "type": "string",
-            "minLength": 1,
-            "description": "operator address"
-          }
-        },
-        "required": [
-          "owner",
-          "operator"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "id": "8004.register",
-      "kind": "chain",
-      "families": [
-        "tron",
-        "evm"
-      ],
-      "path": [
-        "8004",
-        "register"
-      ],
-      "usage": "wallet-cli 8004 register [options]",
-      "summary": "Register an externally hosted Agent URI",
-      "requires": {
-        "network": "optional",
-        "auth": "conditional",
-        "wallet": "optional"
-      },
-      "capability": "erc8004.identity.write",
-      "support": {
-        "eip155:1": "unsupported",
-        "eip155:11155111": "unsupported",
-        "eip155:56": "supported",
-        "eip155:97": "supported",
-        "eip155:8453": "supported",
-        "eip155:84532": "supported"
-      },
-      "examples": [
-        "wallet-cli 8004 register ipfs://bafy... --network nile --password-stdin"
-      ],
-      "exclusive": [
-        {
-          "label": "the transaction mode; omit all for sign and broadcast",
-          "flags": [
-            "dry-run",
-            "sign-only",
-            "build-only"
-          ],
-          "select": "at-most-one"
-        }
-      ],
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "uri": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048,
-            "description": "URI of an agent registration document built and hosted outside wallet-cli"
-          },
-          "dryRun": {
-            "default": false,
-            "description": "build and estimate only, with no signature and no broadcast",
-            "type": "boolean"
-          },
-          "signOnly": {
-            "default": false,
-            "description": "sign and output complete transaction hex without broadcasting",
-            "type": "boolean"
-          },
-          "buildOnly": {
-            "default": false,
-            "description": "build and output unsigned complete transaction hex without unlocking; the entry point for multi-party signing (relay it with `tx sign`, or open a queue with `tx multisig --create`)",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "uri",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "id": "8004.remove-operator",
-      "kind": "chain",
-      "families": [
-        "tron",
-        "evm"
-      ],
-      "path": [
-        "8004",
-        "remove-operator"
-      ],
-      "usage": "wallet-cli 8004 remove-operator [options]",
-      "summary": "Remove an owner-wide Agent operator",
-      "requires": {
-        "network": "optional",
-        "auth": "conditional",
-        "wallet": "optional"
-      },
-      "capability": "erc8004.identity.write",
-      "support": {
-        "eip155:1": "unsupported",
-        "eip155:11155111": "unsupported",
-        "eip155:56": "supported",
-        "eip155:97": "supported",
-        "eip155:8453": "supported",
-        "eip155:84532": "supported"
-      },
-      "examples": [],
-      "exclusive": [
-        {
-          "label": "the transaction mode; omit all for sign and broadcast",
-          "flags": [
-            "dry-run",
-            "sign-only",
-            "build-only"
-          ],
-          "select": "at-most-one"
-        }
-      ],
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "operator": {
-            "type": "string",
-            "minLength": 1,
-            "description": "operator address"
-          },
-          "dryRun": {
-            "default": false,
-            "description": "build and estimate only, with no signature and no broadcast",
-            "type": "boolean"
-          },
-          "signOnly": {
-            "default": false,
-            "description": "sign and output complete transaction hex without broadcasting",
-            "type": "boolean"
-          },
-          "buildOnly": {
-            "default": false,
-            "description": "build and output unsigned complete transaction hex without unlocking; the entry point for multi-party signing (relay it with `tx sign`, or open a queue with `tx multisig --create`)",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "operator",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "id": "8004.show",
-      "kind": "chain",
-      "families": [
-        "tron",
-        "evm"
-      ],
-      "path": [
-        "8004",
-        "show"
-      ],
-      "usage": "wallet-cli 8004 show [options]",
-      "summary": "Load one ERC-8004 Agent directly from the Identity Registry",
-      "requires": {
-        "network": "optional",
-        "auth": "none",
-        "wallet": "none"
-      },
-      "capability": "erc8004.identity.read",
-      "support": {
-        "eip155:1": "unsupported",
-        "eip155:11155111": "unsupported",
-        "eip155:56": "supported",
-        "eip155:97": "supported",
-        "eip155:8453": "supported",
-        "eip155:84532": "supported"
-      },
-      "examples": [
-        "wallet-cli 8004 show 123 --network nile",
-        "wallet-cli 8004 show eip155:97:123 --network bsc-testnet"
-      ],
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "agent token id, optionally chain-scoped"
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "id": "8004.transfer",
-      "kind": "chain",
-      "families": [
-        "tron",
-        "evm"
-      ],
-      "path": [
-        "8004",
-        "transfer"
-      ],
-      "usage": "wallet-cli 8004 transfer [options]",
-      "summary": "Transfer Agent ownership",
-      "requires": {
-        "network": "optional",
-        "auth": "conditional",
-        "wallet": "optional"
-      },
-      "capability": "erc8004.identity.write",
-      "support": {
-        "eip155:1": "unsupported",
-        "eip155:11155111": "unsupported",
-        "eip155:56": "supported",
-        "eip155:97": "supported",
-        "eip155:8453": "supported",
-        "eip155:84532": "supported"
-      },
-      "examples": [],
-      "exclusive": [
-        {
-          "label": "the transaction mode; omit all for sign and broadcast",
-          "flags": [
-            "dry-run",
-            "sign-only",
-            "build-only"
-          ],
-          "select": "at-most-one"
-        }
-      ],
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "agent token id, optionally chain-scoped"
-          },
-          "newOwner": {
-            "type": "string",
-            "minLength": 1,
-            "description": "new owner address"
-          },
-          "dryRun": {
-            "default": false,
-            "description": "build and estimate only, with no signature and no broadcast",
-            "type": "boolean"
-          },
-          "signOnly": {
-            "default": false,
-            "description": "sign and output complete transaction hex without broadcasting",
-            "type": "boolean"
-          },
-          "buildOnly": {
-            "default": false,
-            "description": "build and output unsigned complete transaction hex without unlocking; the entry point for multi-party signing (relay it with `tx sign`, or open a queue with `tx multisig --create`)",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "newOwner",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
-      "id": "8004.update",
-      "kind": "chain",
-      "families": [
-        "tron",
-        "evm"
-      ],
-      "path": [
-        "8004",
-        "update"
-      ],
-      "usage": "wallet-cli 8004 update [options]",
-      "summary": "Update an Agent registration URI",
-      "requires": {
-        "network": "optional",
-        "auth": "conditional",
-        "wallet": "optional"
-      },
-      "capability": "erc8004.identity.write",
-      "support": {
-        "eip155:1": "unsupported",
-        "eip155:11155111": "unsupported",
-        "eip155:56": "supported",
-        "eip155:97": "supported",
-        "eip155:8453": "supported",
-        "eip155:84532": "supported"
-      },
-      "examples": [],
-      "exclusive": [
-        {
-          "label": "the transaction mode; omit all for sign and broadcast",
-          "flags": [
-            "dry-run",
-            "sign-only",
-            "build-only"
-          ],
-          "select": "at-most-one"
-        }
-      ],
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "agent token id, optionally chain-scoped"
-          },
-          "uri": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048,
-            "description": "URI of an agent registration document built and hosted outside wallet-cli"
-          },
-          "dryRun": {
-            "default": false,
-            "description": "build and estimate only, with no signature and no broadcast",
-            "type": "boolean"
-          },
-          "signOnly": {
-            "default": false,
-            "description": "sign and output complete transaction hex without broadcasting",
-            "type": "boolean"
-          },
-          "buildOnly": {
-            "default": false,
-            "description": "build and output unsigned complete transaction hex without unlocking; the entry point for multi-party signing (relay it with `tx sign`, or open a queue with `tx multisig --create`)",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "uri",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
-        ],
-        "additionalProperties": false
-      }
-    },
     {
       "id": "account.balance",
       "kind": "chain",
@@ -1552,101 +853,6 @@
       }
     },
     {
-      "id": "bai.recharge",
-      "kind": "chain",
-      "families": [
-        "tron",
-        "evm"
-      ],
-      "path": [
-        "bai",
-        "recharge"
-      ],
-      "usage": "wallet-cli bai recharge [options]",
-      "summary": "Recharge your own or another B.AI account",
-      "requires": {
-        "network": "optional",
-        "auth": "conditional",
-        "wallet": "optional"
-      },
-      "capability": "bai.recharge",
-      "support": {
-        "eip155:1": "unsupported",
-        "eip155:11155111": "unsupported",
-        "eip155:56": "supported",
-        "eip155:97": "unsupported",
-        "eip155:8453": "supported",
-        "eip155:84532": "unsupported"
-      },
-      "examples": [
-        "wallet-cli bai recharge 10 --token USDT --network tron --password-stdin",
-        "wallet-cli bai recharge 10 --token USDT --network tron --to recipient@example.com --password-stdin",
-        "wallet-cli bai recharge 10 --token USDT --network bsc --password-stdin",
-        "wallet-cli bai recharge 1 --token USDC --network base --password-stdin"
-      ],
-      "exclusive": [
-        {
-          "label": "GasFree fee limit",
-          "flags": [
-            "max-gasfree-fee",
-            "max-gasfree-fee-raw"
-          ],
-          "select": "at-most-one"
-        }
-      ],
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "dryRun": {
-            "default": false,
-            "description": "preview without creating an order, unlocking, signing or paying",
-            "type": "boolean"
-          },
-          "scheme": {
-            "default": "exact",
-            "type": "string",
-            "enum": [
-              "exact",
-              "exact_gasfree"
-            ]
-          },
-          "gasfreeRelay": {
-            "description": "GasFree relay: official, gasfree, or HTTPS URL",
-            "type": "string"
-          },
-          "maxGasfreeFee": {
-            "description": "maximum GasFree fee in whole tokens",
-            "type": "string"
-          },
-          "maxGasfreeFeeRaw": {
-            "description": "maximum GasFree fee in smallest units",
-            "type": "string"
-          },
-          "amount": {
-            "type": "string"
-          },
-          "token": {
-            "description": "recharge token symbol; defaults to USDC on Base and USDT otherwise",
-            "type": "string",
-            "minLength": 1
-          },
-          "to": {
-            "description": "B.AI recipient email or EVM, TRON, or Solana address; omit to recharge yourself",
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 320
-          }
-        },
-        "required": [
-          "dryRun",
-          "scheme",
-          "amount"
-        ],
-        "additionalProperties": false
-      }
-    },
-    {
       "id": "block",
       "kind": "chain",
       "families": [
@@ -1656,7 +862,10 @@
       "path": [
         "block"
       ],
-      "usage": "wallet-cli block [options]",
+      "usage": "wallet-cli block [<number>] [options]",
+      "positionals": [
+        "number"
+      ],
       "summary": "Get a block (latest if omitted)",
       "requires": {
         "network": "optional",
@@ -1922,11 +1131,6 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "dryRun",
-          "signOnly",
-          "buildOnly"
-        ],
         "additionalProperties": false
       }
     },
@@ -2032,10 +1236,7 @@
         },
         "required": [
           "contract",
-          "method",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
+          "method"
         ],
         "additionalProperties": false
       }
@@ -2396,9 +1597,6 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "dryRun"
-        ],
         "additionalProperties": false
       }
     },
@@ -2567,10 +1765,7 @@
           }
         },
         "required": [
-          "to",
-          "dryRun",
-          "signOnly",
-          "buildOnly"
+          "to"
         ],
         "additionalProperties": false
       }
@@ -2642,9 +1837,6 @@
             "minLength": 1
           }
         },
-        "required": [
-          "offline"
-        ],
         "additionalProperties": false
       }
     },

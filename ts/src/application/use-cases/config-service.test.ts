@@ -3,8 +3,16 @@ import { ConfigService } from "./config-service.js";
 import type { ConfigDocumentRepository } from "../ports/config-document-repository.js";
 import type { NetworkRegistry } from "../ports/network-registry.js";
 import type { Config } from "../../domain/types/index.js";
+import { PLUGIN_CREDENTIALS } from "../../domain/plugins/__test-support__/credentials.js";
 
-const effective = { timeoutMs: 90_000, networks: {} } as unknown as Config;
+const effective = { timeoutMs: 180_000, networks: {}, credentials: new Map() } as unknown as Config;
+
+// A plugin credential lives in `credentials`; a core one is a field of its own.
+function configuredWith(key: string, value: string): Config {
+  return key.startsWith("tronlink")
+    ? ({ ...effective, [key]: value } as Config)
+    : { ...effective, credentials: new Map([[key, value]]) };
+}
 const networks = {} as NetworkRegistry;
 
 function service(): { svc: ConfigService; update: ReturnType<typeof vi.fn> } {
@@ -12,7 +20,7 @@ function service(): { svc: ConfigService; update: ReturnType<typeof vi.fn> } {
     (fn: (c: unknown) => { document: unknown; result: unknown }) => fn({}).result,
   );
   const docs = { update } as unknown as ConfigDocumentRepository;
-  return { svc: new ConfigService(docs), update };
+  return { svc: new ConfigService(docs, PLUGIN_CREDENTIALS), update };
 }
 
 describe("ConfigService timeoutMs validation", () => {
@@ -37,6 +45,32 @@ describe("ConfigService timeoutMs validation", () => {
   });
 });
 
+describe("ConfigService pluginRegistry", () => {
+  it.each(["http://registry.example.com", "http://192.168.1.10:4873", "ftp://127.0.0.1"])(
+    "rejects %s",
+    (value) => {
+      const { svc, update } = service();
+      expect(() => svc.execute({ key: "pluginRegistry", value }, effective, networks)).toThrow(
+        /pluginRegistry must be an absolute https URL, or http for 127.0.0.1, \[::1\] or localhost/,
+      );
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["https://registry.example.com/", "https://registry.example.com"],
+    ["http://127.0.0.1:4873", "http://127.0.0.1:4873"],
+    ["http://[::1]:4873", "http://[::1]:4873"],
+    ["http://localhost:4873/", "http://localhost:4873"],
+  ])("accepts %s", (value, stored) => {
+    const { svc } = service();
+    expect(svc.execute({ key: "pluginRegistry", value }, effective, networks)).toMatchObject({
+      key: "pluginRegistry",
+      value: stored,
+    });
+  });
+});
+
 describe("ConfigService waitTimeoutMs", () => {
   it("is an unknown key for reads and writes", () => {
     const { svc, update } = service();
@@ -44,6 +78,28 @@ describe("ConfigService waitTimeoutMs", () => {
     expect(() => svc.execute({ key: "waitTimeoutMs" }, effective, networks)).toThrow();
     expect(() => svc.execute({ key: "waitTimeoutMs", value: "0" }, effective, networks)).toThrow();
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe("ConfigService unknown key message", () => {
+  const hint =
+    "; run 'wallet-cli plugin list' to see the installed plugins; if a plugin provides it, add it with 'wallet-cli plugin install <package>'";
+
+  it("points to the plugins for a key a plugin could declare", () => {
+    const { svc } = service();
+    expect(() => svc.assertKnownKey("gasfreeApiKey")).toThrow(
+      expect.objectContaining({
+        code: "invalid_value",
+        message: `unknown config key: gasfreeApiKey${hint}`,
+      }),
+    );
+  });
+
+  it.each(["foo.bar", "Foo", "price"])("keeps the plain message for %j", (key) => {
+    const { svc } = service();
+    expect(() => svc.assertKnownKey(key)).toThrow(
+      expect.objectContaining({ code: "invalid_value", message: `unknown config key: ${key}` }),
+    );
   });
 });
 
@@ -77,45 +133,47 @@ describe("ConfigService TronLink credentials", () => {
   });
 });
 
-describe("ConfigService GasFree credentials", () => {
+describe("ConfigService plugin credentials", () => {
   it("writes the documented flat keys and masks the API secret", () => {
     const { svc } = service();
-    expect(svc.execute({ key: "gasfreeApiKey", value: "TEST" }, effective, networks)).toMatchObject(
-      { key: "gasfreeApiKey", value: "********" },
-    );
+    expect(svc.execute({ key: "demoApiKey", value: "TEST" }, effective, networks)).toMatchObject({
+      key: "demoApiKey",
+      value: "********",
+    });
     expect(
-      svc.execute({ key: "gasfreeApiSecret", value: "TESTTESTTEST" }, effective, networks),
-    ).toMatchObject({ key: "gasfreeApiSecret", value: "********" });
+      svc.execute({ key: "demoApiSecret", value: "TESTTESTTEST" }, effective, networks),
+    ).toMatchObject({ key: "demoApiSecret", value: "********" });
   });
 
   it("never returns an effective API secret in config views", () => {
-    const configured = { ...effective, gasfreeApiSecret: "secret" };
+    const configured = configuredWith("demoApiSecret", "secret");
     const { svc } = service();
-    expect(svc.execute({}, configured, networks)).toMatchObject({ gasfreeApiSecret: "********" });
-    expect(svc.execute({ key: "gasfreeApiSecret" }, configured, networks)).toEqual({
-      key: "gasfreeApiSecret",
+    expect(svc.execute({}, configured, networks)).toMatchObject({ demoApiSecret: "********" });
+    expect(svc.execute({ key: "demoApiSecret" }, configured, networks)).toEqual({
+      key: "demoApiSecret",
       value: "********",
     });
   });
 });
 
-describe("ConfigService B.AI configuration", () => {
+describe("ConfigService configuration of a second plugin key", () => {
   it("masks the API key in write and read receipts", () => {
     const { svc } = service();
     expect(
-      svc.execute({ key: "baiApiKey", value: "bai_test_secret" }, effective, networks),
-    ).toMatchObject({ key: "baiApiKey", value: "********", input: "********" });
+      svc.execute({ key: "otherApiKey", value: "other_test_secret" }, effective, networks),
+    ).toMatchObject({ key: "otherApiKey", value: "********", input: "********" });
 
-    const configured = { ...effective, baiApiKey: "bai_test_secret" };
-    expect(svc.execute({}, configured, networks)).toMatchObject({ baiApiKey: "********" });
-    expect(svc.execute({ key: "baiApiKey" }, configured, networks)).toEqual({
-      key: "baiApiKey",
+    const configured = configuredWith("otherApiKey", "other_test_secret");
+    expect(svc.execute({}, configured, networks)).toMatchObject({ otherApiKey: "********" });
+    expect(svc.execute({ key: "otherApiKey" }, configured, networks)).toEqual({
+      key: "otherApiKey",
       value: "********",
     });
   });
 });
 
 const twoNetworks = {
+  credentials: new Map(),
   timeoutMs: 60_000,
   waitTimeoutMs: 60_000,
   aliases: { nile: "tron:3448148188", sepolia: "eip155:11155111" },
@@ -279,6 +337,7 @@ describe("ConfigService reads a nested network key", () => {
 });
 
 const keyedNetworks = {
+  credentials: new Map(),
   timeoutMs: 60_000,
   waitTimeoutMs: 60_000,
   aliases: { nile: "tron:3448148188", sepolia: "eip155:11155111" },
@@ -448,21 +507,18 @@ describe("ConfigService writes the API-key pair", () => {
   });
 });
 
-it.each([
-  "tronlinkSecretId",
-  "tronlinkSecretKey",
-  "gasfreeApiKey",
-  "gasfreeApiSecret",
-  "baiApiKey",
-])("never echoes %s in config outputs", (key) => {
-  const { svc } = service();
-  const value = "sentinel-secret-123";
-  const configured = { ...effective, [key]: value };
-  for (const result of [
-    svc.execute({}, configured, networks),
-    svc.execute({ key }, configured, networks),
-    svc.execute({ key, value }, configured, networks),
-  ]) {
-    expect(JSON.stringify(result)).not.toContain(value);
-  }
-});
+it.each(["tronlinkSecretId", "tronlinkSecretKey", "demoApiKey", "demoApiSecret", "otherApiKey"])(
+  "never echoes %s in config outputs",
+  (key) => {
+    const { svc } = service();
+    const value = "sentinel-secret-123";
+    const configured = configuredWith(key, value);
+    for (const result of [
+      svc.execute({}, configured, networks),
+      svc.execute({ key }, configured, networks),
+      svc.execute({ key, value }, configured, networks),
+    ]) {
+      expect(JSON.stringify(result)).not.toContain(value);
+    }
+  },
+);

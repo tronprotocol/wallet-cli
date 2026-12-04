@@ -1,6 +1,6 @@
 import type { NetworkDescriptor } from "../../../../domain/types/index.js";
 import type { ChainFamily } from "../../../../domain/family/index.js";
-import { ExecutionError } from "../../../../domain/errors/index.js";
+import { errorMessage, ExecutionError } from "../../../../domain/errors/index.js";
 import type { DispatchCheck } from "../../../../application/contracts/deadline.js";
 import type {
   AnyChainGateway,
@@ -29,7 +29,7 @@ export class ChainGatewayRegistry implements ChainGatewayProvider {
     if (net.family !== family) {
       throw new ExecutionError(
         "internal_error",
-        `gateway family mismatch: requested ${family} for ${net.id} (${net.family})`,
+        errorMessage`gateway family mismatch: requested ${family} for ${net.id} (${net.family})`,
       );
     }
     return this.client(net, check) as ChainGatewayMap[F];
@@ -46,7 +46,10 @@ export class ChainGatewayRegistry implements ChainGatewayProvider {
   #make(net: NetworkDescriptor): AnyChainGateway {
     const factory = this.factories[net.family];
     if (!factory)
-      throw new ExecutionError("internal_error", `no RPC client for family ${net.family}`);
+      throw new ExecutionError(
+        "internal_error",
+        errorMessage`no RPC client for family ${net.family}`,
+      );
     return factory(net);
   }
 }

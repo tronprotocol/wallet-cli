@@ -59,7 +59,7 @@ describe("approveRows", () => {
     expect(rows.spender).toBe("TBhCfAytweLuLLL2gr8xxxxxxxxxxxxxxx");
   });
 
-  it("reports an ERC-721 operator and agent ID without reading fungible-token metadata", async () => {
+  it("adds no allowance rows for an ERC-721 approval and reads no fungible-token metadata", async () => {
     const metadata = vi.fn(async () => ({ decimals: 6, symbol: "USDC" }));
 
     const rows = await approveRows({
@@ -70,7 +70,7 @@ describe("approveRows", () => {
       metadata,
     });
 
-    expect(rows).toEqual({ identity: { operator: SPENDER, agentId: "42" } });
+    expect(rows).toEqual({});
     expect(metadata).not.toHaveBeenCalled();
   });
 

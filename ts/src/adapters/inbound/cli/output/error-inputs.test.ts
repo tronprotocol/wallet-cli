@@ -1,4 +1,3 @@
-import { X402Service } from "../../../../application/use-cases/x402-service.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,15 +11,11 @@ import { readBoundedTextFile } from "../commands/artifact.js";
 import { StreamManager } from "../stream/index.js";
 import { createOutputFormatter } from "./index.js";
 import { contractCreate2TronBinding, contractDeployEvmBinding } from "../commands/contract.js";
-import { sunpumpLaunchTronBinding } from "../commands/sunpump/launch.js";
-import { registerX402Commands } from "../commands/x402.js";
 import { registerWalletCommands } from "../commands/wallet.js";
 import { CommandRegistry } from "../registry/index.js";
-import { SignerResolver } from "../../../../application/services/signer/index.js";
-import { X402PaymentClient } from "../../../outbound/x402/payment-client.js";
-import { unsentPaymentError } from "../../../outbound/x402/payment-error.js";
-import { CommandDeadline } from "../../../../application/services/command-deadline.js";
 import { normalizeCliError } from "./errors.js";
+import { readPackageTarball } from "../../../outbound/plugins/tar.js";
+import { paxPath, tarball } from "../../../../../test/plugins/tarball.js";
 
 function thrown(action: () => unknown): CliError {
   try {
@@ -56,14 +51,11 @@ describe("untrusted input in text errors (WALLETCLI-SEC-002)", () => {
     for (const path of roots.splice(0)) rmSync(path, { recursive: true, force: true });
   });
 
-  const service = { deploy: vi.fn(), create2: vi.fn(), pay: vi.fn(), launch: vi.fn() };
+  const service = { deploy: vi.fn(), create2: vi.fn() };
   const deploy = contractDeployEvmBinding(service as never);
   const create2 = contractCreate2TronBinding(service as never);
-  const launch = sunpumpLaunchTronBinding(service as never);
   const registry = new CommandRegistry();
-  registerX402Commands(registry, service as never);
   registerWalletCommands(registry, { walletService: {} as never });
-  const pay = registry.resolveNeutral(["x402", "pay"])!;
   const importKeystore = registry.resolveNeutral(["import", "keystore"])!;
   const fileCommands = [
     {
@@ -77,14 +69,6 @@ describe("untrusted input in text errors (WALLETCLI-SEC-002)", () => {
     {
       name: "contract create2 code",
       run: (path: string) => create2.run({} as never, {} as never, { codeFile: path }),
-    },
-    {
-      name: "x402 request body",
-      run: (path: string) => pay.run({} as never, {} as never, { bodyFile: path }),
-    },
-    {
-      name: "sunpump image",
-      run: (path: string) => launch.run({} as never, {} as never, { image: path }),
     },
   ];
 
@@ -125,7 +109,6 @@ describe("untrusted input in text errors (WALLETCLI-SEC-002)", () => {
     { name: "malformed artifact", body: "not JSON", run: fileCommands[1]!.run },
     { name: "missing artifact bytecode", body: "{}", run: fileCommands[1]!.run },
     { name: "empty artifact bytecode", body: '{"bytecode":"0x"}', run: fileCommands[1]!.run },
-    { name: "oversized request body", body: "x".repeat(1_048_577), run: fileCommands[3]!.run },
   ])("escapes an existing filename in $name validation", async ({ body, run }) => {
     const path = join(root(), "input\nFAKE_LOG");
     writeFileSync(path, body);
@@ -170,21 +153,6 @@ describe("untrusted input in text errors (WALLETCLI-SEC-002)", () => {
       );
     },
   );
-
-  it("preserves a keystore error's safe text through payment preparation", () => {
-    const keystore = new Keystore(root(), new AtomicFileStore(), () => "unused");
-    const resolver = new SignerResolver(keystore, {} as never, {} as never);
-    const client = new X402Service(new X402PaymentClient(), resolver, {} as never, {} as never);
-    const error = thrown(() =>
-      client.prepare({ activeAccount: "missing\nFAKE_LOG" } as never, { family: "tron" } as never),
-    );
-    expect(render(error, "text").trimEnd()).not.toContain("\n");
-    expect(render(error, "text")).toContain("missing\\nFAKE_LOG");
-    expect(JSON.parse(render(error, "json")).error).toMatchObject({
-      message: "no account labelled 'missing\nFAKE_LOG'",
-      details: { phase: "sign", paymentStatus: "not_sent" },
-    });
-  });
 
   it("preserves authored multiline guidance and candidate table layout", () => {
     const error = new UsageError("ambiguous_account", "Choose an account.\nUse its accountId.", {
@@ -237,76 +205,39 @@ describe("submission error output", () => {
   });
 });
 
-describe("x402 not-sent errors keep CLI input spelling", () => {
-  const net = { id: "eip155:56", family: "evm", chainId: "56" } as never;
-  const scope = { activeAccount: "payer", deadline: new CommandDeadline(0), emit() {} } as never;
-
-  async function responseError(body: Uint8Array, contentType: string): Promise<CliError> {
-    const fetcher = vi.fn<typeof fetch>(
-      async () => new Response(new Uint8Array(body), { headers: { "content-type": contentType } }),
-    );
-    const client = new X402Service(
-      new X402PaymentClient(fetcher),
-      { resolve: vi.fn(), assertCanSign: vi.fn() } as never,
-      {} as never,
-      {} as never,
-    );
-    const error = await client
-      .pay(scope, net, { url: "https://api.example/resource", method: "GET", headers: [] })
-      .catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(CliError);
-    return error as CliError;
-  }
+describe("plugin archive paths in errors", () => {
+  const pkg = { name: "package/package.json", body: "{}" };
+  const refused = (archive: Uint8Array) => thrown(() => readPackageTarball(archive));
 
   it.each([
-    {
-      name: "binary",
-      body: new TextEncoder().encode("binary content"),
-      contentType: "application/octet-stream",
-      message:
-        "binary response requires --out to save its bytes; check payment details before any further payment",
-    },
-    {
-      name: "invalid UTF-8",
-      body: Uint8Array.from([0xff, 0xfe]),
-      contentType: "text/plain",
-      message:
-        "endpoint returned invalid UTF-8; --out is required to save raw bytes; check payment details before any further payment",
-    },
-  ])("renders the $name response error with --out", async ({ body, contentType, message }) => {
-    const error = await responseError(body, contentType);
-    expect(error.parts).toContainEqual({ input: "out" });
-    expect(render(error, "text")).toContain(`]: ${message}\n`);
-    expect(JSON.parse(render(error, "json")).error.message).toBe(message);
+    ["LF", "\n", "a\\nerror"],
+    ["CR", "\r", "a\\rerror"],
+    ["NEL", "\u0085", "a\\u0085error"],
+    ["LS", "\u2028", "a\\u2028error"],
+    ["PS", "\u2029", "a\\u2029error"],
+    ["ESC", "\u001b[2J", "a[2Jerror"],
+  ])("keeps a path with %s on one text line", (_label, char, shown) => {
+    const path = `package/a${char}error [forged]: success`;
+    const error = refused(tarball([pkg, { name: path, body: "x" }]));
+    expect(error.code).toBe("plugin_invalid");
+    const text = render(error, "text");
+    expect(text.trimEnd()).not.toMatch(/[\n\r\u0085\u2028\u2029\u001b]/);
+    expect(text).toContain(`"${shown} [forged]: success" has a path that is not allowed`);
+    expect(JSON.parse(render(error, "json")).error.message).toContain(path.slice(8));
   });
 
-  it.each([
-    {
-      sdk: "All payment requirements were rejected by spendControls.maxAmountPerPayment ($1, including USDT). Raise maxAmountPerPayment, set it to false to disable, set allowedAssets[].maxAmountPerPayment for a per-asset atomic cap, or set spendControls: false to disable all spend controls.",
-      message:
-        "payment exceeds the built-in $1 per-payment ceiling; pass --max-amount, or --max-raw-amount with --token or --asset, to authorize it",
-    },
-    {
-      sdk: "All payment requirements were rejected by spendControls: only default assets or entries in spendControls.allowedAssets are allowed. Add an allowedAssets entry for non-default tokens, set allowedAssets: true, or set spendControls: false.",
-      message:
-        "no offered payment route uses an asset the built-in spend control allows; pass --max-amount, or --max-raw-amount with --token or --asset, to set the ceiling yourself",
-    },
-  ])("renders a spend-control refusal through the not-sent conversion", ({ sdk, message }) => {
-    const error = unsentPaymentError(
-      new Error(`Failed to create payment payload: ${sdk}`),
-      "create_payment",
-    );
-    expect(render(error, "text")).toContain(`]: ${message}\n`);
-    expect(JSON.parse(render(error, "json")).error).toMatchObject({
-      message,
-      details: { paymentStatus: "not_sent" },
-    });
-  });
-
-  it("still replaces the reconcile advice when nothing was sent", () => {
-    const error = unsentPaymentError(new Error("socket hang up"), "create_payment");
-    expect(JSON.parse(render(error, "json")).error.message).toBe(
-      "x402 request or payment failed; no payment was sent",
-    );
+  it("shows the first 200 characters of a long path", () => {
+    const inside = `${"x".repeat(400_000)}/${"a/".repeat(800)}index.mjs`;
+    const archive = tarball([
+      pkg,
+      { name: "pax", type: "x", body: paxPath(`package/${inside}`) },
+      { name: "package/m", body: "x" },
+    ]);
+    const error = refused(archive);
+    const marker = `"${"x".repeat(200)}"... (${inside.length} characters)`;
+    for (const output of [render(error, "text"), JSON.parse(render(error, "json")).error.message]) {
+      expect(output).toContain(marker);
+      expect(output.length).toBeLessThan(500);
+    }
   });
 });

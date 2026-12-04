@@ -5,7 +5,7 @@ import type {
   TypedDataPayload,
   TypedDataSignature,
 } from "../../../../domain/types/index.js";
-import { ChainError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError } from "../../../../domain/errors/index.js";
 import { assertTronTxIntegrity } from "./tx-integrity.js";
 
 // signTransaction takes bare hex; signMessage takes a 0x-prefixed key.
@@ -21,7 +21,10 @@ export const tronSignStrategy: SignStrategy = {
     try {
       return tronUtils.message.signMessage(message, pkHex);
     } catch (e) {
-      throw new ChainError("signing_rejected", `TRON message sign failed: ${(e as Error).message}`);
+      throw new ChainError(
+        "signing_rejected",
+        errorMessage`TRON message sign failed: ${(e as Error).message}`,
+      );
     }
   },
   async signTypedData(pkHex, payload: TypedDataPayload): Promise<TypedDataSignature> {
@@ -36,7 +39,7 @@ export const tronSignStrategy: SignStrategy = {
     } catch (e) {
       throw new ChainError(
         "signing_rejected",
-        `TRON typed-data sign failed: ${(e as Error).message}`,
+        errorMessage`TRON typed-data sign failed: ${(e as Error).message}`,
       );
     }
   },

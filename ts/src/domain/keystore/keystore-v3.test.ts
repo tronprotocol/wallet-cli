@@ -11,9 +11,13 @@ const PW = "Str0ng!pass";
 
 // Use a low scrypt cost for import tests.
 function lightV3(privateKey = KEY, password = PW) {
+  return scryptV3({ n: 1024, r: 8, p: 1 }, privateKey, password);
+}
+
+function scryptV3(cost: { n: number; r: number; p: number }, privateKey = KEY, password = PW) {
   const salt = new Uint8Array(32).fill(7);
   const iv = new Uint8Array(16).fill(3);
-  const kdfparams = { n: 1024, r: 8, p: 1, dklen: 32 };
+  const kdfparams = { ...cost, dklen: 32 };
   const dk = Web3Crypto.scryptKey(password, salt, kdfparams);
   const ciphertext = Web3Crypto.crypt(dk, iv, privateKey);
   return {
@@ -294,8 +298,54 @@ describe("V3 import bounds the work an imported file can demand", () => {
       }
     }
     expect(() => KeystoreV3.decrypt(withKdfParams("scrypt", { n: 2 ** 30 }), PW)).toThrowError(
-      /maxmem/i,
+      /crypto\.kdfparams\.n must be a power of two/,
     );
     expect(() => KeystoreV3.decrypt(withKdfParams("scrypt", { n: 3 }), PW)).toThrowError(/power/i);
+  });
+
+  it.each([
+    ["p past the library's own limit", { n: 1024, r: 1, p: 2 ** 20 }],
+    ["n above 2^20", { n: 2 ** 21, r: 1, p: 1 }],
+    ["n not a power of two", { n: 1000, r: 8, p: 1 }],
+    ["r above 8", { n: 1024, r: 9, p: 1 }],
+    ["p above 16", { n: 1024, r: 1, p: 17 }],
+    ["128·r·n·p above 128·8·2^20", { n: 2 ** 17, r: 8, p: 16 }],
+    ["2^20 with p 2", { n: 2 ** 20, r: 8, p: 2 }],
+  ])("refuses scrypt with %s as an invalid keystore before the KDF runs", (_label, params) => {
+    const started = performance.now();
+    expect(() => KeystoreV3.decrypt(withKdfParams("scrypt", params), PW)).toThrowError(
+      expect.objectContaining({ code: "invalid_keystore" }),
+    );
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it("refuses pbkdf2 whose iterations times derived blocks pass the ceiling, before deriving", () => {
+    const started = performance.now();
+    expect(() =>
+      KeystoreV3.decrypt(withKdfParams("pbkdf2", { c: 4_000_000, dklen: 1024 }), PW),
+    ).toThrowError(expect.objectContaining({ code: "invalid_keystore" }));
+    expect(() =>
+      KeystoreV3.decrypt(withKdfParams("pbkdf2", { c: 2_000_001, dklen: 64 }), PW),
+    ).toThrowError(expect.objectContaining({ code: "invalid_keystore" }));
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it("refuses a pbkdf2 iteration count just past its ceiling", () => {
+    expect(() => KeystoreV3.decrypt(withKdfParams("pbkdf2", { c: 4_000_001 }), PW)).toThrowError(
+      expect.objectContaining({ code: "invalid_keystore" }),
+    );
+  });
+
+  // Real derivations: the geth standard, the geth light and the ethers default parameters.
+  it.each([
+    ["geth standard", { n: 2 ** 18, r: 8, p: 1 }],
+    ["geth light", { n: 4096, r: 8, p: 6 }],
+    ["ethers default", { n: 2 ** 17, r: 8, p: 1 }],
+  ])("imports a %s scrypt keystore", (_label, params) => {
+    expect(KeystoreV3.decrypt(scryptV3(params), PW)).toEqual(KEY);
+  });
+
+  it("imports a keystore wallet-cli itself writes", () => {
+    expect(KeystoreV3.decrypt(KeystoreV3.encrypt(KEY, PW, ADDRESS), PW)).toEqual(KEY);
   });
 });
