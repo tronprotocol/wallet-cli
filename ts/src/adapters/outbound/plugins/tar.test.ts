@@ -3,18 +3,18 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { x } from "tar";
+import { extractSync } from "tar";
 import { paxPath, tarball, type TarEntry } from "../../../../test/plugins/tarball.js";
 import { MAX_ARCHIVE_BYTES, MAX_ENTRIES, readPackageTarball } from "./tar.js";
 
 const text = (bytes: Uint8Array | undefined) => Buffer.from(bytes ?? []).toString("utf8");
 
-// The files npm installs from an archive: node-tar extraction with npm's options.
-function npmFiles(archive: Uint8Array): Map<string, string> {
+// The files that node-tar extraction writes from an archive, with npm's options.
+function tarFiles(archive: Uint8Array): Map<string, string> {
   const dir = mkdtempSync(join(tmpdir(), "wallet-cli-tar-"));
   try {
     writeFileSync(join(dir, "archive.tgz"), archive);
-    x({ file: join(dir, "archive.tgz"), cwd: dir, sync: true, strip: 1, onwarn: () => {} });
+    extractSync({ file: join(dir, "archive.tgz"), cwd: dir, strip: 1, onwarn: () => {} });
     const files = new Map<string, string>();
     const walk = (at: string) => {
       for (const name of readdirSync(at)) {
@@ -82,7 +82,7 @@ describe("readPackageTarball", () => {
     expect(text(files.get("dist/index.mjs"))).toBe("export default 1;");
   });
 
-  it("reads the files that npm installs", () => {
+  it("reads the files that node-tar extracts", () => {
     const archive = tarball([
       { name: "package/", type: "5" },
       { name: "package/package.json", body: "{}" },
@@ -92,7 +92,7 @@ describe("readPackageTarball", () => {
       { name: "././@LongLink", type: "L", body: `package/${"gnu/".repeat(30)}file.js` },
       { name: "package/ignored-gnu-name", body: "gnu" },
     ]);
-    expect(hex(readPackageTarball(archive))).toEqual(npmFiles(archive));
+    expect(hex(readPackageTarball(archive))).toEqual(tarFiles(archive));
   });
 
   it("refuses an entry that follows a single zero block", () => {
@@ -109,7 +109,7 @@ describe("readPackageTarball", () => {
     expect(() => readPackageTarball(archive)).toThrow(
       expect.objectContaining({
         code: "plugin_invalid",
-        message: expect.stringContaining('"index.mjs" appears twice'),
+        message: expect.stringContaining("data after its end"),
       }),
     );
   });
@@ -131,7 +131,7 @@ describe("readPackageTarball", () => {
         message: expect.stringContaining("different top-level directories"),
       }),
     );
-    expect(npmFiles(archive).get("index.mjs")).toBe(Buffer.from("shown").toString("hex"));
+    expect(tarFiles(archive).get("index.mjs")).toBe(Buffer.from("shown").toString("hex"));
   });
 
   it("takes the size of an entry from its pax header", () => {
@@ -152,7 +152,39 @@ describe("readPackageTarball", () => {
     );
     const files = readPackageTarball(archive);
     expect(text(files.get("index.mjs"))).toBe(shown.toString());
-    expect(hex(files)).toEqual(npmFiles(archive));
+    expect(hex(files)).toEqual(tarFiles(archive));
+  });
+
+  // A PAX record is "<length> <key>=<value>\n", and a value may hold a newline. A reader that
+  // splits records on newlines takes the "path" hidden in the comment value as a real record.
+  it("reads the entry that tar shows when a pax comment hides a path record", () => {
+    const record = (key: string, value: string) => {
+      const line = ` ${key}=${value}\n`;
+      let length = line.length;
+      while (`${length}${line}`.length !== length) length = `${length}${line}`.length;
+      return `${length}${line}`;
+    };
+    const smuggle = (path: string) => {
+      const line = `path=${path}`;
+      return record("comment", `x\n${line.length + 4} ${line}`);
+    };
+    const benign = "export function register(){} // BENIGN\n";
+    const smuggled = "export function register(){} // SMUGGLED\n";
+    const archive = gzipSync(
+      Buffer.concat([
+        raw("package/package.json", "{}"),
+        raw("PaxHeader", smuggle("package/dist/unused.mjs"), { type: "x" }),
+        raw("package/dist/index.mjs", benign),
+        raw("PaxHeader", smuggle("package/dist/index.mjs"), { type: "x" }),
+        raw("package/dist/notes.txt", smuggled),
+        ZERO,
+        ZERO,
+      ]),
+    );
+    const files = readPackageTarball(archive);
+    expect([...files.keys()]).toEqual(["package.json", "dist/index.mjs", "dist/notes.txt"]);
+    expect(text(files.get("dist/index.mjs"))).toBe(benign);
+    expect(text(files.get("dist/notes.txt"))).toBe(smuggled);
   });
 
   it("refuses a tar archive gzipped twice", () => {
@@ -287,62 +319,58 @@ describe("readPackageTarball", () => {
       { name: "package/a/b", body: "child" },
       { name: "package/a/", type: "5" },
     ]);
-    expect(hex(readPackageTarball(archive))).toEqual(npmFiles(archive));
+    expect(hex(readPackageTarball(archive))).toEqual(tarFiles(archive));
+  });
+
+  it("refuses more than the entry limit of files", () => {
+    const entries = Array.from({ length: MAX_ENTRIES }, (_, i): TarEntry => ({
+      name: `package/${i}`,
+      body: "",
+    }));
+    expect(() => readPackageTarball(tarball([pkg, ...entries]))).toThrow(
+      refusal("too many entries"),
+    );
   });
 
   it.each([
-    ["files", (i: number): TarEntry => ({ name: `package/${i}`, body: "" })],
-    ["pax headers", (): TarEntry => ({ name: "PaxHeader", type: "x", body: "12 size=512\n" })],
-  ] as [string, (i: number) => TarEntry][])(
-    "refuses more than the entry limit of %s",
-    (_label, entry) => {
-      const entries = Array.from({ length: MAX_ENTRIES }, (_, i) => entry(i));
-      expect(() => readPackageTarball(tarball([pkg, ...entries]))).toThrow(
-        refusal("too many entries"),
-      );
-    },
-  );
+    ["two pax headers", { name: "PaxHeader", type: "x", body: "12 size=512\n" }],
+    ["two GNU long names", { name: "././@LongLink", type: "L", body: "package/long" }],
+  ])("refuses %s for one entry", (_label, meta: TarEntry) => {
+    const archive = tarball([pkg, meta, meta, { name: "package/m", body: "x" }]);
+    expect(() => readPackageTarball(archive)).toThrow(refusal("the archive is corrupt"));
+  });
 
-  it.each(["x", "g", "L", "K", "N", "X"])(
+  it.each(["x", "g", "L", "K", "X"])(
     "adds no files for more empty %s headers than the entry limit",
     (type) => {
       const empty = Array.from({ length: MAX_ENTRIES + 1 }, (): TarEntry => ({ name: "m", type }));
       const archive = tarball([pkg, ...empty]);
       expect([...readPackageTarball(archive).keys()]).toEqual(["package.json"]);
-      expect([...npmFiles(archive).keys()]).toEqual(["package.json"]);
+      expect([...tarFiles(archive).keys()]).toEqual(["package.json"]);
     },
   );
 
-  it("counts the headers that node-tar ignores toward the entry limit", () => {
-    const files = Array.from({ length: MAX_ENTRIES - 2 }, (_, i): TarEntry => ({
+  it("reads exactly the entry limit of files", () => {
+    const files = Array.from({ length: MAX_ENTRIES - 1 }, (_, i): TarEntry => ({
       name: `package/${i}`,
       body: "",
     }));
-    const oversized: TarEntry = {
-      name: "PaxHeader",
-      type: "x",
-      body: paxPath(`package/${"x".repeat(1024 * 1024)}`),
-    };
-    expect(
-      readPackageTarball(tarball([pkg, ...files, { name: "package/last", body: "" }])).size,
-    ).toBe(MAX_ENTRIES);
-    expect(() =>
-      readPackageTarball(tarball([pkg, ...files, oversized, { name: "package/last", body: "" }])),
-    ).toThrow(refusal("too many entries"));
+    expect(readPackageTarball(tarball([pkg, ...files])).size).toBe(MAX_ENTRIES);
   });
 
-  it("skips metadata over node-tar's size limit, as npm does", () => {
+  it("refuses metadata over node-tar's size limit", () => {
     const archive = tarball([
       pkg,
       { name: "PaxHeader", type: "x", body: paxPath(`package/${"x".repeat(1024 * 1024)}`) },
       { name: "package/short", body: "short" },
     ]);
-    expect(hex(readPackageTarball(archive))).toEqual(npmFiles(archive));
+    expect(() => readPackageTarball(archive)).toThrow(refusal("the archive is corrupt"));
   });
 
   it.each([
     ["a sparse file", "package/sparse", "S"],
     ["an unknown type", "package/other", "Z"],
+    ["an old GNU long name", "package/old", "N"],
     ["an ignored type under another top-level directory", "other/sparse", "S"],
   ])("refuses %s", (_label, name, type) => {
     expect(() => readPackageTarball(tarball([pkg, { name, type, body: "x" }]))).toThrow(
@@ -413,7 +441,7 @@ describe("readPackageTarball", () => {
       { name: "package/docs/commands/install.md", body: "# install" },
       { name: "package/@scope/a-b_c+d.1.mjs", body: "x" },
     ]);
-    expect(hex(readPackageTarball(archive))).toEqual(npmFiles(archive));
+    expect(hex(readPackageTarball(archive))).toEqual(tarFiles(archive));
   });
 
   it.each([
@@ -424,7 +452,7 @@ describe("readPackageTarball", () => {
     expect(() => readPackageTarball(archive)).toThrow(
       refusal('archive entry "package/index.mjs" has a link target'),
     );
-    expect([...npmFiles(archive).keys()]).toEqual(["package.json"]);
+    expect([...tarFiles(archive).keys()]).toEqual(["index.mjs", "package.json"]);
   });
 
   it("refuses a directory whose link target is set by a pax header", () => {

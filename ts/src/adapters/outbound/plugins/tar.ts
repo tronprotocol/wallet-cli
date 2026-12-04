@@ -1,6 +1,6 @@
 // Reads an npm package tarball (gzip + tar) in memory, without writing anything to disk.
 import { gunzipSync } from "node:zlib";
-import { Parser, type ReadEntry } from "tar";
+import { Parser, type EntryData } from "tar";
 import { errorMessage, ExecutionError, type UserMessage } from "../../../domain/errors/index.js";
 import {
   findCaseCollision,
@@ -75,7 +75,7 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
     const tooLarge = (error as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE";
     throw unsafe(tooLarge ? "the unpacked archive is too large" : "the archive is not gzip data");
   }
-  // node-tar would gunzip a second layer that npm's single pass leaves undecoded.
+  // npm removes one gzip layer; a second one is not a tar archive.
   if (tar[0] === 0x1f && tar[1] === 0x8b) throw unsafe("the archive is not a tar archive");
 
   const files = new Map<string, Uint8Array>();
@@ -83,45 +83,32 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
   const root: { name?: string } = {};
   let entries = 0;
   let failure: ExecutionError | undefined;
-  let done = false;
   const fail = (error: unknown) => {
     failure ??= error instanceof ExecutionError ? error : unsafe("the archive is corrupt");
   };
-  // Metadata headers with an empty body emit no event; the unpacked size limit bounds them.
-  const count = () => {
-    if (++entries > MAX_ENTRIES) fail(unsafe("the archive has too many entries"));
-  };
-  const read = (entry: ReadEntry) => {
-    count();
-    if (failure) return entry.resume();
-    try {
-      const directory = entry.type === "Directory";
-      if (!directory && !FILE_TYPES.has(entry.type)) {
-        throw unsafe(errorMessage`${entryText(entry.path)} is a link or special file`);
-      }
-      // Extraction checks the link target of every entry and skips one whose target escapes.
-      if (entry.linkpath) throw unsafe(errorMessage`${entryText(entry.path)} has a link target`);
-      if (directory) {
-        const path = packagePath(entry.path, root, true);
-        if (path !== "") directories.add(path);
-        return entry.resume();
-      }
-      const path = packagePath(entry.path, root, false);
-      if (files.has(path)) throw unsafe(errorMessage`${entryText(path)} appears twice`);
-      const chunks: Buffer[] = [];
-      files.set(path, new Uint8Array());
-      entry.on("data", (chunk: Buffer) => chunks.push(chunk));
-      entry.on("end", () => files.set(path, new Uint8Array(Buffer.concat(chunks))));
-    } catch (error) {
-      fail(error);
-      entry.resume();
+  // PAX and GNU metadata headers give no entry event; the unpacked size limit bounds them.
+  // Returns the path the body is stored under, or undefined to skip the body.
+  const read = (entry: EntryData): string | undefined => {
+    if (++entries > MAX_ENTRIES) throw unsafe("the archive has too many entries");
+    const directory = entry.type === "Directory";
+    if (!directory && !FILE_TYPES.has(entry.type)) {
+      throw unsafe(errorMessage`${entryText(entry.path)} is a link or special file`);
     }
+    // tar 8 drops the link target of an entry that is not a link; a reader that keeps it differs.
+    if (entry.linkpath || entry.header.linkpath || entry.extended?.linkpath)
+      throw unsafe(errorMessage`${entryText(entry.path)} has a link target`);
+    if (directory) {
+      const path = packagePath(entry.path, root, true);
+      if (path !== "") directories.add(path);
+      return undefined;
+    }
+    const path = packagePath(entry.path, root, false);
+    if (files.has(path)) throw unsafe(errorMessage`${entryText(path)} appears twice`);
+    files.set(path, new Uint8Array());
+    return path;
   };
-  // npm reads packages with node-tar; a second tar parser would let one tarball be two packages.
+  // PAX records are parsed by their length, not split on newlines, so a value cannot hide a record.
   const parser = new Parser({
-    zstd: false,
-    brotli: false,
-    onReadEntry: read,
     onwarn: (code) => {
       // An archive without entries reads as no files, so the caller reports the missing package.json.
       if (code === "TAR_BAD_ARCHIVE" && entries === 0) return;
@@ -131,21 +118,38 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
         ),
       );
     },
-    ondone: () => {
-      done = true;
-    },
   });
-  parser.on("meta", count);
-  // Metadata over node-tar's size limit is skipped by npm as well; other ignored entries are types
-  // that npm does not install, which the type rule refuses.
-  parser.on("ignoredEntry", (entry: ReadEntry) => {
-    if (entry.meta) count();
-    else read(entry);
-  });
-  parser.on("error", fail);
-  parser.end(tar);
+  parser.push(tar);
+  parser.end();
+  let current: { path: string; chunks: Uint8Array[] } | undefined;
+  let done = false;
+  try {
+    for (let event = parser.next(); event !== undefined; event = parser.next()) {
+      if (event.type === "end") {
+        done = true;
+        break;
+      }
+      if (failure) break;
+      if (event.type === "entry") {
+        const path = read(event.entry);
+        if (path === undefined) event.entry.ignore = true;
+        else current = { path, chunks: [] };
+      } else if (event.type === "body") {
+        current?.chunks.push(event.data);
+      } else if (current) {
+        files.set(current.path, new Uint8Array(Buffer.concat(current.chunks)));
+        current = undefined;
+      }
+    }
+  } catch (error) {
+    fail(error);
+  }
   if (failure) throw failure;
   if (!done) throw unsafe("the archive is corrupt");
+  // The parser stops at the first zero block; other readers may go on to entries after it.
+  if (tar.subarray(parser.offset).some((byte) => byte !== 0)) {
+    throw unsafe("the archive has data after its end");
+  }
   const both = fileDirectoryConflict(files, directories);
   if (both !== undefined)
     throw unsafe(errorMessage`${entryText(both)} is both a file and a directory`);
