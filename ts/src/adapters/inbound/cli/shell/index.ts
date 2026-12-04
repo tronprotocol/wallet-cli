@@ -255,7 +255,7 @@ async function executeChainCommand(
 
   const ctx = buildExecutionContext(globals, deps);
   if (spec.wallet !== "none") void ctx.activeAccount;
-  const data = await barredDuringDryRun(spec, input, () => binding.run(ctx, net, input));
+  const data = await barredDuringDryRunOrBuildOnly(spec, input, () => binding.run(ctx, net, input));
   streams.result(
     formatter.success(id, net, data, spec.formatText, activeAccountLabel(spec, ctx, deps)),
     formatter.format,
@@ -313,7 +313,7 @@ async function executeCommand(
   const ctx = buildExecutionContext(globals, deps);
   if (cmd.wallet !== "none") void ctx.activeAccount; // Resolve the account before running the command.
 
-  const data = await barredDuringDryRun(cmd, input, () => cmd.run(ctx, net, input));
+  const data = await barredDuringDryRunOrBuildOnly(cmd, input, () => cmd.run(ctx, net, input));
   const resultId = cmd.commandIdFor?.(input) ?? commandId(cmd);
   session.current = { commandId: resultId, net };
   streams.result(
@@ -322,15 +322,15 @@ async function executeCommand(
   );
 }
 
-// Bar broadcasts during dry-run even if a use case ignores the flag.
-function barredDuringDryRun<T>(
+// Bar broadcasts and plugin signing during dry-run and build-only even if a use case ignores the flag.
+function barredDuringDryRunOrBuildOnly<T>(
   cmd: Pick<CommandExecutionSpec, "path">,
   input: unknown,
   run: () => Promise<T>,
 ): Promise<T> {
-  return (input as { dryRun?: unknown }).dryRun === true
-    ? barBroadcasts(`${cmd.path.join(" ")} --dry-run`, run)
-    : run();
+  const { dryRun, buildOnly } = input as { dryRun?: unknown; buildOnly?: unknown };
+  const flag = dryRun === true ? "--dry-run" : buildOnly === true ? "--build-only" : undefined;
+  return flag === undefined ? run() : barBroadcasts(`${cmd.path.join(" ")} ${flag}`, run);
 }
 
 function requireResolvedNetwork(

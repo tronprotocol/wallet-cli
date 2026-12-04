@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { PluginSigning } from "./plugin-signing.js";
+import { barBroadcasts } from "../broadcast-guard.js";
 import type { TransactionScope } from "../../contracts/execution-scope.js";
 import type { NetworkDescriptor } from "../../../domain/types/index.js";
 
@@ -27,4 +28,26 @@ describe("PluginSigning", () => {
     plugin.assertCanSign("wlt_a", "tron");
     expect(signers.assertCanSign).toHaveBeenCalledWith("wlt_a", "tron");
   });
+
+  it.each(["--dry-run", "--build-only"])(
+    "refuses before resolving a signer during %s",
+    async (flag) => {
+      const signers = { assertCanSign: vi.fn(), resolve: vi.fn() };
+      const signing = { sign: vi.fn() };
+      const plugin = new PluginSigning(signers as never, signing as never);
+      const payload = { kind: "message" as const, message: "hello" } as never;
+
+      await barBroadcasts(`x402 pay ${flag}`, async () => {
+        await expect(
+          plugin.sign(scope, { network: NETWORK, family: "tron", payload }),
+        ).rejects.toMatchObject({
+          code: "dry_run_violation",
+          message: expect.stringContaining(`x402 pay ${flag} reached the signing path`),
+        });
+      });
+      expect(signers.assertCanSign).not.toHaveBeenCalled();
+      expect(signers.resolve).not.toHaveBeenCalled();
+      expect(signing.sign).not.toHaveBeenCalled();
+    },
+  );
 });

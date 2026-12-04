@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertBroadcastAllowed, barBroadcasts } from "./broadcast-guard.js";
+import { assertBroadcastAllowed, assertSigningAllowed, barBroadcasts } from "./broadcast-guard.js";
 
 describe("broadcast guard", () => {
   it("allows broadcasting outside a barred section", () => {
@@ -36,5 +36,15 @@ describe("broadcast guard", () => {
       }),
     ).rejects.toThrow("boom");
     expect(() => assertBroadcastAllowed()).not.toThrow();
+  });
+
+  it("bars signing inside a barred section and allows it outside", async () => {
+    expect(() => assertSigningAllowed()).not.toThrow();
+    await barBroadcasts("x402 pay --build-only", async () => {
+      expect(() => assertSigningAllowed()).toThrowError(
+        /x402 pay --build-only reached the signing path; nothing was signed/,
+      );
+    });
+    expect(() => assertSigningAllowed()).not.toThrow();
   });
 });

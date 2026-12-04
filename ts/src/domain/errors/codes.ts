@@ -83,7 +83,7 @@ export const ERROR_CODES = {
   chain_id_mismatch: { exit: 1, retry: "never", meaning: "a transaction or typed data names a different chain than the selected network" },
   signing_rejected: { exit: 1, retry: "never", meaning: "the signature was declined on the device" },
   signed_payload_mismatch: { exit: 1, retry: "never", meaning: "the signature is not for the struct that was requested" },
-  dry_run_violation: { exit: 1, retry: "never", meaning: "a dry-run path attempted to broadcast; the attempt was barred" },
+  dry_run_violation: { exit: 1, retry: "never", meaning: "a dry-run or build-only path attempted to sign or broadcast; the attempt was barred" },
   invalid_permission: { exit: 2, retry: "never", meaning: "no such permission group on the account, or it cannot be used here" },
   not_authorized: { exit: 1, retry: "never", meaning: "the account is not permitted to perform this operation" },
   already_signed: { exit: 1, retry: "never", meaning: "this account has already signed the transaction" },

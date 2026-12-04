@@ -4,6 +4,7 @@ import type {
   NetworkDescriptor,
 } from "../../../domain/types/index.js";
 import type { SignedTxOf, TypedDataSignature, UnsignedTx } from "../../../domain/types/index.js";
+import { assertSigningAllowed } from "../broadcast-guard.js";
 import type { TransactionScope } from "../../contracts/execution-scope.js";
 import type { SignerResolver } from "../signer/index.js";
 import type {
@@ -53,6 +54,7 @@ export class PluginSigning {
     scope: TransactionScope,
     request: PluginSignRequest<TransactionPayload | MessagePayload | TypedDataSignPayload>,
   ): Promise<SignedTxOf<UnsignedTx> | string | TypedDataSignature> {
+    assertSigningAllowed();
     this.signers.assertCanSign(scope.activeAccount, request.family);
     const signRequest = {
       network: request.network,

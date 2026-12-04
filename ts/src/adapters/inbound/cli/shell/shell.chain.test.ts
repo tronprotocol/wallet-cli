@@ -16,7 +16,10 @@ import { Keystore } from "../../../outbound/keystore/index.js";
 import { WalletService } from "../../../../application/use-cases/wallet-service.js";
 import { SecretResolver } from "../input/secret/index.js";
 import { Prompter } from "../input/prompt/index.js";
-import { assertBroadcastAllowed } from "../../../../application/services/broadcast-guard.js";
+import {
+  assertBroadcastAllowed,
+  assertSigningAllowed,
+} from "../../../../application/services/broadcast-guard.js";
 import { CommandDeadline } from "../../../../application/services/command-deadline.js";
 import { blockSpec } from "../commands/block.js";
 
@@ -283,7 +286,11 @@ describe("--dry-run bars broadcasting", () => {
     const networkRegistry = new NetworkRegistry(config);
     const formatter = createOutputFormatter("json", streams, Date.now());
     const registry = new CommandRegistry();
-    const fields = z.object({ dryRun: z.boolean().default(false) });
+    const fields = z.object({
+      dryRun: z.boolean().default(false),
+      buildOnly: z.boolean().default(false),
+      signOnly: z.boolean().default(false),
+    });
     if (shape === "neutral") {
       registry.add({
         path: ["tx", "broadcast"],
@@ -378,6 +385,53 @@ describe("--dry-run bars broadcasting", () => {
     await buildCli(shellOpts).parseAsync(["tx", "broadcast"]);
 
     expect(submitted).toEqual(["sent"]);
+  });
+
+  it("stops a command that submits during --build-only", async () => {
+    const submitted: string[] = [];
+    const { shellOpts } = dryRunFixture(async () => {
+      assertBroadcastAllowed();
+      submitted.push("sent");
+      return { stage: "submitted" };
+    });
+
+    await expect(
+      buildCli(shellOpts).parseAsync(["tx", "broadcast", "--build-only"]),
+    ).rejects.toMatchObject({
+      code: "dry_run_violation",
+      message: expect.stringContaining("tx broadcast --build-only"),
+    });
+    expect(submitted).toEqual([]);
+  });
+
+  it.each(["--dry-run", "--build-only"])("stops plugin signing during %s", async (flag) => {
+    const signed: string[] = [];
+    const { shellOpts } = dryRunFixture(async () => {
+      assertSigningAllowed();
+      signed.push("signed");
+      return {};
+    });
+
+    await expect(
+      buildCli(shellOpts).parseAsync(["tx", "broadcast", flag]),
+    ).rejects.toMatchObject({
+      code: "dry_run_violation",
+      message: expect.stringContaining("reached the signing path"),
+    });
+    expect(signed).toEqual([]);
+  });
+
+  it("leaves signing alone during --sign-only", async () => {
+    const signed: string[] = [];
+    const { shellOpts } = dryRunFixture(async () => {
+      assertSigningAllowed();
+      signed.push("signed");
+      return {};
+    });
+
+    await buildCli(shellOpts).parseAsync(["tx", "broadcast", "--sign-only"]);
+
+    expect(signed).toEqual(["signed"]);
   });
 });
 
