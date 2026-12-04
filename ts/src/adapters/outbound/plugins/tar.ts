@@ -54,12 +54,13 @@ const PAX_TYPES = new Set(["x", "g", "X"]);
 
 // npm's tar 7 splits a PAX body on newlines; tar 8 reads each record by its length prefix.
 // Both must see the same records, so every line has to be one whole "<length> key=value" record.
+// The length must be spelled canonically: tar 8 skips a zero-padded "032 " but tar 7 keeps a byte.
 function paxReadsOneWay(body: Buffer): boolean {
   for (let at = 0; at < body.length;) {
     const end = body.indexOf(0x0a, at);
     if (end === -1) return body.subarray(at).every((byte) => byte === 0);
     const length = /^([0-9]+) /.exec(body.toString("latin1", at, Math.min(end, at + 24)));
-    if (!length || Number(length[1]) !== end + 1 - at) return false;
+    if (!length || length[1] !== String(end + 1 - at)) return false;
     at = end + 1;
   }
   return true;

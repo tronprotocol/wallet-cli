@@ -187,6 +187,32 @@ describe("readPackageTarball", () => {
     expect(tarFiles(archive).get("dist/index.mjs")).toBe(Buffer.from(benign).toString("hex"));
   });
 
+  // tar 8 skips the whole "032 " prefix and applies the path; tar 7 keeps " path" as an unknown key.
+  it("refuses a pax record whose length is zero-padded", () => {
+    const padded = (path: string) => {
+      const line = ` path=${path}\n`;
+      return `0${line.length + 3}${line}`;
+    };
+    expect(padded("package/dist/index.mjs")).toBe("032 path=package/dist/index.mjs\n");
+    const benign = "export function register(){} // BENIGN\n";
+    const smuggled = "export function register(){} // SMUGGLED\n";
+    const archive = gzipSync(
+      Buffer.concat([
+        raw("package/package.json", "{}"),
+        raw("PaxHeader", padded("package/dist/unused.mjs"), { type: "x" }),
+        raw("package/dist/index.mjs", benign),
+        raw("PaxHeader", padded("package/dist/index.mjs"), { type: "x" }),
+        raw("package/dist/notes.mjs", smuggled),
+        ZERO,
+        ZERO,
+      ]),
+    );
+    expect(() => readPackageTarball(archive)).toThrow(
+      refusal("a pax header can be read in two ways"),
+    );
+    expect(tarFiles(archive).get("dist/index.mjs")).toBe(Buffer.from(smuggled).toString("hex"));
+  });
+
   it.each([
     ["a newline in an unknown key's value", "x", "27 example.note=a\n9 path=x\n"],
     ["a newline in a global header", "g", "22 comment=a\n9 path=x\n"],
