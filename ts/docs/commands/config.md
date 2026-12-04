@@ -30,7 +30,7 @@ Known keys:
 | `defaultNetwork` | network id | `tron:728126428` | Network used when `--network` is omitted |
 | `defaultOutput` | `text` \| `json` | `text` | Output format when `-o` is omitted |
 | `timeoutMs` | integer ms, 0–2147483647 | `180000` | Default deadline for the whole command; `0` = no limit (`--timeout` overrides). A value in `config.yaml` outside this range is ignored and the built-in default applies |
-| `pluginRegistry` | https URL; http only for `127.0.0.1`, `[::1]` or `localhost` | `https://registry.npmjs.org` | The npm registry that [`plugin install`](plugin/install.md) and [`plugin update`](plugin/update.md) fetch packages from |
+| `pluginRegistry` | https URL; http only for `127.0.0.1`, `[::1]` or `localhost` | `https://registry.npmjs.org` | The npm registry that [`plugin install`](plugin/install.md) and [`plugin update`](plugin/update.md) fetch packages from. A value in `config.yaml` that breaks this rule is kept, not replaced by the default: `plugin install` then fails with `invalid_value` and fetches nothing |
 | `tronlinkSecretId` | string | (unset) | TronLink multi-sig service secretId ([`tx multisig`](tx/multisig.md)). **Secret** — set only through `--api-key-stdin` |
 | `tronlinkSecretKey` | string | (unset) | TronLink multi-sig service secretKey. **Secret** — set only through `--api-key-stdin` |
 | `tronlinkChannel` | string | (unset) | TronLink multi-sig service channel |

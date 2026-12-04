@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import {
   classifyError,
+  errorMessage,
   ExecutionError,
   type CliError,
   UsageError,
 } from "../../domain/errors/index.js";
+import { REGISTRY_URL_RULE } from "../../domain/config/index.js";
 import {
   assertPluginName,
   incompatiblePlugin,
@@ -136,6 +138,12 @@ export class PluginService {
     deadline: ExecutionDeadline,
   ): Promise<PluginInstallResult> {
     const parsed = parseRegistrySpec(spec);
+    if (!REGISTRY_URL_RULE.accepts(registry)) {
+      throw new UsageError(
+        "invalid_value",
+        errorMessage`pluginRegistry is ${registry}, which is not ${REGISTRY_URL_RULE.description}; nothing was fetched. Set it with wallet-cli config pluginRegistry <url>`,
+      );
+    }
     const check = requestDispatchCheck(deadline);
     const valid = this.#validate(await this.source.fromRegistry(registry, parsed, check));
     const { manifest } = valid;
@@ -222,6 +230,12 @@ export class PluginService {
   async #updateOne(current: InstalledPlugin, check: DispatchCheck): Promise<PluginUpdateResult> {
     const { spec, registry } = current.source;
     const parsed = parseRegistrySpec(spec);
+    if (!REGISTRY_URL_RULE.accepts(registry)) {
+      throw new UsageError(
+        "invalid_value",
+        errorMessage`plugin ${current.name} was installed from ${registry}, which is not ${REGISTRY_URL_RULE.description}; nothing was fetched. Set pluginRegistry with wallet-cli config pluginRegistry <url>, then uninstall ${current.name} and install it again`,
+      );
+    }
     if (isPinned(parsed)) {
       return { name: current.name, status: "unchanged", version: current.version };
     }

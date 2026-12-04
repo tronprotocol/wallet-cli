@@ -233,6 +233,42 @@ describe("PluginService.install", () => {
   });
 });
 
+describe("PluginService registry rule", () => {
+  it.each(["http://10.0.0.5:4873", "http://registry.example.com", "not a url"])(
+    "refuses to install from %s before fetching anything",
+    async (registry) => {
+      const { service, source } = setup({ p: () => pkg() });
+      await expect(service.install("p", registry, DEADLINE)).rejects.toMatchObject({
+        code: "invalid_value",
+        message: expect.stringMatching(
+          /^pluginRegistry is .*wallet-cli config pluginRegistry <url>$/,
+        ),
+      });
+      expect(source.fromRegistry).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses to update from a recorded registry that breaks the rule", async () => {
+    const { service, source } = setup({ p: () => pkg() });
+    vi.mocked(source.fromRegistry).mockImplementationOnce(async (_registry, spec) => ({
+      ...pkg(),
+      source: {
+        type: "registry",
+        spec: formatRegistrySpec(spec),
+        registry: "http://10.0.0.5:4873",
+      },
+    }));
+    await service.install("p", R, DEADLINE);
+    vi.mocked(source.fromRegistry).mockClear();
+
+    await expect(service.update("demo", DEADLINE)).rejects.toMatchObject({
+      code: "invalid_value",
+      details: { results: [{ name: "demo", status: "failed", code: "invalid_value" }] },
+    });
+    expect(source.fromRegistry).not.toHaveBeenCalled();
+  });
+});
+
 describe("PluginService.update and uninstall", () => {
   it("updates from the recorded source and reports unchanged when nothing changed", async () => {
     let version = "1.0.0";

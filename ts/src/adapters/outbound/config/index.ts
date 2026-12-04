@@ -74,8 +74,12 @@ export class ConfigLoader {
       // Invalid scalar values fall back to their defaults.
       if (isOutputMode(raw.defaultOutput)) defaultOutput = raw.defaultOutput;
       if (TIMEOUT_MS_RULE.accepts(raw.timeoutMs)) timeoutMs = raw.timeoutMs;
+      // An invalid registry is kept, not replaced by the default, so a package name meant for a
+      // private registry is never fetched from the public one; plugin commands refuse to use it.
       if (REGISTRY_URL_RULE.accepts(raw.pluginRegistry)) {
         pluginRegistry = normalizeRegistryUrl(raw.pluginRegistry);
+      } else if (raw.pluginRegistry !== undefined) {
+        pluginRegistry = String(raw.pluginRegistry);
       }
       if (raw.price && typeof raw.price === "object") {
         const p = raw.price as Record<string, unknown>;
