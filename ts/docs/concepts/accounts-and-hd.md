@@ -55,6 +55,7 @@ Not every account has both. A `watch` or `ledger` account holds exactly one addr
 | private-key | `import private-key`, `import keystore` | encrypted key; **no derivation possible** | yes | TRON + EVM |
 | ledger | `import ledger` | none (watch-only entry) | on the device | the one `--app` selects |
 | watch | `import watch` | none | no — queries only | the one the address is |
+| [`pq`](post-quantum.md) | `create --scheme`, `import pq-key` | encrypted post-quantum key; **no derivation possible** | TRON transactions only | TRON |
 
 ## The active account
 

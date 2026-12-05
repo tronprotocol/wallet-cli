@@ -19,6 +19,8 @@ import {
 } from "./chain-identity.js";
 import { assertSignedBy, type SignatureDigests, type SignedPayload } from "./signature-check.js";
 import { DeadlineExpiredError, type ExecutionDeadline } from "../../contracts/deadline.js";
+import { PqSigner } from "../signer/pq.js";
+import { assertPqSchemeEnabled } from "./pq-capability.js";
 import { endedByDeadline, requestDispatchCheck, untilDeadline } from "../command-deadline.js";
 
 // How long a newly built TRON transaction stays valid for review on a device; independent of the
@@ -60,6 +62,7 @@ export interface SignRequest<P extends SignPayload = SignPayload> {
 }
 
 export const NETWORK_NOT_VERIFIED_WARNING = "network_not_verified";
+export const PQ_SCHEME_NOT_VERIFIED_WARNING = "pq_scheme_not_verified";
 
 export class SigningService {
   constructor(private readonly gateways: ChainGatewayProvider) {}
@@ -79,6 +82,7 @@ export class SigningService {
     request: SignRequest,
   ): Promise<SignedTx | string | TypedDataSignature> {
     await this.#assertChainIdentity(scope, request);
+    await this.#assertPqCapability(scope, request);
     const { signer, payload } = request;
     const signed = await deviceBounded<SignedPayload>(signer, scope, async (opts) => {
       switch (payload.kind) {
@@ -120,6 +124,25 @@ export class SigningService {
       tron: () => this.gateways.get(network, "tron", check),
       evm: () => this.gateways.get(network, "evm", check),
     };
+  }
+
+  // Message and typed-data payloads are refused by the PQ signer itself.
+  async #assertPqCapability(scope: SigningScope, request: SignRequest): Promise<void> {
+    const { network, origin, payload, signer } = request;
+    if (!(signer instanceof PqSigner) || payload.kind !== "transaction") return;
+    if (network.family !== "tron") return;
+    if (origin === "offline") {
+      scope.warn?.({
+        code: PQ_SCHEME_NOT_VERIFIED_WARNING,
+        message: `signed without contacting a node, so it was not verified that ${network.id} accepts ${signer.scheme} signatures`,
+      });
+      return;
+    }
+    await assertPqSchemeEnabled(
+      this.gateways.get(network, "tron", requestDispatchCheck(scope.deadline)),
+      network,
+      signer.scheme,
+    );
   }
 
   async #assertChainIdentity(scope: SigningScope, request: SignRequest): Promise<void> {

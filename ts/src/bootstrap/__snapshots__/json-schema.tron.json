@@ -145,6 +145,11 @@
       "retry": "never",
       "meaning": "the selected account can be watched but cannot sign"
     },
+    "pq_unsupported": {
+      "exit": 1,
+      "retry": "never",
+      "meaning": "a post-quantum account signs TRON transactions only, and only on networks that enable its scheme"
+    },
     "legacy_derivation": {
       "exit": 1,
       "retry": "never",

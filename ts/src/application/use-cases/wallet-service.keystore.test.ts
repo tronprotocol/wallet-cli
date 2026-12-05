@@ -798,3 +798,44 @@ describe("WalletService.delete", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 });
+
+describe("WalletService post-quantum accounts", () => {
+  let h: ReturnType<typeof harness>;
+  beforeEach(() => {
+    h = harness();
+  });
+
+  it("creates a TRON-only PQ account and backs up the key the Java CLI's way", () => {
+    const created = h.service.createPq("FN_DSA_512", "pq");
+    expect(created).toMatchObject({ status: "created", type: "pq", scheme: "FN_DSA_512" });
+    expect(Object.keys(created.addresses)).toEqual(["tron"]);
+
+    const backup = h.service.backup(created.accountId);
+    expect(backup).toMatchObject({ secretType: "pqKey", format: "native" });
+    const payload = h.writer.writes[0]!.payload as { scheme: string; pqKey: string };
+    expect(payload.scheme).toBe("FN_DSA_512");
+    expect(payload.pqKey).toHaveLength(2 * 2176);
+    expect(h.store.records[0]).toMatchObject({
+      operation: "native-export",
+      account: created.addresses.tron,
+    });
+
+    // The backup restores the same account.
+    const again = h.service.importPqKey("FN_DSA_512", payload.pqKey);
+    expect(again).toMatchObject({ status: "existing", accountId: created.accountId });
+  });
+
+  it("imports a key and refuses a keystore export, which holds only ECDSA keys", () => {
+    const fresh = harness();
+    const created = fresh.service.createPq("ML_DSA_44");
+    const pqKey = (() => {
+      fresh.service.backup(created.accountId);
+      return (fresh.writer.writes[0]!.payload as { pqKey: string }).pqKey;
+    })();
+    const imported = h.service.importPqKey("ML_DSA_44", pqKey, "restored");
+    expect(imported).toMatchObject({ status: "created", addresses: created.addresses });
+    expect(() => h.service.backupKeystore(imported.accountId, undefined, PW, "tron")).toThrow(
+      expect.objectContaining({ code: "not_exportable" }),
+    );
+  });
+});

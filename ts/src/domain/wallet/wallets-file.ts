@@ -3,6 +3,7 @@ import { ExecutionError } from "../errors/index.js";
 import { addressCodec, CHAIN_FAMILIES } from "../family/index.js";
 import { SOURCE_KINDS } from "../sources/index.js";
 import { isStoredLabel, labelKey } from "./label.js";
+import { isPqSchemeName } from "../pq/schemes.js";
 
 const WALLET_ID = /^wlt_[A-Za-z0-9_-]+$/;
 // Blob ids name files under the keystore root.
@@ -72,6 +73,14 @@ function assertWallet(wallet: unknown): asserts wallet is Wallet {
       assertSingleAddress(id, s.family, s.address);
       return;
     case "watch":
+      assertSingleAddress(id, s.family, s.address);
+      return;
+    case "pq":
+      if (!isPqSchemeName(s.scheme)) throw invalid(`wallet ${id} has an unknown PQ scheme`);
+      if (typeof s.keyId !== "string" || !BLOB_ID.test(s.keyId)) {
+        throw invalid(`wallet ${id} has an invalid key id`);
+      }
+      if (s.family !== "tron") throw invalid(`wallet ${id} has a PQ key outside the tron family`);
       assertSingleAddress(id, s.family, s.address);
   }
 }

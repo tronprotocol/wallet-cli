@@ -21,6 +21,10 @@ const valid = () => ({
       source: { type: "ledger", family: "tron", path: "m/44'/195'/0'/0/0", address: TRON },
     },
     { id: "wlt_obs", source: { type: "watch", family: "evm", address: EVM.toLowerCase() } },
+    {
+      id: "wlt_pq",
+      source: { type: "pq", scheme: "FN_DSA_512", keyId: "key_pq", family: "tron", address: TRON },
+    },
   ],
   labels: { "wlt_seed.0": "main", wlt_key: "hot" },
 });
@@ -33,7 +37,7 @@ describe("parseWalletsFile", () => {
   it("passes an unknown source kind through so a newer file stays readable", () => {
     const doc = valid();
     doc.wallets.push({ id: "wlt_new", source: { type: "future" } } as never);
-    expect(parseWalletsFile(doc).wallets).toHaveLength(5);
+    expect(parseWalletsFile(doc).wallets).toHaveLength(6);
   });
 
   it("accepts a stored label longer than a write allows today", () => {
@@ -59,6 +63,10 @@ describe("parseWalletsFile", () => {
     ["an empty label", (d) => (d.labels["wlt_key"] = "  ")],
     ["a wallet listed twice", (d) => d.wallets.push(d.wallets[1]!)],
     ["a wallet id that is not a wallet ref", (d) => (d.wallets[1]!.id = "wlt_a.1")],
+    ["an unknown PQ scheme", (d) => ((d.wallets[4]!.source as any).scheme = "SPHINCS")],
+    ["a PQ key outside the tron family", (d) => ((d.wallets[4]!.source as any).family = "evm")],
+    ["a PQ key id that leaves the keystore", (d) => ((d.wallets[4]!.source as any).keyId = "../k")],
+    ["an invalid PQ address", (d) => ((d.wallets[4]!.source as any).address = EVM)],
   ])("rejects %s with encoding_error", (_label, mutate) => {
     const doc = valid();
     mutate(doc);

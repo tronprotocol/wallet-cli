@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SignerResolver } from "./index.js";
 import { tronSignStrategy } from "../../../adapters/outbound/chain/tron/signing-strategy.js";
+import { tronPqSignStrategy } from "../../../adapters/outbound/chain/tron/pq-signing-strategy.js";
 import { Keystore } from "../../../adapters/outbound/keystore/index.js";
 import { AtomicFileStore } from "../../../adapters/outbound/persistence/fs/index.js";
 import type { LedgerDevice } from "../../ports/ledger-device.js";
@@ -63,7 +64,12 @@ function keystoreWithMismatchedAccount(): Keystore {
 }
 
 function resolverFor(ks: Keystore): SignerResolver {
-  return new SignerResolver(ks, {} as LedgerDevice, { tron: tronSignStrategy } as never);
+  return new SignerResolver(
+    ks,
+    {} as LedgerDevice,
+    { tron: tronSignStrategy } as never,
+    tronPqSignStrategy,
+  );
 }
 
 function seedId(ks: Keystore): string {

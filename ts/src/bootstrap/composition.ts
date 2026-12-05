@@ -1,3 +1,4 @@
+import { tronPqSignStrategy } from "../adapters/outbound/chain/tron/pq-signing-strategy.js";
 import { processBroadcastGuard } from "../application/services/broadcast-guard.js";
 import { CommandDeadline } from "../application/services/command-deadline.js";
 import { systemWallClock } from "../application/contracts/wall-clock.js";
@@ -139,6 +140,7 @@ export function composeCliRuntime(options: BootstrapOptions) {
     keystore,
     ledger,
     familyMap((definition) => definition.signStrategy),
+    tronPqSignStrategy,
   );
   const signing = new SigningService(gatewayProvider);
   const txPipeline = new TxPipeline(signerResolver, signing);

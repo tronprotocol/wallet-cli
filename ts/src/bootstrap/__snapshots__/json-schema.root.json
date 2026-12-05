@@ -145,6 +145,11 @@
       "retry": "never",
       "meaning": "the selected account can be watched but cannot sign"
     },
+    "pq_unsupported": {
+      "exit": 1,
+      "retry": "never",
+      "meaning": "a post-quantum account signs TRON transactions only, and only on networks that enable its scheme"
+    },
     "legacy_derivation": {
       "exit": 1,
       "retry": "never",
@@ -3909,14 +3914,15 @@
         "create"
       ],
       "usage": "wallet-cli create [options]",
-      "summary": "Create a new HD wallet (BIP39 seed)",
+      "summary": "Create a new HD wallet (BIP39 seed), or a post-quantum TRON account",
       "requires": {
         "network": "none",
         "auth": "required",
         "wallet": "none"
       },
       "examples": [
-        "wallet-cli create --label main"
+        "wallet-cli create --label main",
+        "wallet-cli create --scheme fn-dsa-512 --label pq"
       ],
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3927,6 +3933,14 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "scheme": {
+            "description": "create a post-quantum TRON account with this scheme (fn-dsa-512 or ml-dsa-44) instead of an HD wallet",
+            "type": "string",
+            "enum": [
+              "fn-dsa-512",
+              "ml-dsa-44"
+            ]
           }
         },
         "additionalProperties": false
@@ -4925,6 +4939,48 @@
             "maxLength": 64
           }
         },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "import.pq-key",
+      "kind": "neutral",
+      "path": [
+        "import",
+        "pq-key"
+      ],
+      "usage": "wallet-cli import pq-key [options]",
+      "summary": "Import a post-quantum (FN-DSA-512 / ML-DSA-44) TRON key",
+      "requires": {
+        "network": "none",
+        "auth": "required",
+        "wallet": "none"
+      },
+      "examples": [
+        "wallet-cli import pq-key --scheme fn-dsa-512 --label pq"
+      ],
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "scheme": {
+            "description": "post-quantum signature scheme: fn-dsa-512 (Falcon-512) or ml-dsa-44 (Dilithium2)",
+            "type": "string",
+            "enum": [
+              "fn-dsa-512",
+              "ml-dsa-44"
+            ]
+          },
+          "label": {
+            "description": "human-friendly unique account label, 1-64 chars; omit to auto-generate; the key is entered interactively (hidden)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "scheme"
+        ],
         "additionalProperties": false
       }
     },

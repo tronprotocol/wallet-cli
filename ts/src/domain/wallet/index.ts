@@ -13,7 +13,7 @@ import { CHAIN_FAMILIES, addressCodec } from "../family/index.js";
 
 // Returns an empty string for sources without local secrets.
 export function secretId(s: Source): string {
-  return s.type === "seed" ? s.vaultId : s.type === "privateKey" ? s.keyId : "";
+  return s.type === "seed" ? s.vaultId : s.type === "privateKey" || s.type === "pq" ? s.keyId : "";
 }
 
 // Lowest cached seed index (zero if empty); null for other sources.
@@ -53,6 +53,7 @@ export function walletAddress(
       return s.addresses[family];
     case "ledger":
     case "watch":
+    case "pq":
       return s.family === family ? s.address : undefined;
   }
 }

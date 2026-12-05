@@ -30,6 +30,7 @@ export const ERROR_CODES = {
   not_exportable: { exit: 1, retry: "never", meaning: "the account holds no exportable secret (watch-only or Ledger)" },
   no_software_wallet: { exit: 1, retry: "never", meaning: "the operation needs a locally stored key and none exists" },
   watch_only_no_signer: { exit: 1, retry: "never", meaning: "the selected account can be watched but cannot sign" },
+  pq_unsupported: { exit: 1, retry: "never", meaning: "a post-quantum account signs TRON transactions only, and only on networks that enable its scheme" },
   legacy_derivation: {
     exit: 1,
     retry: "never",

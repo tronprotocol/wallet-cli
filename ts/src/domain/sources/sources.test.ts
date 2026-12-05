@@ -4,7 +4,13 @@ import { SOURCE_KINDS, sourceLabel, sourceFamily } from "./index.js";
 
 describe("source registry", () => {
   it("describes every known source kind", () => {
-    expect(Object.keys(SOURCE_KINDS).sort()).toEqual(["ledger", "privateKey", "seed", "watch"]);
+    expect(Object.keys(SOURCE_KINDS).sort()).toEqual([
+      "ledger",
+      "pq",
+      "privateKey",
+      "seed",
+      "watch",
+    ]);
   });
 
   it("marks only seed as HD", () => {
@@ -12,11 +18,13 @@ describe("source registry", () => {
     expect(SOURCE_KINDS.privateKey.isHD).toBe(false);
     expect(SOURCE_KINDS.ledger.isHD).toBe(false);
     expect(SOURCE_KINDS.watch.isHD).toBe(false);
+    expect(SOURCE_KINDS.pq.isHD).toBe(false);
   });
 
-  it("marks only seed/privateKey as secret-bearing", () => {
+  it("marks only seed/privateKey/pq as secret-bearing", () => {
     expect(SOURCE_KINDS.seed.hasSecret).toBe(true);
     expect(SOURCE_KINDS.privateKey.hasSecret).toBe(true);
+    expect(SOURCE_KINDS.pq.hasSecret).toBe(true);
     expect(SOURCE_KINDS.ledger.hasSecret).toBe(false);
     expect(SOURCE_KINDS.watch.hasSecret).toBe(false);
   });
@@ -26,6 +34,7 @@ describe("source registry", () => {
     expect(sourceLabel("privateKey")).toBe("private key");
     expect(sourceLabel("ledger")).toBe("Ledger");
     expect(sourceLabel("watch")).toBe("watch-only");
+    expect(sourceLabel("pq")).toBe("post-quantum");
     expect(sourceLabel("???")).toBe("???");
     expect(sourceLabel(undefined)).toBe("");
   });

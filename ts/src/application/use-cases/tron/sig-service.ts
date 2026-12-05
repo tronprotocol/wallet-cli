@@ -7,7 +7,8 @@ import type {
   TronProtocolValue,
   TxSignTransactionView,
 } from "../../../domain/types/index.js";
-import { ChainError } from "../../../domain/errors/index.js";
+import { ChainError, WalletError } from "../../../domain/errors/index.js";
+import { PqSigner } from "../../services/signer/pq.js";
 import { operationForContractType } from "../../../domain/tron/permission/index.js";
 import type { TransactionScope } from "../../contracts/execution-scope.js";
 import type { ChainGatewayProvider } from "../../ports/chain/gateway-provider.js";
@@ -28,6 +29,15 @@ export class TronSigService implements TronHexSigner {
     private readonly artifacts: TransactionArtifactWriter,
     private readonly now: WallClock = systemWallClock,
   ) {}
+
+  assertCheckable(scope: TransactionScope): void {
+    if (this.signers.resolve(scope.activeAccount, "tron") instanceof PqSigner) {
+      throw new WalletError(
+        "pq_unsupported",
+        "a post-quantum approval cannot be checked against the account permission; sign without the permission check",
+      );
+    }
+  }
 
   // `out` is the file the user chose for the signed hex.
   async sign(
@@ -96,6 +106,7 @@ export class TronSigService implements TronHexSigner {
   ) {
     assertNotExpired(original, this.now());
     const previousSignatures = [...(original.signature ?? [])];
+    const previousWitnesses = (original.pq_auth_sig ?? []).map((w) => JSON.stringify(w));
 
     this.signers.assertCanSign(scope.activeAccount, "tron");
     const signer = this.signers.resolve(scope.activeAccount, "tron");
@@ -120,9 +131,13 @@ export class TronSigService implements TronHexSigner {
       );
     }
     const current = decoded.signature ?? [];
+    const currentWitnesses = (decoded.pq_auth_sig ?? []).map((w) => JSON.stringify(w));
+    // An approval is an ECDSA signature or a PQ witness; exactly one is added and none is changed.
     if (
-      current.length !== previousSignatures.length + 1 ||
-      previousSignatures.some((signature, index) => current[index] !== signature)
+      current.length + currentWitnesses.length !==
+        previousSignatures.length + previousWitnesses.length + 1 ||
+      previousSignatures.some((signature, index) => current[index] !== signature) ||
+      previousWitnesses.some((witness, index) => currentWitnesses[index] !== witness)
     ) {
       throw new ChainError(
         "signing_rejected",

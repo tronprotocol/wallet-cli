@@ -257,11 +257,20 @@ export class TronRpcClient implements TronGateway, Broadcaster {
   }
   async broadcast(signed: SignedTx, check: DispatchCheck): Promise<BroadcastResult> {
     this.#broadcastGuard.assertAllowed();
+    // TronWeb's JSON broadcast drops pq_auth_sig, so a PQ-signed transaction goes as protobuf hex.
+    const pqHex =
+      "pq_auth_sig" in signed && signed.pq_auth_sig?.length
+        ? encodeTransactionHex(signed)
+        : undefined;
     let res: Types.BroadcastReturn<Types.SignedTransaction>;
     try {
       res = await withDispatchCheck(check, () =>
         untilAborted(
-          this.#tw.trx.sendRawTransaction(signed as unknown as Types.SignedTransaction),
+          pqHex === undefined
+            ? this.#tw.trx.sendRawTransaction(signed as unknown as Types.SignedTransaction)
+            : (this.#tw.trx.sendHexTransaction(pqHex) as unknown as Promise<
+                Types.BroadcastReturn<Types.SignedTransaction>
+              >),
           "TRON broadcast",
         ),
       );
@@ -289,7 +298,10 @@ export class TronRpcClient implements TronGateway, Broadcaster {
       throw new ChainError("invalid_transaction", "TRON builder returned a non-object transaction");
     }
     const prepared = structuredClone(transaction) as TronTransactionArtifact;
-    if (Array.isArray(prepared.signature) && prepared.signature.length > 0) {
+    if (
+      (Array.isArray(prepared.signature) && prepared.signature.length > 0) ||
+      (prepared.pq_auth_sig?.length ?? 0) > 0
+    ) {
       throw new ChainError(
         "invalid_transaction",
         "cannot prepare a transaction that is already signed",

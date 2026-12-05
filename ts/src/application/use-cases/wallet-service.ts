@@ -19,6 +19,12 @@ import {
 } from "../../domain/family/index.js";
 import { resembledFamily } from "../../domain/contact/index.js";
 import { KeystoreV3 } from "../../domain/keystore/index.js";
+import {
+  pqGenerateKeyPair,
+  pqKeyPairFromSecretHex,
+  pqPersistedKey,
+  type PqSchemeName,
+} from "../../domain/pq/index.js";
 import type {
   AccountDescriptor,
   AccountSelector,
@@ -111,6 +117,24 @@ export class WalletService {
     return this.importSecret(mnemonic, "seed", label);
   }
 
+  // A PQ key has no recovery phrase; back it up with `backup` before funding it.
+  createPq(scheme: PqSchemeName, label?: string) {
+    return this.#importPq(pqGenerateKeyPair(scheme), label);
+  }
+
+  importPqKey(scheme: PqSchemeName, secretHex: string, label?: string) {
+    return this.#importPq(pqKeyPairFromSecretHex(scheme, secretHex), label);
+  }
+
+  #importPq(key: ReturnType<typeof pqGenerateKeyPair>, label?: string) {
+    try {
+      const result = this.wallets.importPq({ key, label });
+      return { status: mutationStatus(result.created), ...this.wallets.describe(result.accountId) };
+    } finally {
+      key.secretKey.fill(0);
+    }
+  }
+
   importMnemonic(secret: string, label?: string) {
     return this.importSecret(secret, "seed", label);
   }
@@ -166,7 +190,7 @@ export class WalletService {
     const walletIds = new Set(
       this.wallets
         .list()
-        .filter((a) => a.type === "seed" || a.type === "privateKey")
+        .filter((a) => a.type === "seed" || a.type === "privateKey" || a.type === "pq")
         .map((a) => a.accountId.split(".")[0]),
     );
     return walletIds.size;
@@ -293,7 +317,7 @@ export class WalletService {
   // Check before prompting: Ledger/watch accounts may have no master-password sentinel.
   assertExportable(account: string) {
     const { type } = this.wallets.resolveAccount(account).wallet.source;
-    if (type !== "seed" && type !== "privateKey") throw notExportable(type);
+    if (type !== "seed" && type !== "privateKey" && type !== "pq") throw notExportable(type);
   }
 
   /** `warn` names accounts that this version's default mnemonic recovery will not rediscover. */
@@ -308,7 +332,7 @@ export class WalletService {
       addresses: descriptor.addresses,
     };
 
-    let secretType: "mnemonic" | "privateKey";
+    let secretType: "mnemonic" | "privateKey" | "pqKey";
     let passphraseSet: boolean;
     let payload: Record<string, unknown>;
     if (source.type === "seed") {
@@ -338,6 +362,20 @@ export class WalletService {
         secretType,
         privateKey: bytesToHex(this.wallets.decryptKey(source.keyId)),
       };
+    } else if (source.type === "pq") {
+      secretType = "pqKey";
+      const key = this.wallets.decryptPqKey(source.keyId, source.scheme);
+      try {
+        // The Java CLI's persisted layout, so `import pq-key` in either CLI restores it.
+        payload = {
+          ...metadata,
+          secretType,
+          scheme: source.scheme,
+          pqKey: bytesToHex(pqPersistedKey(key)),
+        };
+      } finally {
+        key.secretKey.fill(0);
+      }
     } else {
       throw notExportable(source.type);
     }

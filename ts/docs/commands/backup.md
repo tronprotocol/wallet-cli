@@ -155,14 +155,14 @@ Both forms are local and contact no node, but `backup` has an optional network d
 |---|---|---|
 | `accountId` | string | Account id |
 | `label` | string | Account label |
-| `type` | string | Account type (exportable: `seed` / `privateKey`) |
+| `type` | string | Account type (exportable: `seed` / `privateKey` / `pq`) |
 | `index` | number \| null | HD derivation index; `null` for private-key accounts |
 | `active` | boolean | Whether it is the active account |
 | `addresses` | object | One entry per family the account can produce: `tron` (base58) and/or `evm` (`0x`) |
 | `seedId` | string | Owning seed wallet id (`seed` accounts only) |
 | `derivationPath` | object \| null | The verified path behind each address, read from the seed — for an old account this is the pre-4.13.1 TRON path it actually uses. `null` for a private-key account |
 | `family` | string | With `--keystore`, whose family's key was written; absent for a native backup, which covers every family |
-| `secretType` | string | Kind of exported secret — `mnemonic`, or `privateKey` with `--keystore` |
+| `secretType` | string | Kind of exported secret — `mnemonic`, or `privateKey` with `--keystore`; `pqKey` for a post-quantum account, whose file holds `scheme` and `pqKey` (hex in the Java wallet-cli's layout, which [`import pq-key`](import/pq-key.md) restores). `--keystore` refuses a post-quantum account with `not_exportable` |
 | `format` | string | `native` or `keystore` |
 | `out` | string | **Absolute** path written — a relative `--out` is resolved against the working directory before it is reported |
 | `fileMode` | string | File permissions, always `0600` |
