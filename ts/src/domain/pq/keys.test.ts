@@ -9,6 +9,9 @@ import {
   pqKeyPairFromPersisted,
   pqKeyPairFromSecretHex,
   pqPersistedKey,
+  pqWitnessMaxBytes,
+  encodePqAuthSigFields,
+  PQ_SCHEME_SPECS,
   pqPublicKey,
   pqSign,
   pqVerify,
@@ -128,4 +131,21 @@ describe("pqKeyPairFromSecretHex", () => {
       expect.objectContaining({ code: "invalid_private_key" }),
     );
   });
+});
+
+describe("pqWitnessMaxBytes", () => {
+  it.each(PQ_SCHEMES)(
+    "is the encoded size of a %s witness with the longest signature",
+    (scheme) => {
+      const spec = PQ_SCHEME_SPECS[scheme];
+      const encoded = encodePqAuthSigFields([
+        {
+          scheme,
+          publicKey: new Uint8Array(spec.publicKeyLength),
+          signature: new Uint8Array(spec.signatureMaxLength),
+        },
+      ]);
+      expect(pqWitnessMaxBytes(scheme)).toBe(encoded.length);
+    },
+  );
 });

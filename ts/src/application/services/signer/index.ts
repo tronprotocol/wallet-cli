@@ -10,6 +10,7 @@ import { walletAddress } from "../../../domain/wallet/index.js";
 import { LedgerSigner } from "./ledger.js";
 import { SoftwareSigner } from "./software.js";
 import { PqSigner } from "./pq.js";
+import type { PqSchemeName } from "../../../domain/pq/index.js";
 import {
   derivationMismatchError,
   legacyDerivationError,
@@ -52,6 +53,12 @@ export class SignerResolver {
         `this transaction type cannot be signed by the Ledger ${FAMILIES[family].ledger?.app ?? family} app; use a software account`,
       );
     }
+  }
+
+  // Reads public metadata only; undefined for every account that is not post-quantum.
+  pqScheme(refOrLabel: string, family: ChainFamily): PqSchemeName | undefined {
+    const { source } = this.keystore.resolveAccount(refOrLabel, family).wallet;
+    return source.type === "pq" ? source.scheme : undefined;
   }
 
   /** Preflight credentials before creating an external payment order. */

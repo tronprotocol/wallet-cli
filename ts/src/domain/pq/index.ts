@@ -19,6 +19,7 @@ export {
   encodePqWitness,
   pqTransactionDigest,
   pqWitness,
+  pqWitnessMaxBytes,
   pqWitnessSigner,
   splitPqAuthSigFields,
 } from "./witness.js";

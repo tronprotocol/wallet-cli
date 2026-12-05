@@ -193,3 +193,18 @@ export function splitPqAuthSigFields(tx: Bytes): { rest: Bytes; witnesses: PqWit
   }
   return { rest: concatBytes(...kept), witnesses };
 }
+
+function varintLength(value: number): number {
+  return varint(value).length;
+}
+
+/** Largest serialized `pq_auth_sig` entry (tag, length and body) a key of this scheme adds to a transaction. */
+export function pqWitnessMaxBytes(scheme: PqSchemeName): number {
+  const { publicKeyLength, signatureMaxLength, wireValue } = PQ_SCHEME_SPECS[scheme];
+  const body =
+    1 +
+    varintLength(wireValue) +
+    (1 + varintLength(publicKeyLength) + publicKeyLength) +
+    (1 + varintLength(signatureMaxLength) + signatureMaxLength);
+  return 1 + varintLength(body) + body;
+}

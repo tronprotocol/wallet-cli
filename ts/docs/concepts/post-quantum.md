@@ -29,7 +29,7 @@ Two commands refuse a PQ transaction with `pq_unsupported`, because they check a
 
 ## Size and fees
 
-A PQ signature and its public key add about 1.6 KB (Falcon-512) or 3.7 KB (Dilithium2) to a transaction, against 65 B for ECDSA. A signed TRX transfer is about 1.7 KB or 4 KB, so it uses that much more bandwidth. See [Energy and bandwidth](energy-bandwidth.md).
+A PQ signature and its public key add about 1.6 KB (Falcon-512) or 3.7 KB (Dilithium2) to a transaction, against 65 B for ECDSA. A signed TRX transfer is about 1.7 KB or 4 KB, so it uses that much more bandwidth. The fee estimate of a TRX transfer from a PQ account (`bandwidthBurnSunIfNoFreeze`) adds the largest witness of its scheme at the node's current bandwidth price. See [Energy and bandwidth](energy-bandwidth.md).
 
 ## See also
 
