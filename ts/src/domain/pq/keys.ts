@@ -1,17 +1,12 @@
 import { falcon512 } from "@noble/post-quantum/falcon.js";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { ExecutionError } from "../errors/index.js";
-import type { Bytes } from "../types/tx.js";
+import type { Bytes, PqKeyMaterial } from "../types/tx.js";
 import { PQ_SCHEME_SPECS, type PqSchemeName } from "./schemes.js";
 
-export interface PqKeyPair {
-  readonly scheme: PqSchemeName;
-  /** TRON encoding: no header byte. */
-  readonly publicKey: Bytes;
-  /** TRON encoding: no header byte. */
-  readonly secretKey: Bytes;
-}
+/** Keys in TRON's encoding: no header byte. */
+export type PqKeyPair = PqKeyMaterial;
 
 // noble prefixes Falcon-512 keys with one header byte (0x00 + logn, 0x50 + logn); TRON omits it.
 const FALCON_PK_HEADER = 0x09;
@@ -90,6 +85,30 @@ export function pqKeyPairFromPersisted(scheme: PqSchemeName, persisted: Bytes): 
     throw invalidKey(`the ${scheme} public key does not belong to its secret key`);
   }
   return { scheme, publicKey, secretKey };
+}
+
+/**
+ * Key pair from an imported secret: the bare secret key, or the Java CLI's persisted bytes.
+ * Hex may carry a 0x prefix.
+ */
+export function pqKeyPairFromSecretHex(scheme: PqSchemeName, hex: string): PqKeyPair {
+  const spec = PQ_SCHEME_SPECS[scheme];
+  const body = hex.trim().replace(/^0x/i, "");
+  if (!/^(?:[0-9a-fA-F]{2})+$/.test(body)) {
+    throw invalidKey(`a ${scheme} secret key must be hex, with or without a 0x prefix`);
+  }
+  const bytes = hexToBytes(body);
+  try {
+    if (bytes.length === spec.persistedKeyLength) return pqKeyPairFromPersisted(scheme, bytes);
+    if (bytes.length === spec.secretKeyLength) {
+      return { scheme, publicKey: pqPublicKey(scheme, bytes), secretKey: bytes.slice() };
+    }
+    throw invalidKey(
+      `a ${scheme} secret key is ${spec.secretKeyLength} bytes, or ${spec.persistedKeyLength} as the Java CLI saves it; got ${bytes.length}`,
+    );
+  } finally {
+    bytes.fill(0);
+  }
 }
 
 /** Bytes the Java CLI persists for this key pair. */

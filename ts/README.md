@@ -119,7 +119,7 @@ Create, import, and manage local wallets and accounts.
 | Command | Description |
 |---|---|
 | [`create`](docs/commands/create.md) | Create a new HD wallet (BIP39 seed) |
-| `import` | Import a wallet — [mnemonic](docs/commands/import/mnemonic.md) · [private-key](docs/commands/import/private-key.md) · [keystore](docs/commands/import/keystore.md) · [ledger](docs/commands/import/ledger.md) · [watch](docs/commands/import/watch.md)-only |
+| `import` | Import a wallet — [mnemonic](docs/commands/import/mnemonic.md) · [private-key](docs/commands/import/private-key.md) · [keystore](docs/commands/import/keystore.md) · [pq-key](docs/commands/import/pq-key.md) · [ledger](docs/commands/import/ledger.md) · [watch](docs/commands/import/watch.md)-only |
 | [`list`](docs/commands/list.md) | List wallets and accounts |
 | [`use`](docs/commands/use.md) · [`current`](docs/commands/current.md) | Set / show the active account (`current --qr` for a receive QR) |
 | [`derive`](docs/commands/derive.md) | Derive the next HD account from a seed wallet |

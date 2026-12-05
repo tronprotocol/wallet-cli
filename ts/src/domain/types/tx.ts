@@ -1,5 +1,6 @@
 import type { Sun } from "../amounts/index.js";
 import type { TypedDataPayload } from "../typed-data/index.js";
+import type { PqSchemeName } from "../pq/schemes.js";
 
 export type Bytes = Uint8Array;
 export type KeyPair = { privateKey: Bytes; publicKey: Bytes };
@@ -72,8 +73,17 @@ export interface TronTransactionArtifact {
   };
   raw_data_hex: string;
   signature?: string[];
+  // Post-quantum witnesses (protocol field 6), in the node's JSON form.
+  pq_auth_sig?: TronPqAuthSig[];
   // 41-prefixed hex address a deployment creates; present only on CreateSmartContract transactions.
   contract_address?: string;
+}
+
+// public_key and signature are bare hex, without a header byte for Falcon keys.
+export interface TronPqAuthSig {
+  scheme: PqSchemeName;
+  public_key: string;
+  signature: string;
 }
 
 // ethers TransactionLike. Built transactions carry chainId and nonce as safe integers and quantities as
@@ -392,6 +402,18 @@ export interface Signer {
   signMessage(message: string, opts: SignerSignOpts): Promise<string>;
   // EIP-712/TIP-712; hashing depends on the chain family.
   signTypedData(payload: TypedDataPayload, opts: SignerSignOpts): Promise<TypedDataSignature>;
+}
+
+// Signs a TRON transaction with a post-quantum key; the result carries the witness in pq_auth_sig.
+export interface PqSignStrategy {
+  sign(key: PqKeyMaterial, tx: TronTransactionArtifact): Promise<TronTransactionArtifact>;
+}
+
+// Bare key bytes in TRON's encoding: no header byte. domain/pq names it PqKeyPair.
+export interface PqKeyMaterial {
+  readonly scheme: PqSchemeName;
+  readonly publicKey: Bytes;
+  readonly secretKey: Bytes;
 }
 
 export interface SignStrategy {

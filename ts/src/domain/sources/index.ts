@@ -14,6 +14,7 @@ export const SOURCE_KINDS: Record<Source["type"], SourceKind> = {
   privateKey: { label: "private key", isHD: false, hasSecret: true },
   ledger: { label: "Ledger", isHD: false, hasSecret: false },
   watch: { label: "watch-only", isHD: false, hasSecret: false },
+  pq: { label: "post-quantum", isHD: false, hasSecret: true },
 };
 
 // Unknown values are stringified for display; nullish values become empty strings.

@@ -1,7 +1,25 @@
 # Post-quantum signatures (`domain/pq`)
 
-How `ts/src/domain/pq` matches the post-quantum (PQ) signatures that java-tron's PQ1 build accepts. This page
-covers the domain primitives only. No command, keystore entry or signer uses them yet.
+How `ts/src/domain/pq` matches the post-quantum (PQ) signatures that java-tron's PQ1 build accepts, and how
+the CLI uses it for PQ accounts.
+
+## In the CLI
+
+| Piece | Where |
+|---|---|
+| `create --scheme`, `import pq-key` | `adapters/inbound/cli/commands/wallet.ts`; user docs in `docs/commands/create.md` and `docs/commands/import/pq-key.md` |
+| Account source `{ type: "pq", scheme, keyId, family: "tron", address }` | `domain/types/wallet.ts`, checked on load in `domain/wallet/wallets-file.ts` |
+| Encrypted key: a `pq-privkey` blob in `keys/`, holding the Java CLI's persisted bytes | `adapters/outbound/keystore` (`importPq`, `decryptPqKey`) |
+| Signer: adds a `pq_auth_sig` witness to a TRON transaction | `application/services/signer/pq.ts` with `adapters/outbound/chain/tron/pq-signing-strategy.ts` |
+| Capability: refuses to sign unless the scheme's chain parameter is `1` | `application/services/signing/pq-capability.ts`, called from `SigningService` |
+| Broadcast: a transaction with `pq_auth_sig` goes to `/wallet/broadcasthex` | `TronRpcClient.broadcast`, encoded by `transaction-codec.ts` |
+| Backup: native `backup` writes `{ scheme, pqKey }`; `backup --keystore` refuses | `application/use-cases/wallet-service.ts` |
+
+A PQ account has no recovery phrase, a TRON address only, and signs TRON transactions only. Message, typed-data
+and EVM signing fail with `pq_unsupported`, as does signing on a network that does not enable the scheme. An
+offline signature skips that check and carries the warning `pq_scheme_not_verified`. TronWeb's codec has no field 6,
+so `transaction-codec.ts` splits the witnesses off before decoding hex and appends them after encoding; a
+witness that is not among the last fields of the hex is refused as `invalid_transaction`.
 
 ## Schemes
 

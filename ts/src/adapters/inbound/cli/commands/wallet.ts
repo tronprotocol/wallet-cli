@@ -12,6 +12,8 @@ import { ChainFamily, CHAIN_FAMILIES, FAMILIES } from "../../../../domain/family
 import { errorMessage, UsageError } from "../../../../domain/errors/index.js";
 import { passwordPolicyErrors } from "../../../../domain/wallet/password-policy.js";
 import { readBoundedTextFile } from "./artifact.js";
+import { pqKeyPairFromSecretHex, type PqSchemeName } from "../../../../domain/pq/index.js";
+import { CliError } from "../../../../domain/errors/index.js";
 import { TextFormatters } from "../render/index.js";
 
 const LEDGER_APP_BY_FAMILY: Partial<Record<ChainFamily, string>> = Object.fromEntries(
@@ -56,6 +58,22 @@ export const walletImportLedgerExclusive: ExclusiveGroup[] = [
     select: "at-most-one",
   },
 ];
+const PQ_SCHEME_BY_FLAG: Record<string, PqSchemeName> = {
+  "fn-dsa-512": "FN_DSA_512",
+  "ml-dsa-44": "ML_DSA_44",
+};
+const PQ_SCHEME_FLAGS = Object.keys(PQ_SCHEME_BY_FLAG) as [string, ...string[]];
+const pqSchemeField = () =>
+  ciEnum(PQ_SCHEME_FLAGS).describe(
+    "post-quantum signature scheme: fn-dsa-512 (Falcon-512) or ml-dsa-44 (Dilithium2)",
+  );
+
+const PQ_CREATED_NOTES = [
+  "Post-quantum key is encrypted locally and was not printed. It has no recovery phrase.",
+  "It signs TRON transactions only, on networks that enable its scheme.",
+  "Run `backup` before funding it and store the file offline.",
+];
+
 const KEYSTORE_MAX_BYTES = 64 * 1024;
 
 function readKeystoreFile(path: string): unknown {
@@ -120,6 +138,11 @@ export function registerWalletCommands(
     label: Schemas.label()
       .optional()
       .describe("human-friendly unique account label, 1-64 chars; omit to auto-generate"),
+    scheme: pqSchemeField()
+      .optional()
+      .describe(
+        "create a post-quantum TRON account with this scheme (fn-dsa-512 or ml-dsa-44) instead of an HD wallet",
+      ),
   });
   reg.add({
     path: ["create"],
@@ -129,19 +152,32 @@ export function registerWalletCommands(
     passwordMode: "establish",
     interactive: true,
     promptHints: { label: "default-label" },
-    summary: "Create a new HD wallet (BIP39 seed)",
+    summary: "Create a new HD wallet (BIP39 seed), or a post-quantum TRON account",
     description:
       "Create a new HD wallet (BIP39 seed). Derives one address per chain family\n" +
-      "from the same seed; the recovery phrase is encrypted locally and never printed.",
+      "from the same seed; the recovery phrase is encrypted locally and never printed.\n" +
+      "With --scheme, create a post-quantum TRON account instead: one random FN-DSA-512 or\n" +
+      "ML-DSA-44 key with no recovery phrase, so back it up before funding it.",
     fields: createFields,
     input: createFields,
-    examples: [{ cmd: "wallet-cli create --label main" }],
-    formatText: TextFormatters.walletCreated("Created", [
-      "Recovery phrase is encrypted locally and was not printed.",
-      "Run `backup` soon and store the file offline.",
-    ]),
+    examples: [
+      { cmd: "wallet-cli create --label main" },
+      { cmd: "wallet-cli create --scheme fn-dsa-512 --label pq" },
+    ],
+    formatText: (data, ctx) =>
+      TextFormatters.walletCreated(
+        "Created",
+        (data as { type?: unknown }).type === "pq"
+          ? PQ_CREATED_NOTES
+          : [
+              "Recovery phrase is encrypted locally and was not printed.",
+              "Run `backup` soon and store the file offline.",
+            ],
+      )(data, ctx),
     run: async (_ctx, _net, input) => {
-      return wallets.create(input.label);
+      return input.scheme === undefined
+        ? wallets.create(input.label)
+        : wallets.createPq(PQ_SCHEME_BY_FLAG[input.scheme]!, input.label);
     },
   } satisfies CommandDefinition);
 
@@ -208,6 +244,50 @@ export function registerWalletCommands(
     run: async (ctx, _net, input) => {
       const secret = await ctx.secrets.resolveSecret("privateKey");
       return wallets.importPrivateKey(secret, input.label);
+    },
+  } satisfies CommandDefinition);
+
+  const importPqKeyFields = z.object({
+    scheme: pqSchemeField(),
+    label: Schemas.label()
+      .optional()
+      .describe(
+        "human-friendly unique account label, 1-64 chars; omit to auto-generate; the key is entered interactively (hidden)",
+      ),
+  });
+  reg.add({
+    path: ["import", "pq-key"],
+    network: "none",
+    wallet: "none",
+    auth: "required",
+    passwordMode: "establish",
+    interactive: true,
+    secretsTtyOnly: true,
+    promptHints: { label: "default-label" },
+    summary: "Import a post-quantum (FN-DSA-512 / ML-DSA-44) TRON key",
+    description:
+      "Import a post-quantum secret key as a TRON account. Paste it as hex: the bare secret key,\n" +
+      "or the bytes the Java wallet-cli saves (for FN-DSA-512, the secret key followed by the\n" +
+      "public key). The key and master password are read interactively from the TTY (hidden\n" +
+      "input); they never touch argv or stdin.",
+    fields: importPqKeyFields,
+    input: importPqKeyFields,
+    examples: [{ cmd: "wallet-cli import pq-key --scheme fn-dsa-512 --label pq" }],
+    formatText: TextFormatters.walletCreated("Imported", [
+      "Post-quantum key was read from hidden input and was not printed.",
+    ]),
+    run: async (ctx, _net, input) => {
+      const scheme = PQ_SCHEME_BY_FLAG[input.scheme]!;
+      const secret = await ctx.secrets.resolvePqKey((hex) => {
+        try {
+          pqKeyPairFromSecretHex(scheme, hex).secretKey.fill(0);
+          return null;
+        } catch (e) {
+          if (e instanceof CliError) return e.message;
+          throw e;
+        }
+      });
+      return wallets.importPqKey(scheme, secret, input.label);
     },
   } satisfies CommandDefinition);
 

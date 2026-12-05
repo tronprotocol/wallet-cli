@@ -44,6 +44,12 @@ function duplicateOf(file: WalletsFile, source: Source): AccountRef | null {
         file,
         (s) => s.type === "ledger" && s.family === source.family && s.path === source.path,
       );
+    // The same key under the same scheme has one address.
+    case "pq":
+      return findBySource(
+        file,
+        (s) => s.type === "pq" && s.scheme === source.scheme && s.address === source.address,
+      );
     // Deduplicate only against watch accounts.
     case "watch":
       return findBySource(

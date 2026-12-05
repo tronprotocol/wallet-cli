@@ -7,6 +7,7 @@ import {
   pqAddress,
   pqGenerateKeyPair,
   pqKeyPairFromPersisted,
+  pqKeyPairFromSecretHex,
   pqPersistedKey,
   pqPublicKey,
   pqSign,
@@ -94,6 +95,37 @@ describe.each(PQ_SCHEMES)("%s", (scheme) => {
     );
     expect(() => pqAddress(scheme, new Uint8Array(33))).toThrow(
       expect.objectContaining({ code: "encoding_error" }),
+    );
+  });
+});
+
+describe("pqKeyPairFromSecretHex", () => {
+  it("imports java-tron's Falcon key as the bare secret key or the persisted bytes", () => {
+    const persisted = bytesToHex(concatBytes(tronSk, tronPk));
+    for (const hex of [
+      tron.privateKeyHex,
+      persisted,
+      `0x${persisted}`,
+      ` ${persisted.toUpperCase()} `,
+    ]) {
+      const key = pqKeyPairFromSecretHex("FN_DSA_512", hex);
+      expect(pqAddress("FN_DSA_512", key.publicKey)).toBe(tron.addressBase58);
+    }
+  });
+
+  it.each(PQ_SCHEMES)("round-trips a %s key through its persisted hex", (scheme) => {
+    const key = pqGenerateKeyPair(scheme);
+    const back = pqKeyPairFromSecretHex(scheme, bytesToHex(pqPersistedKey(key)));
+    expect(bytesToHex(back.publicKey)).toBe(bytesToHex(key.publicKey));
+  });
+
+  it.each([
+    ["not hex", "zz"],
+    ["an odd number of digits", "abc"],
+    ["the wrong length", "00".repeat(32)],
+  ])("refuses %s with invalid_private_key", (_label, hex) => {
+    expect(() => pqKeyPairFromSecretHex("FN_DSA_512", hex)).toThrow(
+      expect.objectContaining({ code: "invalid_private_key" }),
     );
   });
 });

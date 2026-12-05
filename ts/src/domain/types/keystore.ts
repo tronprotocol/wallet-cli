@@ -1,4 +1,4 @@
-export type KeystoreType = "bip39-seed" | "raw-privkey" | "verifier";
+export type KeystoreType = "bip39-seed" | "raw-privkey" | "pq-privkey" | "verifier";
 export interface CryptoParams {
   cipher: "aes-128-ctr";
   ciphertext: string;
