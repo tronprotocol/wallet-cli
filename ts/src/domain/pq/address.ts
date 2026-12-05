@@ -9,7 +9,7 @@ export function pqAddress(scheme: PqSchemeName, publicKey: Bytes): string {
   const { publicKeyLength } = PQ_SCHEME_SPECS[scheme];
   if (publicKey.length !== publicKeyLength) {
     throw new ExecutionError(
-      "invalid_private_key",
+      "encoding_error",
       `a ${scheme} public key is ${publicKeyLength} bytes, got ${publicKey.length}`,
     );
   }

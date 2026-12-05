@@ -93,7 +93,7 @@ describe.each(PQ_SCHEMES)("%s", (scheme) => {
       expect.objectContaining({ code: "invalid_private_key" }),
     );
     expect(() => pqAddress(scheme, new Uint8Array(33))).toThrow(
-      expect.objectContaining({ code: "invalid_private_key" }),
+      expect.objectContaining({ code: "encoding_error" }),
     );
   });
 });

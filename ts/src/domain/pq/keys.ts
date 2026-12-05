@@ -17,7 +17,7 @@ export interface PqKeyPair {
 const FALCON_PK_HEADER = 0x09;
 const FALCON_SK_HEADER = 0x59;
 const FALCON_SIG_HEADER = 0x39;
-// Nodes reject Falcon signatures above 667 bytes but noble emits up to 752, so oversized ones are resampled.
+// Nodes reject Falcon signatures above signatureMaxLength, which noble can exceed, so oversized ones are resampled.
 const FALCON_SIGN_ATTEMPTS = 16;
 
 const FALCON = PQ_SCHEME_SPECS.FN_DSA_512;
