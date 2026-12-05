@@ -6,7 +6,7 @@ import type {
   TronTransactionArtifact,
   TxApprovalView,
 } from "../../../domain/types/index.js";
-import { ChainError } from "../../../domain/errors/index.js";
+import { ChainError, WalletError } from "../../../domain/errors/index.js";
 import { waitsForConfirmation } from "../../services/transaction-mode.js";
 import { operationForContractType } from "../../../domain/tron/permission/index.js";
 import type { TransactionScope } from "../../contracts/execution-scope.js";
@@ -54,6 +54,7 @@ export class TronMultisigService implements TronCheckedSigner {
   ): Promise<CheckedTxSignView> {
     const gateway = this.gateways.get(network, "tron", requestDispatchCheck(scope.deadline));
     const transaction = gateway.decodeTransactionHex(hex);
+    this.signing.assertCheckable(scope);
     // Wrong-network permission facts must not reach the signer; the signing entry checks again.
     await assertTronReferenceBlock(gateway, network, transaction);
     const expectedSigner = scope.resolveAddress("tron");
@@ -91,6 +92,13 @@ export class TronMultisigService implements TronCheckedSigner {
     waitsForConfirmation(scope.wait, !dryRun);
     const gateway = this.gateways.get(network, "tron", requestDispatchCheck(scope.deadline));
     const transaction = gateway.decodeTransactionHex(hex);
+    // The node's sign-weight API counts ECDSA signatures only.
+    if ((transaction.pq_auth_sig?.length ?? 0) > 0) {
+      throw new WalletError(
+        "pq_unsupported",
+        "broadcasting an imported post-quantum transaction is not supported; sign and send it in one command",
+      );
+    }
     const approval = await this.#assertBroadcastable(gateway, network, transaction);
     const multiSignFeeSun = approval.signatures > 1 ? await gateway.getMultiSignFee() : 0;
     if (dryRun) {

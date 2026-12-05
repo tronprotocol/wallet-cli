@@ -72,4 +72,4 @@ wallet-cli import pq-key --scheme fn-dsa-512 --label pq
 
 ## See also
 
-[`create`](../create.md) · [`backup`](../backup.md) · [`import private-key`](private-key.md)
+[Post-quantum accounts](../../concepts/post-quantum.md) · [`create`](../create.md) · [`backup`](../backup.md) · [`import private-key`](private-key.md)

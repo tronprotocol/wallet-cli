@@ -22,6 +22,8 @@ import { errorEnvelope, exitCodeOf } from "../../../adapters/inbound/cli/output/
 import { DeadlineExpiredError } from "../../contracts/deadline.js";
 import { CommandDeadline } from "../../services/command-deadline.js";
 import { parseTronTxInfo } from "../../../adapters/outbound/chain/tron/tron-responses.js";
+import { pqAuthSigJson, pqGenerateKeyPair, pqWitness } from "../../../domain/pq/index.js";
+import { PqSigner } from "../../services/signer/pq.js";
 
 const NO_DEADLINE = new CommandDeadline(0);
 
@@ -462,5 +464,37 @@ describe("reference block check", () => {
       .invocationCallOrder[0]!;
     const read = (gateway.getSignWeight as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]!;
     expect(checked).toBeLessThan(read);
+  });
+});
+
+describe("post-quantum transactions", () => {
+  it("refuses to broadcast an imported PQ-signed transaction before any node call, in dry-run too", async () => {
+    const unsigned = decodeTransactionHex(unsignedHex());
+    const key = pqGenerateKeyPair("FN_DSA_512");
+    const pqSigned = encodeTransactionHex({
+      ...unsigned,
+      pq_auth_sig: [pqAuthSigJson(pqWitness(key, unsigned.raw_data_hex, unsigned.txID))],
+    });
+    for (const dryRun of [false, true]) {
+      const gateway = fakeGateway();
+      await expect(
+        service(gateway).broadcastHex(scope(), NETWORK, pqSigned, dryRun),
+      ).rejects.toMatchObject({ code: "pq_unsupported" });
+      expect(gateway.getSignWeight).not.toHaveBeenCalled();
+      expect(gateway.referenceBlockStatus).not.toHaveBeenCalled();
+      expect(gateway.broadcastHex).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses a permission-checked signature from a PQ account before any node call", async () => {
+    const gateway = fakeGateway();
+    const sign = vi.fn();
+    const signer = new PqSigner("FN_DSA_512", () => pqGenerateKeyPair("FN_DSA_512"), A, { sign });
+    await expect(
+      service(gateway, signer).signChecked(scope(), NETWORK, unsignedHex()),
+    ).rejects.toMatchObject({ code: "pq_unsupported" });
+    expect(gateway.getSignWeight).not.toHaveBeenCalled();
+    expect(gateway.referenceBlockStatus).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
   });
 });

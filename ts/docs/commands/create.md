@@ -94,4 +94,4 @@ With `--scheme`, `type` is `"pq"`, `index` and `derivationPath` are `null`, `add
 
 ## See also
 
-[`import mnemonic`](import/mnemonic.md) · [`import pq-key`](import/pq-key.md) · [`list`](list.md) · [`derive`](derive.md) · [`backup`](backup.md) · [Getting started](../guide/getting-started.md)
+[`import mnemonic`](import/mnemonic.md) · [`import pq-key`](import/pq-key.md) · [`list`](list.md) · [`derive`](derive.md) · [`backup`](backup.md) · [Post-quantum accounts](../concepts/post-quantum.md) · [Getting started](../guide/getting-started.md)
