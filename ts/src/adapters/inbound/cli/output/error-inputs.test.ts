@@ -210,20 +210,22 @@ describe("plugin archive paths in errors", () => {
   const refused = (archive: Uint8Array) => thrown(() => readPackageTarball(archive));
 
   it.each([
-    ["LF", "\n", "a\\nerror"],
-    ["CR", "\r", "a\\rerror"],
-    ["NEL", "\u0085", "a\\u0085error"],
-    ["LS", "\u2028", "a\\u2028error"],
-    ["PS", "\u2029", "a\\u2029error"],
-    ["ESC", "\u001b[2J", "a[2Jerror"],
-  ])("keeps a path with %s on one text line", (_label, char, shown) => {
+    ["LF", "\n"],
+    ["CR", "\r"],
+    ["NEL", "\u0085"],
+    ["LS", "\u2028"],
+    ["PS", "\u2029"],
+    ["ESC", "\u001b[2J"],
+  ])("refuses a path with %s and keeps the error on one text line", (_label, char) => {
     const path = `package/a${char}error [forged]: success`;
     const error = refused(tarball([pkg, { name: path, body: "x" }]));
     expect(error.code).toBe("plugin_invalid");
     const text = render(error, "text");
     expect(text.trimEnd()).not.toMatch(/[\n\r\u0085\u2028\u2029\u001b]/);
-    expect(text).toContain(`"${shown} [forged]: success" has a path that is not allowed`);
-    expect(JSON.parse(render(error, "json")).error.message).toContain(path.slice(8));
+    expect(text).toContain("a header can be read in two ways");
+    expect(JSON.parse(render(error, "json")).error.message).toContain(
+      "a header can be read in two ways",
+    );
   });
 
   it("shows the first 200 characters of a long path", () => {

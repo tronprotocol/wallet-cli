@@ -52,6 +52,27 @@ function packagePath(raw: string, root: { name?: string }, directory: boolean): 
 
 const PAX_TYPES = new Set(["x", "g", "X"]);
 
+// tar 7 and tar 8 decode metadata text differently: invalid UTF-8 changes a PAX record's byte length,
+// and tar 7 cuts a name at a NUL only up to a newline. Metadata text is therefore printable ASCII, and
+// after a field's first NUL only NULs follow.
+const printable = (byte: number) => byte >= 0x20 && byte <= 0x7e;
+
+function fieldReadsOneWay(field: Buffer): boolean {
+  const nul = field.indexOf(0);
+  const text = nul === -1 ? field : field.subarray(0, nul);
+  return text.every(printable) && (nul === -1 || field.subarray(nul).every((byte) => byte === 0));
+}
+
+// The name and linkname fields, and the ustar prefix; a GNU header keeps other data in that place.
+function headerReadsOneWay(tar: Buffer, at: number): boolean {
+  const ustar = tar.toString("latin1", at + 257, at + 263) === "ustar\0";
+  return (
+    fieldReadsOneWay(tar.subarray(at, at + 100)) &&
+    fieldReadsOneWay(tar.subarray(at + 157, at + 257)) &&
+    (!ustar || fieldReadsOneWay(tar.subarray(at + 345, at + 500)))
+  );
+}
+
 // npm's tar 7 splits a PAX body on newlines; tar 8 reads each record by its length prefix.
 // Both must see the same records, so every line has to be one whole "<length> key=value" record.
 // The length must be spelled canonically: tar 8 skips a zero-padded "032 " but tar 7 keeps a byte.
@@ -59,15 +80,18 @@ function paxReadsOneWay(body: Buffer): boolean {
   for (let at = 0; at < body.length;) {
     const end = body.indexOf(0x0a, at);
     if (end === -1) return body.subarray(at).every((byte) => byte === 0);
-    const length = /^([0-9]+) /.exec(body.toString("latin1", at, Math.min(end, at + 24)));
+    if (!body.subarray(at, end).every(printable)) return false;
+    // Whitespace after the length's space is skipped by one reader and kept by the other.
+    const length = /^([0-9]+) [^ \t]/.exec(body.toString("latin1", at, Math.min(end, at + 24)));
     if (!length || length[1] !== String(end + 1 - at)) return false;
     at = end + 1;
   }
   return true;
 }
 
-// Walks the metadata headers in tar[from, to), the blocks between two entries, and refuses a PAX
-// body that tar 7 and tar 8 read differently. A walk that does not land on `to` is refused too.
+// Walks the metadata headers in tar[from, to), the blocks between two entries, and refuses a header,
+// PAX body or GNU long name that tar 7 and tar 8 read differently. A walk that does not land on `to`
+// is refused too.
 function checkMetadata(tar: Buffer, from: number, to: number): void {
   let at = from;
   while (at < to) {
@@ -78,8 +102,13 @@ function checkMetadata(tar: Buffer, from: number, to: number): void {
     if (!/^[0-7]+$/.test(sizeText)) throw unsafe("the archive is corrupt");
     const size = parseInt(sizeText, 8);
     const body = tar.subarray(at + 512, at + 512 + size);
-    if (PAX_TYPES.has(String.fromCharCode(tar[at + 156]!)) && !paxReadsOneWay(body)) {
+    const type = String.fromCharCode(tar[at + 156]!);
+    if (!headerReadsOneWay(tar, at)) throw unsafe("a header can be read in two ways");
+    if (PAX_TYPES.has(type) && !paxReadsOneWay(body)) {
       throw unsafe("a pax header can be read in two ways");
+    }
+    if ((type === "L" || type === "K") && !fieldReadsOneWay(body)) {
+      throw unsafe("a long name can be read in two ways");
     }
     at += 512 + 512 * Math.ceil(size / 512);
   }
@@ -170,6 +199,9 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
       if (event.type === "entry") {
         // At an entry event, parser.offset is the start of the entry's body.
         checkMetadata(tar, entryEnd, parser.offset - 512);
+        if (!headerReadsOneWay(tar, parser.offset - 512)) {
+          throw unsafe("a header can be read in two ways");
+        }
         entryEnd = parser.offset + 512 * Math.ceil(event.entry.size / 512);
         const path = read(event.entry);
         if (path === undefined) event.entry.ignore = true;

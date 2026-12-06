@@ -213,6 +213,59 @@ describe("readPackageTarball", () => {
     expect(tarFiles(archive).get("dist/index.mjs")).toBe(Buffer.from(smuggled).toString("hex"));
   });
 
+  // tar 8 decodes "\xff" to a replacement character and cuts at the NUL; tar 7 then finds the
+  // record longer than its prefix and drops it.
+  it("refuses a pax path with an invalid UTF-8 byte after a NUL", () => {
+    const line = Buffer.from("path=package/dist/index.mjs\0\xff\n", "latin1");
+    const record = Buffer.concat([Buffer.from(`${line.length + 3} `), line]);
+    expect(record.toString("latin1", 0, 3)).toBe(`${record.length} `);
+    const archive = gzipSync(
+      Buffer.concat([
+        raw("package/package.json", "{}"),
+        header("PaxHeader", record.length, { type: "x" }),
+        padded(record),
+        raw("package/dist/unused.mjs", "x"),
+        ZERO,
+        ZERO,
+      ]),
+    );
+    expect(() => readPackageTarball(archive)).toThrow(
+      refusal("a pax header can be read in two ways"),
+    );
+  });
+
+  // tar 8 cuts the name at the first NUL; tar 7 stops its cut at the newline and keeps it.
+  it("refuses a ustar name with a newline after a NUL", () => {
+    const archive = gzipSync(
+      Buffer.concat([
+        raw("package/package.json", "{}"),
+        raw("package/dist/index.mjs\0x\n", "x"),
+        ZERO,
+        ZERO,
+      ]),
+    );
+    expect(() => readPackageTarball(archive)).toThrow(refusal("a header can be read in two ways"));
+  });
+
+  it("refuses a GNU long name with a newline after a NUL", () => {
+    const archive = tarball([
+      { name: "package/package.json", body: "{}" },
+      { name: "././@LongLink", type: "L", body: "package/dist/index.mjs\0x\n" },
+      { name: "package/m", body: "x" },
+    ]);
+    expect(() => readPackageTarball(archive)).toThrow(
+      refusal("a long name can be read in two ways"),
+    );
+  });
+
+  it("refuses a non-ASCII name", () => {
+    const archive = tarball([
+      { name: "package/package.json", body: "{}" },
+      { name: "package/indéx.mjs", body: "x" },
+    ]);
+    expect(() => readPackageTarball(archive)).toThrow(refusal("a header can be read in two ways"));
+  });
+
   it.each([
     ["a newline in an unknown key's value", "x", "27 example.note=a\n9 path=x\n"],
     ["a newline in a global header", "g", "22 comment=a\n9 path=x\n"],
@@ -438,7 +491,6 @@ describe("readPackageTarball", () => {
     ["a drive path after the top-level directory", "package/C:/index.mjs"],
     ["a drive-relative path after the top-level directory", "package/C:index.mjs"],
     ["a colon", "package/a:b.mjs"],
-    ["a non-ASCII name", "package/indéx.mjs"],
     ["a space", "package/a b.mjs"],
     ["a trailing dot", "package/index.mjs."],
     ["a Windows device name", "package/dist/con.mjs"],
