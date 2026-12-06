@@ -65,7 +65,7 @@ wallet-cli tx approvals --file tx.hex --network nile -o json
 | `from` / `to` | string | Sender / recipient |
 | `rawAmount` | string | Raw integer amount; units follow the contract type (SUN for TRX, token base units for TRC20/TRC10) |
 | `operation` | string | Human operation name, e.g. `Transfer TRX` |
-| `signatures` | number | How many signatures the artifact currently carries |
+| `signatures` | number | How many signatures the artifact currently carries, ECDSA and post-quantum together |
 | `permission` | object | The signing group: `{id, name, threshold}` |
 | `currentWeight` / `missingWeight` | number | Accumulated weight so far / weight still needed |
 | `thresholdReached` | boolean | Whether the threshold is met |

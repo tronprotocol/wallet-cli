@@ -14,7 +14,7 @@ the CLI uses it for PQ accounts.
 | Capability: refuses to sign unless the scheme's chain parameter is `1` | `application/services/signing/pq-capability.ts`, called from `SigningService` |
 | Broadcast: a transaction with `pq_auth_sig` goes to `/wallet/broadcasthex` | `TronRpcClient.broadcast`, encoded by `transaction-codec.ts` |
 | Backup: native `backup` writes `{ scheme, pqKey }`; `backup --keystore` refuses | `application/use-cases/wallet-service.ts` |
-| Refusals where the node's sign-weight API is consulted: imported PQ transactions in `tx broadcast`, PQ signers in checked `tx sign` | `application/use-cases/tron/multisig-service.ts`, `TronSigService.assertCheckable` |
+| Multi-signature: a witness counts as one approval; the permission APIs receive it in the transaction JSON | `application/use-cases/tron/sig-service.ts`, `transaction-artifact.ts` (`approvalCount`) |
 
 A PQ account has no recovery phrase, a TRON address only, and signs TRON transactions only. Message, typed-data
 and EVM signing fail with `pq_unsupported`, as does signing on a network that does not enable the scheme. An

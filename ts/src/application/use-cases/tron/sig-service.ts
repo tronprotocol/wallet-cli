@@ -7,8 +7,7 @@ import type {
   TronProtocolValue,
   TxSignTransactionView,
 } from "../../../domain/types/index.js";
-import { ChainError, WalletError } from "../../../domain/errors/index.js";
-import { PqSigner } from "../../services/signer/pq.js";
+import { ChainError } from "../../../domain/errors/index.js";
 import { operationForContractType } from "../../../domain/tron/permission/index.js";
 import type { TransactionScope } from "../../contracts/execution-scope.js";
 import type { ChainGatewayProvider } from "../../ports/chain/gateway-provider.js";
@@ -17,7 +16,12 @@ import type { SignerResolver } from "../../services/signer/index.js";
 import type { SigningService } from "../../services/signing/signing-service.js";
 import type { TransactionArtifactWriter } from "../../ports/transaction-artifact-writer.js";
 import { localTxId } from "../../services/broadcast-identity.js";
-import { assertNotExpired, expirationOf, transactionContract } from "./transaction-artifact.js";
+import {
+  approvalCount,
+  assertNotExpired,
+  expirationOf,
+  transactionContract,
+} from "./transaction-artifact.js";
 import type { TronHexSigner, TronSignOptions } from "./tron-signing.js";
 
 // Signs artifacts without querying permission or approval endpoints.
@@ -29,15 +33,6 @@ export class TronSigService implements TronHexSigner {
     private readonly artifacts: TransactionArtifactWriter,
     private readonly now: WallClock = systemWallClock,
   ) {}
-
-  assertCheckable(scope: TransactionScope): void {
-    if (this.signers.resolve(scope.activeAccount, "tron") instanceof PqSigner) {
-      throw new WalletError(
-        "pq_unsupported",
-        "a post-quantum approval cannot be checked against the account permission; sign without the permission check",
-      );
-    }
-  }
 
   // `out` is the file the user chose for the signed hex.
   async sign(
@@ -166,7 +161,7 @@ export class TronSigService implements TronHexSigner {
       permissionId: contract.Permission_id ?? 0,
       expiration,
       expired: expiration <= this.now(),
-      signatures: transaction.signature?.length ?? 0,
+      signatures: approvalCount(transaction),
     };
   }
 }

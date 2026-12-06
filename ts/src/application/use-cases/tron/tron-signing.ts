@@ -16,8 +16,6 @@ export interface TronSignOptions {
 
 // Appends the active account's signature to a hex transaction without permission checks.
 export interface TronHexSigner {
-  // Throws when the active account's approvals cannot be checked against the node's permission data.
-  assertCheckable(scope: TransactionScope): void;
   sign(
     scope: TransactionScope,
     network: NetworkDescriptor,

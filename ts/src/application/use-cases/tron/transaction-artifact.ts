@@ -26,3 +26,8 @@ export function assertNotExpired(transaction: TronTransactionArtifact, now: numb
     );
   }
 }
+
+// An approval is an ECDSA signature or a post-quantum witness; both count toward the permission weight.
+export function approvalCount(transaction: TronTransactionArtifact): number {
+  return (transaction.signature?.length ?? 0) + (transaction.pq_auth_sig?.length ?? 0);
+}

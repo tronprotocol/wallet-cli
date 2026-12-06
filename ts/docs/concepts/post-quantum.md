@@ -22,10 +22,15 @@ A network accepts a scheme only while its chain parameter is `1`: `getAllowFnDsa
 
 The signature covers the transaction ID, `sha256(raw_data)`, the same bytes an ECDSA signature covers. It travels in a separate field of the transaction, `pq_auth_sig` (protocol field 6), together with the public key, so the node can derive the signing address. Commands that build, sign and send in one step submit the result to `/wallet/broadcasthex`, because the JSON broadcast endpoint's client drops that field.
 
-Two commands refuse a PQ transaction with `pq_unsupported`, because they check approvals with the node's sign-weight API, which counts ECDSA signatures only:
+With `--offline` or `--transaction`, [`tx sign`](../commands/tx/sign.md) signs without contacting a node, and warns `pq_scheme_not_verified` because no node was asked whether the scheme is enabled.
 
-- [`tx broadcast`](../commands/tx/broadcast.md) refuses an imported transaction that carries a PQ signature;
-- [`tx sign`](../commands/tx/sign.md) without `--offline` refuses to sign with a PQ account. With `--offline` or `--transaction` it signs, and warns `pq_scheme_not_verified` because no node was asked whether the scheme is enabled.
+## Multi-signature
+
+A PQ address can be a key in an account's permission group, next to ECDSA keys. The node credits each PQ signature to the address derived from its public key and adds its weight to the ECDSA signers' weight, so one transaction can carry both kinds and pass a single threshold. The co-signing commands work unchanged: [`tx sign`](../commands/tx/sign.md) adds a PQ signature to a partly signed transaction, and [`tx approvals`](../commands/tx/approvals.md) and [`tx broadcast`](../commands/tx/broadcast.md) count it, because they send the whole transaction, PQ signatures included, to the node's permission check.
+
+To protect an existing account with a PQ key, add the PQ address to its permissions with [`permission update`](../commands/permission/update.md), and lower the ECDSA keys' weight so that no set of ECDSA keys alone meets the threshold. A PQ key that sits beside an ECDSA key strong enough to sign alone adds no protection.
+
+Each PQ signer adds its public key and signature to the transaction, about 1.6 KB per Falcon-512 signer, so a multi-signature transaction with several PQ signers uses much more bandwidth than an ECDSA one.
 
 ## Size and fees
 

@@ -263,7 +263,7 @@ Common codes at exit **1** (execution — runtime failure):
 | `auth_failed` | Wrong master password (decryption failed) |
 | `signing_rejected` / `transaction_rejected` | Signing or broadcast rejected (device or chain) |
 | `watch_only_no_signer` | The account is watch-only and cannot sign |
-| `pq_unsupported` | The account is post-quantum: it signs TRON transactions only (no messages, typed data or EVM), and only where the network's chain parameter enables its scheme (`getAllowFnDsa512`, `getAllowMlDsa44`). [`tx broadcast`](commands/tx/broadcast.md) also refuses an imported transaction that carries a post-quantum signature, and [`tx sign`](commands/tx/sign.md) without `--offline` refuses a post-quantum account, because the node's sign-weight check counts ECDSA signatures only. See [Post-quantum accounts](concepts/post-quantum.md) |
+| `pq_unsupported` | The account is post-quantum: it signs TRON transactions only (no messages, typed data or EVM), and only where the network's chain parameter enables its scheme (`getAllowFnDsa512`, `getAllowMlDsa44`). See [Post-quantum accounts](concepts/post-quantum.md) |
 | `invalid_mnemonic` / `invalid_private_key` | Storage validation rejected a malformed mnemonic or private key; an interactive import normally catches it at the prompt and asks again |
 | `token_metadata_unavailable` | Required token metadata could not be read from the selected network |
 | `wrong_device_seed` | Connected Ledger does not match the registered account |
