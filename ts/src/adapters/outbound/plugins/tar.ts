@@ -81,7 +81,7 @@ function paxReadsOneWay(body: Buffer): boolean {
     const end = body.indexOf(0x0a, at);
     if (end === -1) return body.subarray(at).every((byte) => byte === 0);
     if (!body.subarray(at, end).every(printable)) return false;
-    // Whitespace after the length's space is skipped by one reader and kept by the other.
+    // GNU tar skips whitespace before the key; tar 7 and tar 8.1.2 keep it in the key.
     const length = /^([0-9]+) [^ \t]/.exec(body.toString("latin1", at, Math.min(end, at + 24)));
     if (!length || length[1] !== String(end + 1 - at)) return false;
     at = end + 1;
