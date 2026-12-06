@@ -17,7 +17,7 @@ Imports a post-quantum secret key as a TRON account and stores it encrypted unde
 - the bare secret key: 1280 bytes for FN-DSA-512, 2560 bytes for ML-DSA-44;
 - the bytes the Java wallet-cli saves, which is also what a `pqKey` [`backup`](../backup.md) holds: for FN-DSA-512 the secret key followed by its 896-byte public key (2176 bytes), for ML-DSA-44 the secret key itself.
 
-The public key is always recomputed from the secret key; a saved public key that does not match is refused. The account has a TRON address only, has no recovery phrase, and signs TRON transactions only, on networks that enable its scheme. See [`create --scheme`](../create.md) and [post-quantum signatures](../../dev/post-quantum.md).
+The public key is always recomputed from the secret key; a saved public key that does not match is refused. The account has a TRON address only, has no recovery phrase, and signs TRON transactions only, on networks that enable its scheme. See [`create --scheme`](../create.md) and [Post-quantum accounts](../../concepts/post-quantum.md).
 
 Without a TTY the command fails with `tty_required`.
 

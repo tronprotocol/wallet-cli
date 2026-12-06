@@ -33,4 +33,4 @@ A PQ signature and its public key add about 1.6 KB (Falcon-512) or 3.7 KB (Dilit
 
 ## See also
 
-[Accounts and HD wallets](accounts-and-hd.md) · [`create`](../commands/create.md) · [`import pq-key`](../commands/import/pq-key.md) · [`backup`](../commands/backup.md) · [Post-quantum signatures (developer notes)](../dev/post-quantum.md)
+[Accounts and HD wallets](accounts-and-hd.md) · [`create`](../commands/create.md) · [`import pq-key`](../commands/import/pq-key.md) · [`backup`](../commands/backup.md)
