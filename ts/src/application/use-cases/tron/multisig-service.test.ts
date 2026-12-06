@@ -22,6 +22,9 @@ import { errorEnvelope, exitCodeOf } from "../../../adapters/inbound/cli/output/
 import { DeadlineExpiredError } from "../../contracts/deadline.js";
 import { CommandDeadline } from "../../services/command-deadline.js";
 import { parseTronTxInfo } from "../../../adapters/outbound/chain/tron/tron-responses.js";
+import { tronPqSignStrategy } from "../../../adapters/outbound/chain/tron/pq-signing-strategy.js";
+import { pqAddress, pqGenerateKeyPair } from "../../../domain/pq/index.js";
+import { PqSigner } from "../../services/signer/pq.js";
 
 const NO_DEADLINE = new CommandDeadline(0);
 
@@ -462,5 +465,100 @@ describe("reference block check", () => {
       .invocationCallOrder[0]!;
     const read = (gateway.getSignWeight as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]!;
     expect(checked).toBeLessThan(read);
+  });
+});
+
+describe("post-quantum approvals", () => {
+  const key = pqGenerateKeyPair("FN_DSA_512");
+  const PQ = pqAddress("FN_DSA_512", key.publicKey);
+
+  // A 2-of-2 active permission held by one ECDSA key (B) and one PQ key; the node credits a
+  // witness to the address derived from its public key.
+  function mixedGateway() {
+    const approvals = (transaction: unknown) => {
+      const t = transaction as { signature?: string[]; pq_auth_sig?: unknown[] };
+      return [
+        ...((t.signature?.length ?? 0) > 0 ? [B] : []),
+        ...((t.pq_auth_sig?.length ?? 0) > 0 ? [PQ] : []),
+      ];
+    };
+    return fakeGateway({
+      getSignWeight: vi.fn(async (transaction) => ({
+        permission: {
+          id: 2,
+          name: "active",
+          threshold: 2,
+          operationsHex: encodeOperations(["TransferContract"]),
+          keys: [
+            { address: B, weight: 1 },
+            { address: PQ, weight: 1 },
+          ],
+        },
+        approvedList: approvals(transaction),
+        currentWeight: approvals(transaction).length,
+        resultCode:
+          approvals(transaction).length >= 2 ? "ENOUGH_PERMISSION" : "NOT_ENOUGH_PERMISSION",
+      })),
+      getApprovedList: vi.fn(async (transaction) => approvals(transaction)),
+      getChainParameters: vi.fn(async () => [{ key: "getAllowFnDsa512", value: 1 }]),
+    });
+  }
+
+  function pqScope(): TransactionScope {
+    return { ...scope(), resolveAddress: () => PQ };
+  }
+
+  const pqSigner = () =>
+    new PqSigner(
+      "FN_DSA_512",
+      () => ({ ...key, secretKey: key.secretKey.slice() }),
+      PQ,
+      tronPqSignStrategy,
+    );
+
+  it("adds a PQ witness that the permission check credits with its key's weight", async () => {
+    const gateway = mixedGateway();
+    const coSigned = encodeTransactionHex({
+      ...decodeTransactionHex(unsignedHex()),
+      signature: [SIG_B],
+    });
+    const signed = await service(gateway, pqSigner()).signChecked(pqScope(), NETWORK, coSigned);
+    const after = decodeTransactionHex(signed.hex);
+    expect(after.signature).toEqual([SIG_B]);
+    expect(after.pq_auth_sig).toHaveLength(1);
+    expect(signed).toMatchObject({
+      signer: PQ,
+      signerWeight: 1,
+      approval: { currentWeight: 2, thresholdReached: true, signatures: 2 },
+    });
+    // The permission APIs receive the witness in the transaction body.
+    expect(gateway.getSignWeight).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pq_auth_sig: after.pq_auth_sig }),
+    );
+  });
+
+  it("broadcasts a mixed ECDSA + PQ transaction once the pooled weight meets the threshold", async () => {
+    const gateway = mixedGateway();
+    const coSigned = encodeTransactionHex({
+      ...decodeTransactionHex(unsignedHex()),
+      signature: [SIG_B],
+    });
+    const { hex } = await service(gateway, pqSigner()).signChecked(pqScope(), NETWORK, coSigned);
+    const out = await service(gateway).broadcastHex(scope(false), NETWORK, hex, false);
+    expect(out).toMatchObject({ transaction: { currentWeight: 2, signatures: 2 } });
+    expect(gateway.broadcastHex).toHaveBeenCalledWith(hex, expect.anything());
+  });
+
+  it("does not broadcast a PQ witness alone when the threshold needs both keys", async () => {
+    const gateway = mixedGateway();
+    const { hex } = await service(gateway, pqSigner()).signChecked(
+      pqScope(),
+      NETWORK,
+      unsignedHex(),
+    );
+    await expect(
+      service(gateway).broadcastHex(scope(false), NETWORK, hex, false),
+    ).rejects.toMatchObject({ code: "not_authorized" });
+    expect(gateway.broadcastHex).not.toHaveBeenCalled();
   });
 });

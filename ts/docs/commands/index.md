@@ -23,6 +23,7 @@ The catalog is the authority on all of this: `wallet-cli --json-schema` reports 
 | `import` (group) | [import/index.md](import/index.md) |
 | `import mnemonic` | [import/mnemonic.md](import/mnemonic.md) *(interactive-only)* |
 | `import private-key` | [import/private-key.md](import/private-key.md) *(interactive-only)* |
+| `import pq-key` | [import/pq-key.md](import/pq-key.md) *(interactive-only)* |
 | `import keystore` | [import/keystore.md](import/keystore.md) *(interactive-only)* |
 | `import ledger` | [import/ledger.md](import/ledger.md) |
 | `import watch` | [import/watch.md](import/watch.md) |

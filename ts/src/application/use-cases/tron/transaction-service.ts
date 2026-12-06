@@ -15,6 +15,7 @@ import type {
 import { ChainError, errorMessage, inputRef, UsageError } from "../../../domain/errors/index.js";
 import { tokenBySymbol } from "../../../domain/token/symbol.js";
 import { TRX_TRANSFER_BANDWIDTH_BURN_SUN } from "../../../domain/fees/tron.js";
+import { pqWitnessMaxBytes, type PqSchemeName } from "../../../domain/pq/index.js";
 import {
   fromBaseUnits,
   positiveBaseUnits,
@@ -110,10 +111,13 @@ export class TronTransactionService {
           : Promise.resolve(
               resolved.assetId
                 ? { feeModel: "tron-resource", note: "TRC10 transfer uses bandwidth only" }
-                : {
-                    feeModel: "tron-resource",
-                    bandwidthBurnSunIfNoFreeze: TRX_TRANSFER_BANDWIDTH_BURN_SUN,
-                  },
+                : trxTransferBandwidthBurn(
+                    gateway,
+                    this.pipeline.pqScheme(scope.activeAccount, "tron"),
+                  ).then((bandwidthBurnSunIfNoFreeze) => ({
+                    feeModel: "tron-resource" as const,
+                    bandwidthBurnSunIfNoFreeze,
+                  })),
             ),
     });
     return {
@@ -335,4 +339,15 @@ async function assertTokenBalance(
       `this transfer needs ${transfer.rawAmount} of ${transfer.tokenSymbol ?? contract} in base units and the account holds ${held}`,
     );
   }
+}
+
+// A PQ witness is bandwidth like any other byte, so its largest size is billed at the current price.
+async function trxTransferBandwidthBurn(
+  gateway: Pick<TronGateway, "getBandwidthPrices">,
+  scheme: PqSchemeName | undefined,
+): Promise<number> {
+  if (scheme === undefined) return TRX_TRANSFER_BANDWIDTH_BURN_SUN;
+  const prices = await gateway.getBandwidthPrices();
+  const sunPerByte = prices[prices.length - 1]!.sunPerUnit;
+  return TRX_TRANSFER_BANDWIDTH_BURN_SUN + pqWitnessMaxBytes(scheme) * sunPerByte;
 }

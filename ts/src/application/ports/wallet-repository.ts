@@ -1,5 +1,6 @@
 import type { AccountRef, ChainFamily, MutationResult, Wallet } from "../../domain/types/index.js";
 import type { AccountStore } from "./account-store.js";
+import type { PqKeyPair } from "../../domain/pq/index.js";
 
 export interface WalletImport {
   secret: string;
@@ -10,6 +11,7 @@ export interface WalletImport {
 
 export interface WalletRepository extends AccountStore {
   import(input: WalletImport): MutationResult;
+  importPq(input: { key: PqKeyPair; label?: string }): MutationResult;
   registerLedger(input: {
     family: ChainFamily;
     path: string;

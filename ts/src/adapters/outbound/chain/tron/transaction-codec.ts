@@ -7,6 +7,13 @@ import {
   updateEnergyLimitTxJsonToPbExact,
 } from "./proposal-protobuf.js";
 import {
+  encodePqAuthSigFields,
+  pqAuthSigJson,
+  pqWitnessFromJson,
+  splitPqAuthSigFields,
+  type PqWitness,
+} from "../../../../domain/pq/index.js";
+import {
   isTronHexAddress,
   normalizeTxHash,
   tronHexFromHash20,
@@ -128,6 +135,20 @@ function appendSignatures(pb: ProtobufTransaction, signatures: unknown): void {
   }
 }
 
+// TronWeb's protobuf has no pq_auth_sig, so the witnesses are serialized here and appended.
+function pqAuthSigHex(sigs: unknown): string {
+  if (sigs === undefined) return "";
+  if (!Array.isArray(sigs)) return invalidTransaction("pq_auth_sig must be an array");
+  const witnesses: PqWitness[] = sigs.map((sig: unknown) => {
+    const witness =
+      sig !== null && typeof sig === "object"
+        ? pqWitnessFromJson(sig as Parameters<typeof pqWitnessFromJson>[0])
+        : undefined;
+    return witness ?? invalidTransaction("pq_auth_sig entry is not a known scheme with hex fields");
+  });
+  return Buffer.from(encodePqAuthSigFields(witnesses)).toString("hex");
+}
+
 const RESOURCE_CODE_NAMES: readonly string[] = ["BANDWIDTH", "ENERGY", "TRON_POWER"];
 
 // TronWeb silently drops numeric resource enums; translate them to names before encoding.
@@ -220,7 +241,9 @@ export function encodeTransactionHex(transaction: unknown): string {
   }
 
   appendSignatures(pb, candidate.signature);
-  const encoded = Buffer.from(pb.serializeBinary()).toString("hex").toLowerCase();
+  const encoded =
+    Buffer.from(pb.serializeBinary()).toString("hex").toLowerCase() +
+    pqAuthSigHex(candidate.pq_auth_sig);
   if (encoded.length / 2 > MAX_TRANSACTION_BYTES) {
     return invalidTransaction("encoded transaction exceeds the 512 KiB limit");
   }
@@ -240,9 +263,16 @@ export function encodeTransactionJson(json: TronProtocolValue): {
 export function decodeTransactionHex(input: string): TronTransactionArtifact {
   const normalized = normalizeTransactionHex(input);
   let pb: ProtobufTransaction;
+  let pqAuthSig: ReturnType<typeof pqAuthSigJson>[];
   try {
-    pb = transactionProto().deserializeBinary(Uint8Array.from(Buffer.from(normalized, "hex")));
-  } catch {
+    // TronWeb's protobuf has no field 6; it would keep the witnesses as opaque unknown fields.
+    const { rest, witnesses } = splitPqAuthSigFields(
+      Uint8Array.from(Buffer.from(normalized, "hex")),
+    );
+    pqAuthSig = witnesses.map(pqAuthSigJson);
+    pb = transactionProto().deserializeBinary(rest);
+  } catch (e) {
+    if (e instanceof ChainError) throw e;
     return invalidTransaction("transaction protobuf cannot be decoded");
   }
 
@@ -285,7 +315,9 @@ export function decodeTransactionHex(input: string): TronTransactionArtifact {
     raw_data: rawData,
     raw_data_hex: rawDataHex,
     ...(signature.length > 0 ? { signature } : {}),
+    ...(pqAuthSig.length > 0 ? { pq_auth_sig: pqAuthSig } : {}),
   };
+  // Witnesses that are not the last fields do not re-encode to the same bytes, so they are refused.
   if (encodeTransactionHex(transaction) !== normalized) {
     return invalidTransaction("transaction cannot be represented losslessly by this client");
   }
@@ -313,7 +345,10 @@ export function refreshTransactionIdentity(transaction: unknown): TronTransactio
     return invalidTransaction("transaction must be an object");
   }
   const candidate = transaction as Partial<TronTransactionArtifact>;
-  if (Array.isArray(candidate.signature) && candidate.signature.length > 0) {
+  if (
+    (Array.isArray(candidate.signature) && candidate.signature.length > 0) ||
+    (Array.isArray(candidate.pq_auth_sig) && candidate.pq_auth_sig.length > 0)
+  ) {
     return invalidTransaction("a signed transaction cannot be mutated");
   }
   const pb = toProtobuf(candidate);

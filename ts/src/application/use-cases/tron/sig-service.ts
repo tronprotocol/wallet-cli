@@ -16,7 +16,12 @@ import type { SignerResolver } from "../../services/signer/index.js";
 import type { SigningService } from "../../services/signing/signing-service.js";
 import type { TransactionArtifactWriter } from "../../ports/transaction-artifact-writer.js";
 import { localTxId } from "../../services/broadcast-identity.js";
-import { assertNotExpired, expirationOf, transactionContract } from "./transaction-artifact.js";
+import {
+  approvalCount,
+  assertNotExpired,
+  expirationOf,
+  transactionContract,
+} from "./transaction-artifact.js";
 import type { TronHexSigner, TronSignOptions } from "./tron-signing.js";
 
 // Signs artifacts without querying permission or approval endpoints.
@@ -96,6 +101,7 @@ export class TronSigService implements TronHexSigner {
   ) {
     assertNotExpired(original, this.now());
     const previousSignatures = [...(original.signature ?? [])];
+    const previousWitnesses = (original.pq_auth_sig ?? []).map((w) => JSON.stringify(w));
 
     this.signers.assertCanSign(scope.activeAccount, "tron");
     const signer = this.signers.resolve(scope.activeAccount, "tron");
@@ -120,9 +126,13 @@ export class TronSigService implements TronHexSigner {
       );
     }
     const current = decoded.signature ?? [];
+    const currentWitnesses = (decoded.pq_auth_sig ?? []).map((w) => JSON.stringify(w));
+    // An approval is an ECDSA signature or a PQ witness; exactly one is added and none is changed.
     if (
-      current.length !== previousSignatures.length + 1 ||
-      previousSignatures.some((signature, index) => current[index] !== signature)
+      current.length + currentWitnesses.length !==
+        previousSignatures.length + previousWitnesses.length + 1 ||
+      previousSignatures.some((signature, index) => current[index] !== signature) ||
+      previousWitnesses.some((witness, index) => currentWitnesses[index] !== witness)
     ) {
       throw new ChainError(
         "signing_rejected",
@@ -151,7 +161,7 @@ export class TronSigService implements TronHexSigner {
       permissionId: contract.Permission_id ?? 0,
       expiration,
       expired: expiration <= this.now(),
-      signatures: transaction.signature?.length ?? 0,
+      signatures: approvalCount(transaction),
     };
   }
 }

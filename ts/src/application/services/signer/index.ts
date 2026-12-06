@@ -1,9 +1,16 @@
-import type { ChainFamily, Signer, SignStrategy } from "../../../domain/types/index.js";
+import type {
+  ChainFamily,
+  PqSignStrategy,
+  Signer,
+  SignStrategy,
+} from "../../../domain/types/index.js";
 import type { AccountStore } from "../../ports/account-store.js";
 import type { LedgerDevice } from "../../ports/ledger-device.js";
 import { walletAddress } from "../../../domain/wallet/index.js";
 import { LedgerSigner } from "./ledger.js";
 import { SoftwareSigner } from "./software.js";
+import { PqSigner } from "./pq.js";
+import type { PqSchemeName } from "../../../domain/pq/index.js";
 import {
   derivationMismatchError,
   legacyDerivationError,
@@ -16,10 +23,11 @@ export class SignerResolver {
   constructor(
     private readonly keystore: Pick<
       AccountStore,
-      "resolveAccount" | "describe" | "decryptSeed" | "decryptKey"
+      "resolveAccount" | "describe" | "decryptSeed" | "decryptKey" | "decryptPqKey"
     >,
     private readonly ledger: LedgerDevice,
     private readonly signStrategies: Record<ChainFamily, SignStrategy>,
+    private readonly pqSignStrategy: PqSignStrategy,
   ) {}
 
   // Checks public metadata only; transaction callers gate this on transactionRequiresSigner.
@@ -47,11 +55,17 @@ export class SignerResolver {
     }
   }
 
+  // Reads public metadata only; undefined for every account that is not post-quantum.
+  pqScheme(refOrLabel: string, family: ChainFamily): PqSchemeName | undefined {
+    const { source } = this.keystore.resolveAccount(refOrLabel, family).wallet;
+    return source.type === "pq" ? source.scheme : undefined;
+  }
+
   /** Preflight credentials before creating an external payment order. */
   prepare(refOrLabel: string, family: ChainFamily): void {
     this.assertCanSign(refOrLabel, family);
     const signer = this.resolve(refOrLabel, family);
-    if (signer instanceof SoftwareSigner) signer.prepare();
+    if (signer instanceof SoftwareSigner || signer instanceof PqSigner) signer.prepare();
   }
 
   resolve(refOrLabel: string, family: ChainFamily): Signer {
@@ -84,6 +98,15 @@ export class SignerResolver {
           return resolved.keyPair.privateKey;
         };
         return new SoftwareSigner(loadKey, address, this.signStrategies[family]);
+      }
+      case "pq": {
+        const { keyId, scheme } = wallet.source;
+        return new PqSigner(
+          scheme,
+          () => this.keystore.decryptPqKey(keyId, scheme),
+          address,
+          this.pqSignStrategy,
+        );
       }
       case "ledger":
         return new LedgerSigner(this.ledger, wallet.source.family, wallet.source.path, address);

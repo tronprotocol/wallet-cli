@@ -42,6 +42,8 @@ export interface SecretResolver {
   pick(inline: string | undefined, kind: SecretKind, inlineFlag: string): string;
   // Hidden TTY prompt only; otherwise raise tty_required.
   resolveSecret(kind: "mnemonic" | "privateKey"): Promise<string>;
+  // Hidden TTY prompt for a post-quantum secret key; `invalid` returns why an entry is refused.
+  resolvePqKey(invalid: (hex: string) => string | null): Promise<string>;
   // Establish or verify the password before synchronous keystore calls.
   primePassword(plan: { mode: "set" | "verify"; verify?: (pw: string) => boolean }): Promise<void>;
 }

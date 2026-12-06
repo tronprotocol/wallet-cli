@@ -23,7 +23,12 @@ import {
   assertTronSignerAuthorized,
   authorizationState,
 } from "./multisig-authorization.js";
-import { assertNotExpired, expirationOf, transactionContract } from "./transaction-artifact.js";
+import {
+  approvalCount,
+  assertNotExpired,
+  expirationOf,
+  transactionContract,
+} from "./transaction-artifact.js";
 import type { TronCheckedSigner, TronHexSigner } from "./tron-signing.js";
 
 export class TronMultisigService implements TronCheckedSigner {
@@ -166,7 +171,7 @@ export class TronMultisigService implements TronCheckedSigner {
       approved: approved.map((address) => ({ address, weight: keyWeights.get(address)! })),
       expiration,
       expired: expiration <= this.now(),
-      signatures: transaction.signature?.length ?? 0,
+      signatures: approvalCount(transaction),
     };
   }
 }

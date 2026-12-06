@@ -8,6 +8,8 @@ import { TronTransactionService } from "./transaction-service.js";
 import { parseTronTxInfo } from "../../../adapters/outbound/chain/tron/tron-responses.js";
 import { sunAmount } from "../../../domain/amounts/index.js";
 import { CommandDeadline } from "../../services/command-deadline.js";
+import { TRX_TRANSFER_BANDWIDTH_BURN_SUN } from "../../../domain/fees/tron.js";
+import { pqWitnessMaxBytes, type PqSchemeName } from "../../../domain/pq/index.js";
 
 const OWNER = "TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC";
 const RECEIVER = "TEkj3ndMVEmFLYaFrATMwMjBRZ1EAZkucT";
@@ -40,6 +42,7 @@ describe("TronTransactionService recipient resolution", () => {
     } as unknown as TronGateway;
     const pipeline = {
       assertCanSign: vi.fn(),
+      pqScheme: vi.fn(() => undefined),
       runTron: vi.fn(async (params: TronTxPipelineParams) => {
         const transaction = await params.build(OWNER);
         return {
@@ -167,6 +170,7 @@ describe("TronTransactionService TRC20 --wait", () => {
     let confirmed: unknown = "not called";
     const pipeline = {
       assertCanSign: vi.fn(),
+      pqScheme: vi.fn(() => undefined),
       runTron: vi.fn(async (params: TronTxPipelineParams) => {
         const transaction = await params.build(OWNER);
         confirmed = await params.confirm!("tx", transaction);
@@ -205,6 +209,7 @@ describe("TronTransactionService TRC20 balance pre-check", () => {
     };
     const pipeline = {
       assertCanSign: vi.fn(),
+      pqScheme: vi.fn(() => undefined),
       runTron: vi.fn(async (params: TronTxPipelineParams) => {
         const transaction = await params.build(OWNER);
         await params.estimate(transaction);
@@ -252,4 +257,53 @@ describe("TronTransactionService TRC20 balance pre-check", () => {
     await run;
     expect(gateway.buildTrc20Transfer).toHaveBeenCalledOnce();
   });
+});
+
+describe("TronTransactionService TRX transfer bandwidth estimate", () => {
+  async function estimate(scheme: PqSchemeName | undefined) {
+    const gateway = {
+      buildNativeTransfer: vi.fn(async () => ({ txID: "tx" })),
+      getBandwidthPrices: vi.fn(async () => [
+        { sinceMs: 0, sunPerUnit: 10 },
+        { sinceMs: 1, sunPerUnit: 1000 },
+      ]),
+    } as unknown as TronGateway;
+    const pipeline = {
+      assertCanSign: vi.fn(),
+      pqScheme: vi.fn(() => scheme),
+      runTron: vi.fn(async (params: TronTxPipelineParams) => {
+        const transaction = await params.build(OWNER);
+        return { stage: "plan" as const, tx: transaction, fee: await params.estimate(transaction) };
+      }),
+    } as unknown as TxPipeline;
+    const service = new TronTransactionService(
+      { get: () => gateway } as unknown as ChainGatewayProvider,
+      {} as never,
+      pipeline,
+      { resolve: () => ({ address: RECEIVER }) } as never,
+    );
+    const result = await service.send(scope(), NETWORK, {
+      to: RECEIVER,
+      rawAmount: "1",
+      feeLimit: sunAmount("1"),
+      dryRun: true,
+    });
+    return { fee: (result as { fee: { bandwidthBurnSunIfNoFreeze?: number } }).fee, gateway };
+  }
+
+  it("keeps the fixed estimate and reads no price for an ECDSA account", async () => {
+    const { fee, gateway } = await estimate(undefined);
+    expect(fee.bandwidthBurnSunIfNoFreeze).toBe(TRX_TRANSFER_BANDWIDTH_BURN_SUN);
+    expect(gateway.getBandwidthPrices).not.toHaveBeenCalled();
+  });
+
+  it.each(["FN_DSA_512", "ML_DSA_44"] as const)(
+    "adds the largest %s witness at the current bandwidth price",
+    async (scheme) => {
+      const { fee } = await estimate(scheme);
+      expect(fee.bandwidthBurnSunIfNoFreeze).toBe(
+        TRX_TRANSFER_BANDWIDTH_BURN_SUN + pqWitnessMaxBytes(scheme) * 1000,
+      );
+    },
+  );
 });

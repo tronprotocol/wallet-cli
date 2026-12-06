@@ -125,6 +125,20 @@ export class SecretResolver implements ISecretResolver {
     throw new UsageError("tty_required", `${kind} entry is interactive; run in a terminal`);
   }
 
+  async resolvePqKey(invalid: (hex: string) => string | null): Promise<string> {
+    if (!this.prompter?.isTTY()) {
+      throw new UsageError(
+        "tty_required",
+        "post-quantum key entry is interactive; run in a terminal",
+      );
+    }
+    const v = await this.prompter.hidden({
+      label: "Paste post-quantum secret key hex (hidden)",
+      validate: (s) => invalid(s.trim()),
+    });
+    return v.trim();
+  }
+
   async primePassword(plan: {
     mode: "set" | "verify";
     verify?: (pw: string) => boolean;

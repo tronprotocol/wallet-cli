@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SignerResolver } from "./index.js";
 import { tronSignStrategy } from "../../../adapters/outbound/chain/tron/signing-strategy.js";
+import { tronPqSignStrategy } from "../../../adapters/outbound/chain/tron/pq-signing-strategy.js";
 import { Keystore } from "../../../adapters/outbound/keystore/index.js";
 import { AtomicFileStore } from "../../../adapters/outbound/persistence/fs/index.js";
 import type { Ledger } from "../../../adapters/outbound/ledger/index.js";
@@ -58,10 +59,15 @@ describe("SignerResolver — watch accounts", () => {
   let resolver: SignerResolver;
   beforeEach(() => {
     ks = freshKeystore();
-    resolver = new SignerResolver(ks, {} as unknown as Ledger, {
-      tron: tronSignStrategy,
-      evm: null as never,
-    });
+    resolver = new SignerResolver(
+      ks,
+      {} as unknown as Ledger,
+      {
+        tron: tronSignStrategy,
+        evm: null as never,
+      },
+      tronPqSignStrategy,
+    );
   });
 
   it("refuses to sign for a watch-only account (watch_only_no_signer)", () => {
@@ -153,19 +159,29 @@ describe("SignerResolver — watch accounts", () => {
 describe("SignerResolver — resolving an address shared by two accounts", () => {
   it("picks either of two accounts sharing the address on the family being signed for", () => {
     const dupKs = keystoreWithDuplicateEvmAddress();
-    const resolver = new SignerResolver(dupKs, {} as unknown as Ledger, {
-      tron: tronSignStrategy,
-      evm: tronSignStrategy,
-    });
+    const resolver = new SignerResolver(
+      dupKs,
+      {} as unknown as Ledger,
+      {
+        tron: tronSignStrategy,
+        evm: tronSignStrategy,
+      },
+      tronPqSignStrategy,
+    );
     expect(() => resolver.assertCanSign(EVM_ADDR, "evm")).not.toThrow();
   });
 
   it("refuses an evm address when signing on tron, before any ambiguity check", () => {
     const dupKs = keystoreWithDuplicateEvmAddress();
-    const resolver = new SignerResolver(dupKs, {} as unknown as Ledger, {
-      tron: tronSignStrategy,
-      evm: tronSignStrategy,
-    });
+    const resolver = new SignerResolver(
+      dupKs,
+      {} as unknown as Ledger,
+      {
+        tron: tronSignStrategy,
+        evm: tronSignStrategy,
+      },
+      tronPqSignStrategy,
+    );
     let code: string | undefined;
     try {
       resolver.assertCanSign(EVM_ADDR, "tron");
@@ -185,10 +201,15 @@ it("prepares software key access without producing a signature", () => {
   }).accountId;
   const decrypt = vi.spyOn(ks, "decryptSeed");
   const sign = vi.fn();
-  const resolver = new SignerResolver(ks, {} as never, {
-    tron: { ...tronSignStrategy, sign },
-    evm: null as never,
-  });
+  const resolver = new SignerResolver(
+    ks,
+    {} as never,
+    {
+      tron: { ...tronSignStrategy, sign },
+      evm: null as never,
+    },
+    tronPqSignStrategy,
+  );
   resolver.prepare(ref, "tron");
   expect(decrypt).toHaveBeenCalledOnce();
   expect(sign).not.toHaveBeenCalled();

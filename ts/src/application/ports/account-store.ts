@@ -1,5 +1,6 @@
 import type { AccountDescriptor, AccountRef, Bytes, Wallet } from "../../domain/types/index.js";
 import type { ChainFamily } from "../../domain/family/index.js";
+import type { PqKeyPair, PqSchemeName } from "../../domain/pq/index.js";
 
 export interface AccountStore {
   activeAccount(): AccountRef | null;
@@ -12,4 +13,5 @@ export interface AccountStore {
   verifyPassword(password: string): boolean;
   decryptSeed(vaultId: string): Bytes;
   decryptKey(keyId: string): Bytes;
+  decryptPqKey(keyId: string, scheme: PqSchemeName): PqKeyPair;
 }

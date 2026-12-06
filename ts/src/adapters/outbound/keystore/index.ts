@@ -39,6 +39,13 @@ import {
 } from "../../../domain/wallet/transitions.js";
 import { parseWalletsFile } from "../../../domain/wallet/wallets-file.js";
 import { assertPasswordPolicy } from "../../../domain/wallet/password-policy.js";
+import {
+  pqAddress,
+  pqKeyPairFromPersisted,
+  pqPersistedKey,
+  type PqKeyPair,
+  type PqSchemeName,
+} from "../../../domain/pq/index.js";
 import { AtomicFileStore } from "../persistence/fs/index.js";
 import {
   errorMessage,
@@ -171,6 +178,38 @@ export class Keystore {
           source.type === "seed" ? "bip39-seed" : "raw-privkey",
         ),
       );
+      this.#write(file);
+      return { accountId: result.accountId, created: true };
+    });
+  }
+
+  // Stores the key in the Java CLI's persisted layout, so a backup restores in either CLI.
+  importPq(p: { key: PqKeyPair; label?: string }): MutationResult {
+    return this.#locked(() => {
+      const file = this.#read();
+      const password = this.getPassword();
+      const source: Source = {
+        type: "pq",
+        scheme: p.key.scheme,
+        keyId: this.#freshId("key", file),
+        family: "tron",
+        address: pqAddress(p.key.scheme, p.key.publicKey),
+      };
+      const result = registerWallet(file, { id: this.#freshId("wlt", file), source }, p.label);
+      if (!result.created) {
+        this.#write(file);
+        return { accountId: result.accountId, created: false };
+      }
+      this.#assertPassword({ createIfAbsent: true });
+      const plaintext = pqPersistedKey(p.key);
+      try {
+        this.#writeBlob(
+          "keys",
+          CryptoEnvelope.encrypt(plaintext, password, source.keyId, "pq-privkey"),
+        );
+      } finally {
+        plaintext.fill(0);
+      }
       this.#write(file);
       return { accountId: result.accountId, created: true };
     });
@@ -383,6 +422,7 @@ export class Keystore {
     const family = sourceFamily(s);
     if (family) d.family = family;
     if (s.type === "ledger") d.path = s.path;
+    if (s.type === "pq") d.scheme = s.scheme;
     if (s.type === "seed") {
       d.seedId = w.id;
     }
@@ -450,7 +490,7 @@ export class Keystore {
       const labels: string[] = [];
       for (const w of file.wallets) {
         const s = w.source;
-        if (s.type !== "seed" && s.type !== "privateKey") continue;
+        if (s.type !== "seed" && s.type !== "privateKey" && s.type !== "pq") continue;
         const dir = s.type === "seed" ? ("vaults" as const) : ("keys" as const);
         const id = s.type === "seed" ? s.vaultId : s.keyId;
         const path = this.#blobPath(dir, id);
@@ -505,9 +545,24 @@ export class Keystore {
     return this.#decryptSeedFromVault(vaultId);
   }
   decryptKey(keyId: string): Bytes {
+    return this.#decryptKeyBlob(keyId, "raw-privkey");
+  }
+  decryptPqKey(keyId: string, scheme: PqSchemeName): PqKeyPair {
+    const persisted = this.#decryptKeyBlob(keyId, "pq-privkey");
+    try {
+      return pqKeyPairFromPersisted(scheme, persisted);
+    } finally {
+      persisted.fill(0);
+    }
+  }
+  // ECDSA and PQ keys share the keys directory; a pq-privkey blob is never read as the other kind.
+  #decryptKeyBlob(keyId: string, type: "raw-privkey" | "pq-privkey"): Bytes {
     this.#recovered();
     const blob = this.store.readJson<KeystoreBlob>(this.#blobPath("keys", keyId));
     if (!blob) throw new WalletError("invalid_value", `missing key ${keyId}`);
+    if ((blob.type === "pq-privkey") !== (type === "pq-privkey")) {
+      throw new WalletError("invalid_value", `key ${keyId} is a ${blob.type} blob, not ${type}`);
+    }
     this.#assertPassword({ createIfAbsent: false });
     const pw = this.getPassword();
     return CryptoEnvelope.decrypt(blob, pw); // MAC mismatch → auth_failed
@@ -569,7 +624,7 @@ export class Keystore {
     const path =
       source.type === "seed"
         ? this.#blobPath("vaults", source.vaultId)
-        : source.type === "privateKey"
+        : source.type === "privateKey" || source.type === "pq"
           ? this.#blobPath("keys", source.keyId)
           : undefined;
     if (path === undefined) return { secretRemoved: false };

@@ -12,6 +12,7 @@ import type {
 } from "../../../domain/types/index.js";
 import type { TransactionScope } from "../../contracts/execution-scope.js";
 import { SignerResolver } from "../signer/index.js";
+import type { PqSchemeName } from "../../../domain/pq/index.js";
 import { errorMessage, inputRef, UsageError } from "../../../domain/errors/index.js";
 import { OWNER_PERMISSION_ID } from "../../../domain/tron/permission/index.js";
 import type { SignOrigin, SigningService } from "../signing/signing-service.js";
@@ -93,6 +94,10 @@ export class TxPipeline {
     opts?: { requireSoftware?: boolean },
   ): void {
     this.signers.assertCanSign(account, family, opts);
+  }
+
+  pqScheme(account: AccountRef, family: ChainFamily): PqSchemeName | undefined {
+    return this.signers.pqScheme(account, family);
   }
 
   async signOnly(p: {
