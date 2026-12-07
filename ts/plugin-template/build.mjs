@@ -26,6 +26,10 @@ await build({
   // wallet-cli answers these imports with its own objects at run time.
   external: ["domain", "application", "cli", "http"].map((e) => `@tron-walletcli/plugin-sdk/${e}`),
   plugins: [noTestingEntry],
+  // CommonJS dependencies call require() for Node built-ins, which an ES module lacks.
+  banner: {
+    js: 'import { createRequire as __pluginRequire } from "node:module"; const require = __pluginRequire(import.meta.url);',
+  },
 });
 // The installed SDK's stamp, never one npx would fetch from the registry.
 const stamp = "node_modules/@tron-walletcli/plugin-sdk/bin/stamp.mjs";
