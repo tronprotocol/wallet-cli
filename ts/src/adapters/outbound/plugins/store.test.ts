@@ -519,8 +519,8 @@ describe("publication on win32", () => {
     const flushed = await recordFlushes();
     store().update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
     expect(flushed.map((p) => p.replace(/[0-9a-f]{12}/, "<id>"))).toEqual([
-      "plugins/demo/versions/1.0.0-<id>/index.mjs",
-      "plugins/demo/active.json.tmp",
+      join("plugins", "demo", "versions", "1.0.0-<id>", "index.mjs"),
+      join("plugins", "demo", "active.json.tmp"),
     ]);
   });
 

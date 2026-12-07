@@ -3,7 +3,12 @@ import type {
   ChainFamily,
   NetworkDescriptor,
 } from "../../../domain/types/index.js";
-import type { SignedTxOf, TypedDataSignature, UnsignedTx } from "../../../domain/types/index.js";
+import type {
+  EvmUnsignedTx,
+  SignedTxOf,
+  TypedDataSignature,
+  UnsignedTx,
+} from "../../../domain/types/index.js";
 import { UsageError } from "../../../domain/errors/index.js";
 import { normalizeTypedData } from "../../../domain/typed-data/index.js";
 import { assertSigningAllowed } from "../broadcast-guard.js";
@@ -59,7 +64,7 @@ export class PluginSigning {
     assertSigningAllowed();
     // Every later step reads this copy, so a plugin that changes its object while the node check is
     // awaited cannot get a body signed that was not checked.
-    const snapshot = payloadSnapshot(request.payload);
+    const snapshot = payloadSnapshot(request.payload, request.family);
     if (request.family !== request.network.family) {
       throw new UsageError(
         "family_mismatch",
@@ -88,8 +93,40 @@ export class PluginSigning {
   }
 }
 
-function payloadSnapshot<P>(payload: P): P {
+const EVM_TX_FIELDS = [
+  "type",
+  "to",
+  "data",
+  "value",
+  "nonce",
+  "gasLimit",
+  "gasPrice",
+  "maxPriorityFeePerGas",
+  "maxFeePerGas",
+  "chainId",
+  "accessList",
+  "sig",
+] as const satisfies readonly (keyof EvmUnsignedTx)[];
+
+// An ethers Transaction holds its fields behind getters, which structuredClone does not copy.
+function evmTxFields(tx: EvmUnsignedTx): EvmUnsignedTx {
+  const fields: Record<string, unknown> = {};
+  for (const field of EVM_TX_FIELDS) {
+    const value = tx[field];
+    if (value !== undefined) fields[field] = value;
+  }
+  return fields as EvmUnsignedTx;
+}
+
+function payloadSnapshot<P extends TransactionPayload | MessagePayload | TypedDataSignPayload>(
+  payload: P,
+  family: ChainFamily,
+): P {
   try {
+    if (family === "evm" && payload.kind === "transaction") {
+      const transaction = evmTxFields(payload.transaction as EvmUnsignedTx);
+      return structuredClone({ kind: "transaction", transaction }) as P;
+    }
     return structuredClone(payload);
   } catch {
     throw new UsageError("invalid_value", "a sign request payload must hold only plain data");

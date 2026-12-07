@@ -3,11 +3,12 @@ import { PluginSigning } from "./plugin-signing.js";
 import { barBroadcasts } from "../broadcast-guard.js";
 import type { TransactionScope } from "../../contracts/execution-scope.js";
 import type { NetworkDescriptor, TypedDataPayload } from "../../../domain/types/index.js";
-import { TypedDataEncoder } from "ethers";
+import { Transaction, TypedDataEncoder } from "ethers";
 import { evmSignStrategy } from "../../../adapters/outbound/chain/evm/signing-strategy.js";
 import { tronSignStrategy } from "../../../adapters/outbound/chain/tron/signing-strategy.js";
 import { SigningService } from "../signing/signing-service.js";
 import { CommandDeadline } from "../command-deadline.js";
+import { evmTransactionChainId } from "../../../adapters/outbound/chain/evm/evm.js";
 
 const NETWORK = { id: "tron:1", family: "tron", chainId: "1" } as NetworkDescriptor;
 const EVM_NETWORK = { id: "eip155:1", family: "evm", chainId: "1" } as NetworkDescriptor;
@@ -218,6 +219,48 @@ describe("PluginSigning", () => {
     await pending;
 
     expect(received?.types).toEqual(MAIL_TYPES);
+  });
+
+  it("signs the fields of an ethers Transaction instance after checking its chain id", async () => {
+    const transaction = Transaction.from({
+      type: 2,
+      chainId: 1,
+      to: "0x0000000000000000000000000000000000000001",
+      value: 7n,
+      data: "0x1234",
+      nonce: 3,
+      gasLimit: 21_000n,
+      maxFeePerGas: 2n,
+      maxPriorityFeePerGas: 1n,
+    });
+    const sign = vi.fn(async () => ({ raw: "0x", hash: "0x" }));
+    const signers = {
+      assertCanSign: vi.fn(),
+      resolve: vi.fn(() => ({ kind: "software", address: "0x1", sign })),
+    };
+    const gateway = { transactionChainId: evmTransactionChainId };
+    const plugin = new PluginSigning(
+      signers as never,
+      new SigningService({ get: () => gateway } as never),
+    );
+
+    await plugin.sign({ ...scope, deadline: new CommandDeadline(5_000) } as TransactionScope, {
+      network: EVM_NETWORK,
+      family: "evm",
+      payload: { kind: "transaction", transaction },
+    });
+
+    expect(sign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chainId: 1n,
+        to: "0x0000000000000000000000000000000000000001",
+        value: 7n,
+        data: "0x1234",
+        nonce: 3,
+        gasLimit: 21_000n,
+      }),
+      expect.anything(),
+    );
   });
 
   it("refuses a payload that is not plain data as invalid_value", async () => {

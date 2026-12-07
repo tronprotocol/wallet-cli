@@ -19,6 +19,7 @@ import { localTxId as txIdOf } from "../broadcast-identity.js";
 import type { Broadcaster } from "../../ports/chain/broadcaster.js";
 import { waitsForConfirmation, type TransactionExecutionMode } from "../transaction-mode.js";
 import { submitAndStage } from "../submit-and-stage.js";
+import { assertSigningAllowed } from "../broadcast-guard.js";
 
 export interface SignerAuthorization {
   // Sign-only may collect a partial signature; enforce the threshold only before broadcast.
@@ -165,6 +166,8 @@ export class TxPipeline {
     deadline.assertActive();
     if (mode === "dry-run") return { stage: "plan", tx, fee };
     if (mode === "build-only") return { stage: "built", tx, hex: p.artifact(tx), fee };
+    // A plugin may pass an inner sign-only or broadcast mode under an outer --dry-run or --build-only.
+    assertSigningAllowed();
 
     this.signers.assertCanSign(p.account, p.net.family, p.signerOptions);
     const signer = this.signers.resolve(p.account, p.net.family);

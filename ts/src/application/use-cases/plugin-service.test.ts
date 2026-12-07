@@ -269,6 +269,25 @@ describe("PluginService registry rule", () => {
     });
     expect(source.fromRegistry).not.toHaveBeenCalled();
   });
+
+  it("keeps a plugin pinned to an exact version unchanged whatever its recorded registry", async () => {
+    const { service, source } = setup({ p: () => pkg() });
+    vi.mocked(source.fromRegistry).mockImplementationOnce(async (_registry, spec) => ({
+      ...pkg(),
+      source: {
+        type: "registry",
+        spec: formatRegistrySpec(spec),
+        registry: "http://10.0.0.5:4873",
+      },
+    }));
+    await service.install("p@1.0.0", R, DEADLINE);
+    vi.mocked(source.fromRegistry).mockClear();
+
+    expect(await service.update("demo", DEADLINE)).toEqual([
+      { name: "demo", status: "unchanged", version: "1.0.0" },
+    ]);
+    expect(source.fromRegistry).not.toHaveBeenCalled();
+  });
 });
 
 describe("PluginService.update and uninstall", () => {

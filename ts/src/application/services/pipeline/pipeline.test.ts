@@ -18,6 +18,7 @@ import {
   type UserMessage,
 } from "../../../domain/errors/index.js";
 import { SigningService } from "../signing/signing-service.js";
+import { barBroadcasts } from "../broadcast-guard.js";
 
 function scope(over: Partial<TransactionScope> = {}): TransactionScope {
   return {
@@ -213,6 +214,49 @@ describe("TxPipeline build-only", () => {
     });
     expect(resolve).not.toHaveBeenCalled();
     expect(assertCanSign).not.toHaveBeenCalled();
+  });
+});
+
+describe("TxPipeline under an outer --dry-run or --build-only", () => {
+  it.each(["sign-only", "broadcast"] as const)(
+    "refuses an inner %s before it resolves or uses a signer",
+    async (mode) => {
+      const signer: Signer = {
+        kind: "software",
+        address: "TSender",
+        sign: vi.fn(async (tx) => tx),
+        signMessage: async () => "",
+        signTypedData: async () => ({ signature: "", digest: "", primaryType: "" }),
+      };
+      const signers = {
+        assertCanSign: vi.fn(),
+        resolve: vi.fn(() => signer),
+      } as unknown as SignerResolver;
+      const pipeline = new TxPipeline(signers, new SigningService({} as never));
+
+      await expect(
+        barBroadcasts("demo pay --dry-run", () => pipeline.runTron(params(signer, { mode }))),
+      ).rejects.toMatchObject({ code: "dry_run_violation" });
+      expect(signers.resolve).not.toHaveBeenCalled();
+      expect(signer.sign).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the inner dry-run and build-only results", async () => {
+    const pipeline = new TxPipeline(
+      { assertCanSign: vi.fn(), resolve: vi.fn() } as unknown as SignerResolver,
+      new SigningService({} as never),
+    );
+    await expect(
+      barBroadcasts("demo pay --dry-run", () =>
+        pipeline.runTron(params({} as Signer, { mode: "dry-run" })),
+      ),
+    ).resolves.toMatchObject({ stage: "plan" });
+    await expect(
+      barBroadcasts("demo pay --build-only", () =>
+        pipeline.runTron(params({} as Signer, { mode: "build-only" })),
+      ),
+    ).resolves.toMatchObject({ stage: "built", hex: "hex" });
   });
 });
 

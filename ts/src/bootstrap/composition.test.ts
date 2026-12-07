@@ -136,21 +136,24 @@ describe("a config.yaml error that names a network an alias resolves", () => {
 });
 
 describe("a masked bootstrap error keeps its stable envelope fields", () => {
-  it("keeps insecure_config when a stored credential is the word config", async () => {
-    const root = home("probeKey: config\n");
-    chmodSync(join(root, "config.yaml"), 0o644);
-    const json = await run(root, ["config", "-o", "json"]);
-    expect(json.code).toBe(2);
-    expect(JSON.parse(json.out)).toMatchObject({
-      schema: "wallet-cli.result.v1",
-      success: false,
-      command: "",
-      error: { code: "insecure_config" },
-    });
-    const text = await run(root, ["config", "-o", "text"]);
-    expect(text.code).toBe(2);
-    expect(text.err).toContain("[insecure_config]");
-  });
+  it.runIf(process.platform !== "win32")(
+    "keeps insecure_config when a stored credential is the word config",
+    async () => {
+      const root = home("probeKey: config\n");
+      chmodSync(join(root, "config.yaml"), 0o644);
+      const json = await run(root, ["config", "-o", "json"]);
+      expect(json.code).toBe(2);
+      expect(JSON.parse(json.out)).toMatchObject({
+        schema: "wallet-cli.result.v1",
+        success: false,
+        command: "",
+        error: { code: "insecure_config" },
+      });
+      const text = await run(root, ["config", "-o", "text"]);
+      expect(text.code).toBe(2);
+      expect(text.err).toContain("[insecure_config]");
+    },
+  );
 });
 
 describe("plugin uninstall", () => {

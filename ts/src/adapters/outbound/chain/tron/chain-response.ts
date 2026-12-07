@@ -215,8 +215,8 @@ export function broadcastResult(response: unknown, sentTxId: string | undefined)
     throw new ChainError(
       known?.code ?? "transaction_rejected",
       known?.message
-        ? `${known.message}: ${redactErrorMessage(reason)}`
-        : `TRON broadcast rejected: ${redactErrorMessage(reason)}`,
+        ? errorMessage`${known.message}: ${redactErrorMessage(reason)}`
+        : errorMessage`TRON broadcast rejected: ${redactErrorMessage(reason)}`,
       { nodeCode, nodeMessage: redactErrorMessage(reason) },
     );
   }

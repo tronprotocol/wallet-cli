@@ -61,7 +61,7 @@ export function pending(): string {
   return "⏳";
 }
 export function warn(): string {
-  return "⚠️";
+  return "⚠";
 }
 export function unknown(): string {
   return "❓";

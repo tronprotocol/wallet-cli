@@ -281,6 +281,8 @@ describe("createOutputFormatter (text)", () => {
     expect(text).toContain("/tmp/main-backup.json");
     expect(text).not.toContain("test test");
     expect(text).not.toContain("000000");
+    expect(text).toContain("⚠");
+    expect(text).not.toContain("<U+");
   });
 });
 
