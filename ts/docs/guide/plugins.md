@@ -78,7 +78,7 @@ A plugin that calls a service with an API key declares the key. Once the plugin 
 printf '%s\n' "$EXAMPLE_KEY" | wallet-cli config exampleApiKey --api-key-stdin
 ```
 
-The value is never accepted on the command line or from an environment variable, it is masked in every output of the plugin's commands and in every core output except the artifacts listed in [`config`](../commands/config.md), and `config.yaml` must keep mode `0600`. Plugins that use the same service may declare the same key; they share its value. See [`config`](../commands/config.md).
+The value is never accepted on the command line or from an environment variable, it is masked in every output of the plugin's commands, the text its formatter returns included, and in every core output except the artifacts listed in [`config`](../commands/config.md), and `config.yaml` must keep mode `0600`. Plugins that use the same service may declare the same key; they share its value. See [`config`](../commands/config.md).
 
 ## Update
 

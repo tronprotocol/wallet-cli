@@ -168,8 +168,8 @@ export function register(host: Host): void {
 - Several plugins may declare the same key; they then read the same value.
 - wallet-cli owns the handling: once the plugin is installed, the user sets the value with
   `printf '%s\n' "$KEY" | wallet-cli config helloApiKey --api-key-stdin`, never on the command line or
-  from an environment variable; it is masked inside every string wallet-cli writes, including everything
-  your commands return and log through the host (the core's own exception, for artifacts that core
+  from an environment variable; it is masked in everything wallet-cli writes, including what your
+  commands return, the text your `formatText` returns, and what they log through the host (the core's own exception, for artifacts that core
   commands write, is listed in the `config` command reference); and a `config.yaml` that holds it must have mode `0600`. Writing it to
   the process streams yourself bypasses the masking.
 
