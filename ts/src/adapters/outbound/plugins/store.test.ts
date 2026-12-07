@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   existsSync,
   mkdirSync,
@@ -20,7 +20,13 @@ import { runBounded } from "../../../../test/plugins/run-bounded.js";
 import { join } from "node:path";
 import type { PluginPublication, StoredPlugin } from "../../../application/ports/plugin-store.js";
 import { AtomicFileStore } from "../persistence/fs/index.js";
-import { FilePluginStore, type StoreFileOps } from "./store.js";
+import { FilePluginStore, fsyncPath, type StoreFileOps } from "./store.js";
+
+// Pass-through spies, so a test can see how the store opens what it flushes.
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return { ...fs, openSync: vi.fn(fs.openSync), fsyncSync: vi.fn(fs.fsyncSync) };
+});
 
 let home: string;
 beforeEach(() => {
@@ -457,4 +463,27 @@ describe("FilePluginStore", () => {
       ]);
     },
   );
+});
+
+describe("fsyncPath", () => {
+  it.each(["win32", "linux", "darwin"] as const)(
+    "flushes a file through a writable handle on %s",
+    (platform) => {
+      const file = join(home, "f");
+      writeFileSync(file, "x");
+      vi.mocked(openSync).mockClear();
+      vi.mocked(fsyncSync).mockClear();
+      fsyncPath(file, platform);
+      expect(vi.mocked(openSync).mock.calls).toEqual([[file, "r+"]]);
+      expect(fsyncSync).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("skips a directory only on win32", () => {
+    vi.mocked(openSync).mockClear();
+    fsyncPath(home, "win32");
+    expect(openSync).not.toHaveBeenCalled();
+    fsyncPath(home, "linux");
+    expect(vi.mocked(openSync).mock.calls).toEqual([[home, "r"]]);
+  });
 });

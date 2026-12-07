@@ -11,6 +11,7 @@ import {
   readSync,
   renameSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -68,17 +69,21 @@ export interface StoreFileOps {
   unlink(path: string): void;
 }
 
+// Windows flushes a file only through a handle opened for writing, and cannot flush a directory.
+export function fsyncPath(path: string, platform: NodeJS.Platform = process.platform): void {
+  const directory = statSync(path).isDirectory();
+  if (directory && platform === "win32") return;
+  const fd = openSync(path, directory ? "r" : "r+");
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 const NODE_FILE_OPS: StoreFileOps = {
   open: (path, flags) => openSync(path, flags),
-  fsync: (path) => {
-    if (process.platform === "win32") return;
-    const fd = openSync(path, "r");
-    try {
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-  },
+  fsync: (path) => fsyncPath(path),
   rename: renameSync,
   unlink: unlinkSync,
 };
