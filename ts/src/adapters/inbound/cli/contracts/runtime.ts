@@ -7,7 +7,8 @@ export type DiagnosticLevel = "info" | "debug" | "warn";
 export type FrameFormat = "json" | "text";
 
 export interface StreamManager {
-  result(text: string, format?: FrameFormat): void;
+  // `artifacts` are values the user asked for, written as they are (see CredentialMask).
+  result(text: string, format?: FrameFormat, artifacts?: readonly string[]): void;
   diagnostic(level: DiagnosticLevel, msg: WarningItem): void;
   // Always writes to stderr.
   errorLine(msg: string): void;

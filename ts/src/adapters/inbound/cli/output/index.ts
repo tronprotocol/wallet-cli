@@ -201,6 +201,26 @@ function singleLineStrings(value: unknown): unknown {
   );
 }
 
+// Result fields that hold an artifact the user asked for on stdout: transaction hex from
+// --build-only, --sign-only, tx sign and tx multisig; a signed transaction object from tx sign;
+// signatures and the typed-data digest; a private key from address generate --print-secret.
+const ARTIFACT_FIELDS = ["hex", "signed", "signature", "digest", "privateKey"] as const;
+
+// The strings of a result's artifact fields, which credential masking leaves as they are.
+export function artifactStrings(data: unknown): string[] {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return [];
+  const strings = (value: unknown): string[] =>
+    typeof value === "string"
+      ? [value]
+      : Array.isArray(value)
+        ? value.flatMap(strings)
+        : value !== null && typeof value === "object"
+          ? Object.values(value).flatMap(strings)
+          : [];
+  const record = data as Record<string, unknown>;
+  return ARTIFACT_FIELDS.flatMap((field) => strings(record[field])).filter((s) => s !== "");
+}
+
 function artifactHex(data: unknown): string | undefined {
   if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
   const { mode, hex } = data as Record<string, unknown>;

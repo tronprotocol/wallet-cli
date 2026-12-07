@@ -24,7 +24,7 @@ import { CapabilityRegistry } from "../../../../application/services/capability/
 import { barBroadcasts } from "../../../../application/services/broadcast-guard.js";
 import { buildExecutionContext, type RuntimeDeps } from "../context/index.js";
 import { TargetResolver } from "../../../../application/services/target/index.js";
-import { OutputFormatter } from "../output/index.js";
+import { artifactStrings, OutputFormatter } from "../output/index.js";
 import {
   applyCommands,
   camelToKebab,
@@ -259,6 +259,7 @@ async function executeChainCommand(
   streams.result(
     formatter.success(id, net, data, spec.formatText, activeAccountLabel(spec, ctx, deps)),
     formatter.format,
+    artifactStrings(data),
   );
 }
 
@@ -319,6 +320,7 @@ async function executeCommand(
   streams.result(
     formatter.success(resultId, net, data, cmd.formatText, activeAccountLabel(cmd, ctx, deps)),
     formatter.format,
+    artifactStrings(data),
   );
 }
 

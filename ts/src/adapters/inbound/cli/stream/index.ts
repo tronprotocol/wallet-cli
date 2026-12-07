@@ -15,7 +15,7 @@ export class StreamManager implements IStreamManager {
   #resultWritten = false;
   #stdinRead = false;
   #warnings: WarningItem[] = [];
-  readonly #out: (s: string, format?: FrameFormat) => void;
+  readonly #out: (s: string, format?: FrameFormat, kept?: readonly string[]) => void;
   readonly #err: (s: string, format?: FrameFormat) => void;
 
   constructor(
@@ -27,16 +27,17 @@ export class StreamManager implements IStreamManager {
     credentials: readonly string[] = [],
   ) {
     const mask = new CredentialMask(credentials);
-    this.#out = (s, format = "text") => out(format === "json" ? mask.json(s) : mask.text(s));
+    this.#out = (s, format = "text", kept = []) =>
+      out(format === "json" ? mask.json(s, kept) : mask.text(s, kept));
     this.#err = (s, format = "text") => err(format === "json" ? mask.json(s) : mask.text(s));
   }
 
-  result(text: string, format: FrameFormat = "text"): void {
+  result(text: string, format: FrameFormat = "text", artifacts: readonly string[] = []): void {
     if (this.#resultWritten) {
       throw new ExecutionError("internal_error", "result emitted more than once");
     }
     this.#resultWritten = true;
-    this.#out(text.endsWith("\n") ? text : text + "\n", format);
+    this.#out(text.endsWith("\n") ? text : text + "\n", format, artifacts);
   }
 
   diagnostic(level: DiagnosticLevel, msg: WarningItem): void {

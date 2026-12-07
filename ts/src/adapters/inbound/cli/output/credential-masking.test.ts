@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { z } from "zod";
-import { createOutputFormatter } from "./index.js";
+import { artifactStrings, createOutputFormatter } from "./index.js";
 import { CredentialMask } from "./mask.js";
 import { EvmRpcClient } from "../../../outbound/chain/evm/evm.js";
 import { FetchHttpTransport, networkHttpConfig } from "../../../outbound/http/index.js";
@@ -233,11 +233,14 @@ describe("a masked JSON frame stays valid JSON", () => {
   });
 
   it.each(["90000", "true", "false", "null", "-1.5e3"])(
-    "turns a %s token equal to a credential into the masked string",
+    "keeps a %s token equal to a credential, so no field changes its type",
     (credential) => {
-      const frame = `{"a":${credential},"b":[${credential}, 7]}`;
+      const frame = `{"a":${credential},"b":[${credential}, 7],"s":"x${credential}x"}`;
       const masked = json([credential], frame);
-      expect(JSON.parse(masked)).toEqual({ a: "********", b: ["********", 7] });
+      expect(JSON.parse(masked)).toEqual({
+        ...(JSON.parse(frame) as object),
+        s: "x********x",
+      });
     },
   );
 
@@ -324,12 +327,12 @@ describe("a numeric credential in real commands", () => {
   }
 
   it.each([[["config", "timeoutMs", "-o", "json"]], [["--json-schema"]]])(
-    "keeps %j output valid JSON without the value",
+    "keeps %j output valid JSON without the value in any string",
     async (args) => {
       const { code, out } = await run(args);
       expect(code).toBe(0);
       expect(() => JSON.parse(out) as unknown).not.toThrow();
-      expect(out).not.toContain("90000");
+      expect(out).not.toMatch(/"[^"]*90000[^"]*"/);
     },
   );
 });
@@ -372,5 +375,55 @@ describe("the last-resort report after the runtime is composed", () => {
       if (previous === undefined) delete process.env.WALLET_CLI_HOME;
       else process.env.WALLET_CLI_HOME = previous;
     }
+  });
+});
+
+describe("masking keeps the envelope's types and the artifacts the user asked for", () => {
+  it("keeps success true when a credential is true", () => {
+    const { sm, out } = streams("json", ["true"]);
+    const frame = createOutputFormatter("json", sm, 0).success("config", undefined, {
+      note: "true story",
+    });
+    sm.result(frame, "json");
+    const envelope = JSON.parse(out.join("")) as { success: unknown; data: { note: string } };
+    expect(envelope.success).toBe(true);
+    expect(envelope.data.note).toBe("******** story");
+  });
+
+  // A short credential that occurs inside transaction hex and a signature by chance.
+  const SHORT = "beef";
+  const result = {
+    mode: "sign-only",
+    hex: "0a02beef2208deadbeef",
+    signature: "0xbeefbeef",
+    signed: { txID: "beef01", signature: ["beef02"] },
+    digest: "0xbeef03",
+    note: "beef stew",
+  };
+
+  it("writes artifact fields byte for byte in JSON, and masks the other strings", () => {
+    const { sm, out } = streams("json", [SHORT]);
+    const f = createOutputFormatter("json", sm, 0);
+    sm.result(f.success("tx.sign", undefined, result), "json", artifactStrings(result));
+    const data = (JSON.parse(out.join("")) as { data: typeof result }).data;
+    expect(data).toEqual({ ...result, note: "******** stew" });
+  });
+
+  it("writes the bare hex of a redirected --sign-only result unchanged", () => {
+    const { sm, out } = streams("text", [SHORT]);
+    const f = createOutputFormatter("text", sm, 0);
+    sm.result(f.success("tx.send", undefined, result), "text", artifactStrings(result));
+    expect(out.join("")).toBe(`${result.hex}\n`);
+  });
+
+  it("names the artifact fields of a result", () => {
+    expect(artifactStrings(result)).toEqual([
+      "0a02beef2208deadbeef",
+      "beef01",
+      "beef02",
+      "0xbeefbeef",
+      "0xbeef03",
+    ]);
+    expect(artifactStrings({ address: "T1", tron: "T1" })).toEqual([]);
   });
 });
