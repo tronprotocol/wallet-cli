@@ -7,9 +7,16 @@ import { rawDataHexOf } from "./transaction-codec.js";
 
 const UNSUPPORTED_CONTRACT_TYPE = /^Unsupported transaction type/i;
 
+interface TronRawProto {
+  getContractList(): { getType(): number }[];
+  getRefBlockBytes_asU8(): Uint8Array;
+  getRefBlockHash_asU8(): Uint8Array;
+  getTimestamp(): number;
+}
+
 interface TronProto {
   Transaction: {
-    raw: { deserializeBinary(bytes: Uint8Array): { getContractList(): { getType(): number }[] } };
+    raw: { deserializeBinary(bytes: Uint8Array): TronRawProto };
     Contract: { ContractType: Record<string, number> };
   };
 }
@@ -25,8 +32,7 @@ function contractTypeByName(proto: TronProto): Map<string, number> {
   return contractTypeMap;
 }
 
-// The outer envelope remains decodable even when a contract payload cannot be re-encoded.
-function assertContractTypeBinding(rawData: unknown, rawDataHex: string): void {
+function tronProto(): TronProto {
   // TronWeb exposes protobuf definitions on globalThis when imported.
   const proto = (globalThis as { TronWebProto?: TronProto }).TronWebProto;
   if (!proto)
@@ -34,6 +40,36 @@ function assertContractTypeBinding(rawData: unknown, rawDataHex: string): void {
       "tx_integrity",
       "TRON protobuf definitions are unavailable; refusing to sign",
     );
+  return proto;
+}
+
+export interface TronReferenceBlock {
+  readonly refBlockBytes: string;
+  readonly refBlockHash: string;
+  readonly timestampMs: number;
+}
+
+// Read from raw_data_hex, the bytes whose hash is signed: raw_data JSON of a type this client cannot
+// re-encode is not bound to them, so it cannot name the chain.
+export function signedReferenceBlock(rawDataHex: unknown): TronReferenceBlock | undefined {
+  if (typeof rawDataHex !== "string") return undefined;
+  try {
+    const raw = tronProto().Transaction.raw.deserializeBinary(
+      hexToBytes(rawDataHex.replace(/^0x/, "")),
+    );
+    return {
+      refBlockBytes: bytesToHex(raw.getRefBlockBytes_asU8()),
+      refBlockHash: bytesToHex(raw.getRefBlockHash_asU8()),
+      timestampMs: raw.getTimestamp(),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+// The outer envelope remains decodable even when a contract payload cannot be re-encoded.
+function assertContractTypeBinding(rawData: unknown, rawDataHex: string): void {
+  const proto = tronProto();
 
   let encoded: number[];
   try {

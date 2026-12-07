@@ -4,6 +4,8 @@ import type {
   NetworkDescriptor,
 } from "../../../domain/types/index.js";
 import type { SignedTxOf, TypedDataSignature, UnsignedTx } from "../../../domain/types/index.js";
+import { UsageError } from "../../../domain/errors/index.js";
+import { normalizeTypedData } from "../../../domain/typed-data/index.js";
 import { assertSigningAllowed } from "../broadcast-guard.js";
 import type { TransactionScope } from "../../contracts/execution-scope.js";
 import type { SignerResolver } from "../signer/index.js";
@@ -55,13 +57,23 @@ export class PluginSigning {
     request: PluginSignRequest<TransactionPayload | MessagePayload | TypedDataSignPayload>,
   ): Promise<SignedTxOf<UnsignedTx> | string | TypedDataSignature> {
     assertSigningAllowed();
+    if (request.family !== request.network.family) {
+      throw new UsageError(
+        "family_mismatch",
+        `a ${request.family} signature was requested for ${request.network.id}, a ${request.network.family} network`,
+      );
+    }
+    // The signers report primaryType as given; normalizing refuses a root the digest does not use.
+    const payload =
+      request.payload.kind === "typed-data"
+        ? { kind: "typed-data" as const, typedData: normalizeTypedData(request.payload.typedData) }
+        : request.payload;
     this.signers.assertCanSign(scope.activeAccount, request.family);
     const signRequest = {
       network: request.network,
       origin: "service" as const,
       signer: this.signers.resolve(scope.activeAccount, request.family),
     };
-    const { payload } = request;
     switch (payload.kind) {
       case "transaction":
         return this.signing.sign(scope, { ...signRequest, payload });

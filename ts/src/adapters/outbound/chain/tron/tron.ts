@@ -96,6 +96,7 @@ import {
   safeNodeInteger,
 } from "./node-values.js";
 import { assertBuiltTx } from "./tx-guard.js";
+import { signedReferenceBlock } from "./tx-integrity.js";
 import { decodeTronTransaction } from "./transaction-decoder.js";
 import { isDeployedContract, normalizeContractResponses } from "./contract-response.js";
 import {
@@ -749,17 +750,17 @@ export class TronRpcClient implements TronGateway, Broadcaster {
   }
 
   async referenceBlockStatus(transaction: UnsignedTx): Promise<TronReferenceBlockStatus> {
-    const raw = (transaction as { raw_data?: Record<string, unknown> } | null)?.raw_data;
-    const refBytes = raw?.ref_block_bytes;
-    const refHash = raw?.ref_block_hash;
+    const reference = signedReferenceBlock(
+      (transaction as { raw_data_hex?: unknown } | null)?.raw_data_hex,
+    );
     if (
-      typeof refBytes !== "string" ||
-      !/^[0-9a-f]{4}$/i.test(refBytes) ||
-      typeof refHash !== "string" ||
-      !/^[0-9a-f]{16}$/i.test(refHash)
+      !reference ||
+      reference.refBlockBytes.length !== 4 ||
+      reference.refBlockHash.length !== 16
     ) {
       throw new ChainError("invalid_transaction", "transaction carries no valid reference block");
     }
+    const { refBlockBytes: refBytes, refBlockHash: refHash } = reference;
     const head = await this.#rawBlock();
     const headNumber = safeNodeInteger(head.block_header?.raw_data?.number, "head block number");
     // ref_block_bytes is the low 16 bits of the height; take the highest such height at or below head.
@@ -768,14 +769,13 @@ export class TronRpcClient implements TronGateway, Broadcaster {
       const block = height === headNumber ? head : await this.#rawBlock(height);
       // ref_block_hash is bytes 8..16 of the block id.
       const blockId = typeof block.blockID === "string" ? block.blockID : "";
-      if (blockId.slice(16, 32).toLowerCase() === refHash.toLowerCase()) return "held";
+      if (blockId.slice(16, 32).toLowerCase() === refHash) return "held";
     }
     const headTime = safeNodeInteger(
       head.block_header?.raw_data?.timestamp,
       "head block timestamp",
     );
-    const createdAt = Number(raw?.timestamp);
-    return Number.isFinite(createdAt) && createdAt > headTime ? "not-reached" : "different";
+    return reference.timestampMs > headTime ? "not-reached" : "different";
   }
   async getTransactionById(txid: string): Promise<TronTx> {
     return this.#wrap("getTransaction", async () =>
