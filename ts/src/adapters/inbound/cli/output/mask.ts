@@ -34,11 +34,6 @@ function isUnder(path: readonly string[], exempt: readonly ValuePath[]): boolean
   return exempt.some((e) => e.length <= path.length && e.every((part, i) => part === path[i]));
 }
 
-function isPlainObject(value: object): boolean {
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
-}
-
 // Replaces configured credentials in what is written. A value is masked by structure: only string
 // values change, never member names, numbers, booleans or null, and a string at or under an exempt
 // path is written as it is. Frames written as text are masked by text; a JSON frame is masked inside
@@ -67,11 +62,15 @@ export class CredentialMask {
       return isUnder(path, exempt) ? value : replaceAll(value, this.#forms);
     }
     if (value === null || typeof value !== "object") return value;
-    if (value instanceof Uint8Array || value instanceof Date) return value;
-    if (Array.isArray(value))
+    // The forms the JSON frame writes: a Uint8Array as hex, and what any toJSON returns.
+    if (value instanceof Uint8Array) {
+      return this.#walk(Buffer.from(value).toString("hex"), path, exempt);
+    }
+    if (Array.isArray(value)) {
       return value.map((item, i) => this.#walk(item, [...path, `${i}`], exempt));
+    }
     const toJSON = (value as { toJSON?: unknown }).toJSON;
-    if (typeof toJSON === "function" && !isPlainObject(value)) {
+    if (typeof toJSON === "function") {
       return this.#walk((toJSON as () => unknown).call(value), path, exempt);
     }
     return Object.fromEntries(

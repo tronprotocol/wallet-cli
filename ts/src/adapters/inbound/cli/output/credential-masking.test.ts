@@ -378,6 +378,17 @@ describe("the last-resort report after the runtime is composed", () => {
   });
 });
 
+describe("a value masked by structure", () => {
+  it("masks what a toJSON returns, on a plain object too, and a Uint8Array's hex", () => {
+    const mask = new CredentialMask(["beef"]);
+    const value = { plain: { toJSON: () => "beef" }, bytes: Uint8Array.from([0xbe, 0xef, 1]) };
+    expect(JSON.parse(JSON.stringify(mask.value(value)))).toEqual({
+      plain: "********",
+      bytes: "********01",
+    });
+  });
+});
+
 describe("a JSON frame masked by text keeps its member names", () => {
   it("masks string values and leaves member names, even one equal to a credential", () => {
     const frame = JSON.stringify({ success: true, data: { success: "success story" } }, null, 2);
