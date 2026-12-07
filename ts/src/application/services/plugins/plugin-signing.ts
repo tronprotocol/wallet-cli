@@ -3,12 +3,7 @@ import type {
   ChainFamily,
   NetworkDescriptor,
 } from "../../../domain/types/index.js";
-import type {
-  EvmUnsignedTx,
-  SignedTxOf,
-  TypedDataSignature,
-  UnsignedTx,
-} from "../../../domain/types/index.js";
+import type { SignedTxOf, TypedDataSignature, UnsignedTx } from "../../../domain/types/index.js";
 import { UsageError } from "../../../domain/errors/index.js";
 import { normalizeTypedData } from "../../../domain/typed-data/index.js";
 import { assertSigningAllowed } from "../broadcast-guard.js";
@@ -93,6 +88,7 @@ export class PluginSigning {
   }
 }
 
+// The settable fields of an ethers 6 Transaction that make up the signed body and its blob sidecar.
 const EVM_TX_FIELDS = [
   "type",
   "to",
@@ -105,17 +101,49 @@ const EVM_TX_FIELDS = [
   "maxFeePerGas",
   "chainId",
   "accessList",
-  "sig",
-] as const satisfies readonly (keyof EvmUnsignedTx)[];
+  "maxFeePerBlobGas",
+  "blobVersionedHashes",
+  "blobs",
+];
+// Computes blob commitments only; the blobs field already returns them.
+const EVM_TX_TOOLING = new Set(["kzg"]);
 
-// An ethers Transaction holds its fields behind getters, which structuredClone does not copy.
-function evmTxFields(tx: EvmUnsignedTx): EvmUnsignedTx {
+// An instance such as an ethers Transaction holds its fields behind getters, which structuredClone
+// does not copy. A set field outside the list is refused, so the signed body never loses one.
+function evmInstanceFields(tx: object): object {
+  const source = tx as Record<string, unknown>;
   const fields: Record<string, unknown> = {};
   for (const field of EVM_TX_FIELDS) {
-    const value = tx[field];
+    const value = source[field];
     if (value !== undefined) fields[field] = value;
   }
-  return fields as EvmUnsignedTx;
+  for (const name of settableNames(tx)) {
+    if (EVM_TX_FIELDS.includes(name) || EVM_TX_TOOLING.has(name)) continue;
+    if (source[name] != null) {
+      throw new UsageError(
+        "invalid_value",
+        `an EVM sign request transaction sets ${name}, which cannot be signed from this object; pass a plain object`,
+      );
+    }
+  }
+  return fields;
+}
+
+// Own keys and the prototype chain's accessors that have a setter.
+function settableNames(tx: object): Set<string> {
+  const names = new Set(Object.keys(tx));
+  for (let proto = Object.getPrototypeOf(tx); proto && proto !== Object.prototype;) {
+    for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(proto))) {
+      if (d.set) names.add(name);
+    }
+    proto = Object.getPrototypeOf(proto);
+  }
+  return names;
+}
+
+function isPlainObject(value: object): boolean {
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
 function payloadSnapshot<P extends TransactionPayload | MessagePayload | TypedDataSignPayload>(
@@ -123,12 +151,13 @@ function payloadSnapshot<P extends TransactionPayload | MessagePayload | TypedDa
   family: ChainFamily,
 ): P {
   try {
-    if (family === "evm" && payload.kind === "transaction") {
-      const transaction = evmTxFields(payload.transaction as EvmUnsignedTx);
-      return structuredClone({ kind: "transaction", transaction }) as P;
+    const tx = payload.kind === "transaction" ? (payload.transaction as unknown) : undefined;
+    if (family === "evm" && typeof tx === "object" && tx !== null && !isPlainObject(tx)) {
+      return structuredClone({ kind: "transaction", transaction: evmInstanceFields(tx) }) as P;
     }
     return structuredClone(payload);
-  } catch {
+  } catch (error) {
+    if (error instanceof UsageError) throw error;
     throw new UsageError("invalid_value", "a sign request payload must hold only plain data");
   }
 }

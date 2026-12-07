@@ -221,8 +221,9 @@ describe("PluginSigning", () => {
     expect(received?.types).toEqual(MAIL_TYPES);
   });
 
-  it("signs the fields of an ethers Transaction instance after checking its chain id", async () => {
-    const transaction = Transaction.from({
+  describe("EVM transaction snapshot", () => {
+    const BLOB_HASH = "0x01" + "ab".repeat(31);
+    const type2 = {
       type: 2,
       chainId: 1,
       to: "0x0000000000000000000000000000000000000001",
@@ -232,35 +233,102 @@ describe("PluginSigning", () => {
       gasLimit: 21_000n,
       maxFeePerGas: 2n,
       maxPriorityFeePerGas: 1n,
-    });
-    const sign = vi.fn(async () => ({ raw: "0x", hash: "0x" }));
-    const signers = {
-      assertCanSign: vi.fn(),
-      resolve: vi.fn(() => ({ kind: "software", address: "0x1", sign })),
+      accessList: [{ address: "0x0000000000000000000000000000000000000002", storageKeys: [] }],
     };
-    const gateway = { transactionChainId: evmTransactionChainId };
-    const plugin = new PluginSigning(
-      signers as never,
-      new SigningService({ get: () => gateway } as never),
-    );
+    const type3 = { ...type2, type: 3, maxFeePerBlobGas: 11n, blobVersionedHashes: [BLOB_HASH] };
+    const sidecar = {
+      data: "0x01",
+      commitment: "0x" + "cd".repeat(48),
+      proof: "0x" + "ef".repeat(48),
+    };
 
-    await plugin.sign({ ...scope, deadline: new CommandDeadline(5_000) } as TransactionScope, {
-      network: EVM_NETWORK,
-      family: "evm",
-      payload: { kind: "transaction", transaction },
+    // Signs through the real signing entry and chain id parser; the signer reports what it would sign.
+    async function signedAtSigner(transaction: object) {
+      let received: Transaction | undefined;
+      const sign = vi.fn(async (tx: object) => {
+        received = Transaction.from(tx as never);
+        return { raw: "0x", hash: "0x" };
+      });
+      const signers = {
+        assertCanSign: vi.fn(),
+        resolve: vi.fn(() => ({ kind: "software", address: "0x1", sign })),
+      };
+      const plugin = new PluginSigning(
+        signers as never,
+        new SigningService({ get: () => ({ transactionChainId: evmTransactionChainId }) } as never),
+      );
+      await plugin.sign({ ...scope, deadline: new CommandDeadline(5_000) } as TransactionScope, {
+        network: EVM_NETWORK,
+        family: "evm",
+        payload: { kind: "transaction", transaction: transaction as never },
+      });
+      return received!;
+    }
+
+    it.each([
+      ["a plain type-2 object", () => ({ ...type2 })],
+      ["an ethers type-2 Transaction", () => Transaction.from(type2)],
+      ["a plain type-3 object", () => ({ ...type3 })],
+      ["an ethers type-3 Transaction", () => Transaction.from(type3)],
+      ["a plain type-3 object with a blob sidecar", () => ({ ...type3, blobs: [sidecar] })],
+      [
+        "an ethers type-3 Transaction with a blob sidecar",
+        () => Transaction.from({ ...type3, blobs: [sidecar] }),
+      ],
+    ])("signs %s with the unsigned hash of the request", async (_label, request) => {
+      const expected = Transaction.from(request() as never);
+      const signed = await signedAtSigner(request());
+      expect(signed.unsignedHash).toBe(expected.unsignedHash);
+      expect(signed.blobs).toEqual(expected.blobs);
     });
 
-    expect(sign).toHaveBeenCalledWith(
-      expect.objectContaining({
-        chainId: 1n,
-        to: "0x0000000000000000000000000000000000000001",
-        value: 7n,
-        data: "0x1234",
-        nonce: 3,
-        gasLimit: 21_000n,
-      }),
-      expect.anything(),
-    );
+    it("keeps every field of a plain object as given", async () => {
+      let received: unknown;
+      const signers = {
+        assertCanSign: vi.fn(),
+        resolve: vi.fn(() => ({ address: "0x1" })),
+      };
+      const signing = {
+        sign: vi.fn(async (_scope: unknown, request: { payload: { transaction: unknown } }) => {
+          received = request.payload.transaction;
+          return { raw: "0x", hash: "0x" };
+        }),
+      };
+      const request = { ...type3, blobs: [sidecar], extra: "kept" };
+      await new PluginSigning(signers as never, signing as never).sign(scope, {
+        network: EVM_NETWORK,
+        family: "evm",
+        payload: { kind: "transaction", transaction: request as never },
+      });
+      expect(received).toEqual(request);
+    });
+
+    it("refuses an instance holding a field the snapshot cannot carry", async () => {
+      const { signers, signing, plugin } = recording();
+      class WithExtra {
+        readonly type = 2;
+        readonly chainId = 1;
+        #authorizations = [{ address: "0x0000000000000000000000000000000000000003" }];
+        get authorizationList() {
+          return this.#authorizations;
+        }
+        set authorizationList(value) {
+          this.#authorizations = value;
+        }
+      }
+      await expect(
+        plugin.sign(scope, {
+          network: EVM_NETWORK,
+          family: "evm",
+          payload: { kind: "transaction", transaction: new WithExtra() as never },
+        }),
+      ).rejects.toMatchObject({
+        code: "invalid_value",
+        message: expect.stringContaining("authorizationList"),
+      });
+      expect(signers.resolve).not.toHaveBeenCalled();
+      expect(signing.sign).not.toHaveBeenCalled();
+    });
   });
 
   it("refuses a payload that is not plain data as invalid_value", async () => {
