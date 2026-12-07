@@ -16,6 +16,7 @@ import {
   invalidGlobalError,
   parseGlobals,
   stdinConflictError,
+  stdinExclusionError,
 } from "../adapters/inbound/cli/globals/argv.js";
 import {
   cliMigrationPrompt,
@@ -169,6 +170,17 @@ async function runCommand(argv: string[], reached: ReachedRuntime = {}): Promise
         runtime.errorCodes,
       );
       return end(help.handleMeta(hasMeta(tokens) ? tokens : ["--help"]));
+    }
+
+    const neutralPath = commandPathOf(tokens, (p) => runtime.registry.resolveNeutral(p) !== null);
+    const exclusion = stdinExclusionError(
+      tokens,
+      stdinFlags,
+      neutralPath && runtime.registry.resolveNeutral(neutralPath)?.stdinExcludes,
+    );
+    if (exclusion) {
+      runtime.session.current = { commandId: commandId({ path: neutralPath! }) };
+      throw exclusion;
     }
 
     // Secrets on stdin are read once, asynchronously, so the deadline can stop a stalled pipe.

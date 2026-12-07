@@ -440,10 +440,18 @@ describe("a hand-added network is validated at load", () => {
     expect(() => load(custom(present))).toThrow(new RegExp(`evm:137[\\s\\S]*${field}`));
   });
 
-  it("refuses a family it does not implement", () => {
-    expect(() => load(custom(["family: solana", 'chainId: "1"', "nativeSymbol: SOL"]))).toThrow(
-      /solana/,
-    );
+  it("refuses a family it does not implement without repeating the value", () => {
+    let error: unknown;
+    try {
+      load(custom(["family: solana", 'chainId: "1"', "nativeSymbol: SOL"]));
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toMatchObject({
+      code: "invalid_value",
+      message: expect.stringContaining("family"),
+    });
+    expect((error as Error).message).not.toContain("solana");
   });
 
   it("lets a builtin be partially overridden", () => {

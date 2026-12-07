@@ -12,7 +12,7 @@ wallet-cli plugin uninstall <name> [options]
 
 Uninstalls a plugin and its command groups. From the next command on, its group words fail with `unknown_command`.
 
-Settings the plugin read from `config.yaml` are left as written, so installing the plugin again restores its behaviour. When `config.yaml` still holds credentials the plugin declares, the result names them in `credentialsLeft` and a warning says so. They stay protected and masked (see [`config`](../config.md)); remove one with `wallet-cli config <key> --unset`. The files of uninstalled versions stay under the wallet-cli home directory (`plugins/<name>/versions/`); delete that directory to reclaim the space.
+Settings the plugin read from `config.yaml` are left as written, so installing the plugin again restores its behaviour. When `config.yaml` still holds credentials the plugin declares, the result names them in `credentialsLeft` and a warning says so. Both reflect `config.yaml` as it was read when the command started; a `config` command run at the same time is not seen. They stay protected and masked (see [`config`](../config.md)); remove one with `wallet-cli config <key> --unset`. The files of uninstalled versions stay under the wallet-cli home directory (`plugins/<name>/versions/`); delete that directory to reclaim the space.
 
 ## Arguments
 
@@ -49,7 +49,7 @@ wallet-cli plugin uninstall sunpump -o json
 | `name` | string | The uninstalled plugin |
 | `version` | string | The version that was installed; absent when the installation could not be read |
 | `uninstalled` | boolean | Always `true` |
-| `credentialsLeft` | string[] | Credential keys the plugin declares that `config.yaml` still holds; absent when there are none or the installation could not be read |
+| `credentialsLeft` | string[] | Credential keys the plugin declares that `config.yaml` held when the command started; absent when there are none or the installation could not be read |
 
 ## Exit status
 

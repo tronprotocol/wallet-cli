@@ -180,6 +180,7 @@ function validConnectionFields(
   return fields;
 }
 
+// Messages name a field, never its value: a load error prints before output is masked.
 function validNetwork(id: string, merged: Record<string, unknown>): NetworkDescriptor {
   const require = (field: string): unknown => {
     const value = merged[field];
@@ -197,7 +198,7 @@ function validNetwork(id: string, merged: Record<string, unknown>): NetworkDescr
   if (!CHAIN_FAMILIES.includes(family as ChainFamily)) {
     throw new UsageError(
       "invalid_value",
-      errorMessage`network ${id} in config.yaml has an unsupported family: ${String(family)}`,
+      errorMessage`network ${id} in config.yaml has an unsupported family: expected ${CHAIN_FAMILIES.join(" or ")}`,
     );
   }
   return { capabilities: [], ...merged } as unknown as NetworkDescriptor;

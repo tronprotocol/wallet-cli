@@ -6,6 +6,7 @@ import {
   invalidGlobalError,
   parseGlobals,
   stdinConflictError,
+  stdinExclusionError,
 } from "./argv.js";
 
 describe("hasCommand (bare invocation → root help)", () => {
@@ -200,5 +201,24 @@ describe("commandPathOf", () => {
   it("is undefined when argv names no command", () => {
     expect(commandPathOf(["--password-stdin", "nope"], isCommand)).toBeUndefined();
     expect(commandPathOf([], isCommand)).toBeUndefined();
+  });
+});
+
+describe("stdinExclusionError", () => {
+  it("refuses an excluded flag, also with a value, only together with a stdin flag", () => {
+    const flags = ["--unset"];
+    expect(stdinExclusionError(["config", "k", "--unset"], [], flags)).toBeUndefined();
+    expect(stdinExclusionError(["config", "k"], ["--api-key-stdin"], flags)).toBeUndefined();
+    expect(
+      stdinExclusionError(["config", "--unset"], ["--api-key-stdin"], undefined),
+    ).toBeUndefined();
+    for (const token of ["--unset", "--unset=true"]) {
+      expect(stdinExclusionError(["config", "k", token], ["--api-key-stdin"], flags)).toMatchObject(
+        {
+          code: "invalid_option",
+          message: "--unset cannot be combined with --api-key-stdin",
+        },
+      );
+    }
   });
 });

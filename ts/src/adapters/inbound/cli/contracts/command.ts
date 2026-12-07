@@ -48,6 +48,8 @@ interface CommandDefinitionBase<I, O> {
   rejectsGlobals?: RejectedGlobals;
   // Documents the matching --*-stdin flag.
   stdin?: StdinChannel;
+  // Command flags refused with a --*-stdin flag, before stdin is read.
+  stdinExcludes?: readonly string[];
   wallet: WalletRequirement;
   auth: AuthRequirement;
   // Submits a transaction whose confirmation the command can wait for; enables --wait and --no-wait.

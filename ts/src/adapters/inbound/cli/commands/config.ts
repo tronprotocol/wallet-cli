@@ -53,6 +53,7 @@ export function registerConfigCommands(registry: CommandRegistry, service: Confi
     interactive: true,
     promptHints: { key: "skip", value: "skip" },
     stdin: "apiKey",
+    stdinExcludes: ["--unset"],
     summary: "Show / get / set configuration values",
     description: `Read or update configuration. Credentials (${credentialKeys.join(", ")}) are read only from --api-key-stdin, never from the command line, and are masked in output; a config file holding one must have mode 0600. timeoutMs is the whole-command deadline in milliseconds (0 = no limit).${pluginKeys}`,
     positionals: [{ field: "key" }, { field: "value" }],
@@ -72,7 +73,6 @@ export function registerConfigCommands(registry: CommandRegistry, service: Confi
     formatText: TextFormatters.config,
     run: async (ctx, _network, input) => {
       const hasApiKeyInput = ctx.secrets.has("apiKey");
-      if (input.key !== undefined) service.assertKnownKey(input.key);
       if (input.unset) {
         if (input.key === undefined || input.value !== undefined || hasApiKeyInput) {
           throw new UsageError(
@@ -82,6 +82,7 @@ export function registerConfigCommands(registry: CommandRegistry, service: Confi
         }
         return service.execute(input, ctx.config, ctx.networkRegistry);
       }
+      if (input.key !== undefined) service.assertKnownKey(input.key);
       const credential = input.key !== undefined && service.isCredentialKey(input.key);
       if (credential && input.value !== undefined) {
         throw new UsageError(

@@ -54,7 +54,7 @@ export type ChainCommand<I = any, O = any> = Omit<
 // A command of no chain family. Its network is "none" or "optional", so `run` may receive none.
 export type NeutralCommand<I = any, O = any> = Omit<
   CommandDefinition<I, O>,
-  WalletManagementField | "fields" | "input" | "run"
+  WalletManagementField | "stdinExcludes" | "fields" | "input" | "run"
 > &
   CommandSchema & {
     families?: undefined;

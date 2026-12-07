@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { Readable } from "node:stream";
 import { main } from "./runner.js";
 
 const homes: string[] = [];
@@ -40,21 +41,31 @@ const MANIFEST = JSON.stringify({
   installedAt: "2026-12-07T00:00:00.000Z",
 });
 
-async function run(root: string, args: string[]): Promise<{ code: number; out: string }> {
+async function run(
+  root: string,
+  args: string[],
+  stdin?: Readable,
+): Promise<{ code: number; out: string; err: string }> {
   const previous = process.env.WALLET_CLI_HOME;
   process.env.WALLET_CLI_HOME = root;
   const out: string[] = [];
+  const err: string[] = [];
   const outSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
     out.push(String(chunk));
     return true;
   });
-  const errSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  const errSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+    err.push(String(chunk));
+    return true;
+  });
+  const stdinSpy = stdin && vi.spyOn(process, "stdin", "get").mockReturnValue(stdin as never);
   try {
     const code = await main(["node", "wallet-cli", ...args]);
-    return { code, out: out.join("") };
+    return { code, out: out.join(""), err: err.join("") };
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();
+    stdinSpy?.mockRestore();
     if (previous === undefined) delete process.env.WALLET_CLI_HOME;
     else process.env.WALLET_CLI_HOME = previous;
   }
@@ -79,6 +90,25 @@ describe("a stored plugin credential is masked whatever the state of its plugin"
   it("lists it masked in the config overview while no plugin declares it", async () => {
     const { out } = await run(home(STORED), ["config", "-o", "json"]);
     expect(JSON.parse(out).data.probeKey).toBe("********");
+  });
+});
+
+describe("a config.yaml error raised before output is masked", () => {
+  it("does not repeat a stored credential the file also holds as another value", async () => {
+    const sentinel = "inertmarker91";
+    const root = home(
+      `probeKey: ${sentinel}\nnetworks:\n  custom:1:\n    chainId: "1"\n    nativeSymbol: X\n    family: ${sentinel}\n`,
+    );
+    const json = await run(root, ["config", "-o", "json"]);
+    expect(json.code).toBe(2);
+    expect(JSON.parse(json.out).error).toMatchObject({ code: "invalid_value" });
+    expect(json.out).toContain("family");
+    const text = await run(root, ["config", "-o", "text"]);
+    expect(text.code).toBe(2);
+    expect(text.err).toContain("family");
+    for (const output of [json.out, json.err, text.out, text.err]) {
+      expect(output).not.toContain(sentinel);
+    }
   });
 });
 
@@ -116,4 +146,33 @@ describe("config --unset", () => {
       expect(readFileSync(join(root, "config.yaml"), "utf8")).toBe(STORED);
     },
   );
+
+  it("refuses --api-key-stdin before reading a pipe that stays open", async () => {
+    const open = new Readable({ read() {} });
+    const started = performance.now();
+    const { code, out } = await run(
+      home(STORED),
+      ["--timeout", "5000", "config", "nosuchKey", "x", "--unset", "--api-key-stdin", "-o", "json"],
+      open,
+    );
+    expect(code).toBe(2);
+    expect(JSON.parse(out)).toMatchObject({
+      command: "config",
+      error: { code: "invalid_option", message: "--unset cannot be combined with --api-key-stdin" },
+    });
+    expect(performance.now() - started).toBeLessThan(4000);
+  });
+
+  it("checks the --unset argument shape before the key", async () => {
+    const { code, out } = await run(home(STORED), [
+      "config",
+      "nosuchKey",
+      "x",
+      "--unset",
+      "-o",
+      "json",
+    ]);
+    expect(code).toBe(2);
+    expect(JSON.parse(out).error.code).toBe("invalid_option");
+  });
 });

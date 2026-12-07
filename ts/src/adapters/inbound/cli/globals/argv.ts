@@ -122,6 +122,18 @@ export function stdinConflictError(stdinFlags: string[]): UsageError | undefined
   );
 }
 
+// The first of a command's `excluded` flags given together with a --*-stdin flag.
+export function stdinExclusionError(
+  tokens: string[],
+  stdinFlags: string[],
+  excluded: readonly string[] | undefined,
+): UsageError | undefined {
+  if (stdinFlags.length === 0 || excluded === undefined) return undefined;
+  const flag = excluded.find((f) => tokens.some((t) => t === f || t.startsWith(`${f}=`)));
+  if (flag === undefined) return undefined;
+  return new UsageError("invalid_option", `${flag} cannot be combined with ${stdinFlags[0]}`);
+}
+
 export function invalidGlobalError(invalid: InvalidGlobal[]): UsageError | undefined {
   const bad = invalid[0];
   if (bad === undefined) return undefined;
