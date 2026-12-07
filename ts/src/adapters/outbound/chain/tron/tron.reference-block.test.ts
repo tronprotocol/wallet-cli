@@ -121,11 +121,36 @@ describe("TronRpcClient.referenceBlockStatus", () => {
 
   it.each([
     [
+      "a past signed timestamp beside a future JSON one",
+      HEAD_TIME - 60_000,
+      HEAD_TIME + 15_000,
+      "different",
+    ],
+    [
+      "a future signed timestamp beside a past JSON one",
+      HEAD_TIME + 15_000,
+      HEAD_TIME - 60_000,
+      "not-reached",
+    ],
+  ])("judges an unheld reference by %s", async (_label, signedTime, jsonTime, status) => {
+    const { client } = nodeAt(1_000_000);
+    const ref = { bytes: refBytes(1_000_005), hash: refHash(1_000_005) };
+    const tx = {
+      txID: "ab",
+      raw_data: { ref_block_bytes: ref.bytes, ref_block_hash: ref.hash, timestamp: jsonTime },
+      raw_data_hex: rawDataHex(ref, signedTime),
+    } as unknown as TronTransactionArtifact;
+    await expect(client.referenceBlockStatus(tx)).resolves.toBe(status);
+  });
+
+  it.each([
+    [
       "a one-byte ref_block_bytes",
       { raw_data_hex: rawDataHex({ bytes: "12", hash: refHash(1) }, 1) },
     ],
     ["a short ref_block_hash", { raw_data_hex: rawDataHex({ bytes: "0001", hash: "abcd" }, 1) }],
     ["undecodable raw_data_hex", { raw_data_hex: "zz" }],
+    ["valid hex that is not a protobuf", { raw_data_hex: "ff" }],
     [
       "no raw_data_hex",
       { raw_data: { ref_block_bytes: refBytes(1), ref_block_hash: refHash(1), timestamp: 1 } },

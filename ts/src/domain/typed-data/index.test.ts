@@ -302,3 +302,20 @@ describe("normalizeTypedData narrows types to the primaryType's closure", () => 
     expect(Object.keys(p.types).sort()).toEqual(["Mail", "Person", "Unrelated"]);
   });
 });
+
+describe("normalizeTypedData keeps an own struct named __proto__", () => {
+  const raw = JSON.parse(
+    '{"domain":{"name":"Probe"},"types":{"__proto__":[{"name":"a","type":"string"}]},"message":{"a":"x"}}',
+  );
+
+  it.each([
+    ["an inferred root", raw],
+    ["an explicit root", { ...raw, primaryType: "__proto__" }],
+  ])("as a type for %s", (_label, input) => {
+    const out = normalizeTypedData(input);
+    expect(Object.hasOwn(out.types, "__proto__")).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(out.types, "__proto__")?.value).toEqual([
+      { name: "a", type: "string" },
+    ]);
+  });
+});

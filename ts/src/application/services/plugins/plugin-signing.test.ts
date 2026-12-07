@@ -6,6 +6,8 @@ import type { NetworkDescriptor, TypedDataPayload } from "../../../domain/types/
 import { TypedDataEncoder } from "ethers";
 import { evmSignStrategy } from "../../../adapters/outbound/chain/evm/signing-strategy.js";
 import { tronSignStrategy } from "../../../adapters/outbound/chain/tron/signing-strategy.js";
+import { SigningService } from "../signing/signing-service.js";
+import { CommandDeadline } from "../command-deadline.js";
 
 const NETWORK = { id: "tron:1", family: "tron", chainId: "1" } as NetworkDescriptor;
 const EVM_NETWORK = { id: "eip155:1", family: "evm", chainId: "1" } as NetworkDescriptor;
@@ -137,5 +139,94 @@ describe("PluginSigning", () => {
       const signed = await softwarePlugin().sign(scope, { network, family, payload });
       expect(signed).toMatchObject({ primaryType: "Mail", digest: mailDigest });
     });
+  });
+
+  it("lets the dry-run guard refuse before a family mismatch", async () => {
+    const { signers, signing, plugin } = recording();
+    const payload = { kind: "message" as const, message: "hello" };
+    await barBroadcasts("x402 pay --dry-run", async () => {
+      await expect(
+        plugin.sign(scope, { network: EVM_NETWORK, family: "tron", payload }),
+      ).rejects.toMatchObject({ code: "dry_run_violation" });
+    });
+    expect(signers.resolve).not.toHaveBeenCalled();
+    expect(signing.sign).not.toHaveBeenCalled();
+  });
+
+  it("signs the transaction the node checked when the plugin changes it during the check", async () => {
+    const transaction = { txID: "aa", raw_data: { contract: [] }, raw_data_hex: "0a0100" };
+    const gateway = {
+      referenceBlockStatus: vi.fn(async () => {
+        await Promise.resolve();
+        transaction.txID = "bb";
+        transaction.raw_data_hex = "0a0200";
+        return "held";
+      }),
+    };
+    const sign = vi.fn(async (tx: unknown) => tx);
+    const signers = {
+      assertCanSign: vi.fn(),
+      resolve: vi.fn(() => ({ kind: "software", address: "T1", sign })),
+    };
+    const plugin = new PluginSigning(
+      signers as never,
+      new SigningService({ get: () => gateway } as never),
+    );
+    const checkScope = {
+      ...scope,
+      deadline: new CommandDeadline(5_000),
+      emit: () => {},
+    } as unknown as TransactionScope;
+
+    await plugin.sign(checkScope, {
+      network: NETWORK,
+      family: "tron",
+      payload: { kind: "transaction", transaction: transaction as never },
+    });
+
+    expect(gateway.referenceBlockStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ txID: "aa", raw_data_hex: "0a0100" }),
+    );
+    expect(sign).toHaveBeenCalledWith(
+      expect.objectContaining({ txID: "aa", raw_data_hex: "0a0100" }),
+      expect.anything(),
+    );
+  });
+
+  it("signs the typed-data schema it checked when the plugin changes it while signing is pending", async () => {
+    const types = structuredClone(MAIL_TYPES);
+    let received: TypedDataPayload | undefined;
+    const signers = { assertCanSign: vi.fn(), resolve: vi.fn(() => ({ address: "T1" })) };
+    const signing = {
+      sign: vi.fn(
+        async (_scope: unknown, request: { payload: { typedData: TypedDataPayload } }) => {
+          await Promise.resolve();
+          received = request.payload.typedData;
+          return { signature: "0x1" };
+        },
+      ),
+    };
+    const plugin = new PluginSigning(signers as never, signing as never);
+
+    const pending = plugin.sign(scope, {
+      network: NETWORK,
+      family: "tron",
+      payload: { kind: "typed-data", typedData: typedData({ primaryType: "Mail", types }) },
+    });
+    types.Person[0]!.type = "uint256";
+    types.Mail.push({ name: "extra", type: "bool" });
+    await pending;
+
+    expect(received?.types).toEqual(MAIL_TYPES);
+  });
+
+  it("refuses a payload that is not plain data as invalid_value", async () => {
+    const { signers, signing, plugin } = recording();
+    const payload = { kind: "message" as const, message: (() => "hi") as unknown as string };
+    await expect(
+      plugin.sign(scope, { network: NETWORK, family: "tron", payload }),
+    ).rejects.toMatchObject({ code: "invalid_value" });
+    expect(signers.resolve).not.toHaveBeenCalled();
+    expect(signing.sign).not.toHaveBeenCalled();
   });
 });

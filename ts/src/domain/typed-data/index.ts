@@ -99,7 +99,7 @@ export function normalizeTypedData(raw: unknown): TypedDataPayload {
       "typed data `message` must be an object of JSON values",
     );
 
-  const structs: Record<string, TypedDataField[]> = {};
+  const entries: [string, TypedDataField[]][] = [];
   for (const [name, fields] of Object.entries(types)) {
     if (name === "EIP712Domain") continue;
     if (!Array.isArray(fields)) {
@@ -116,8 +116,10 @@ export function normalizeTypedData(raw: unknown): TypedDataPayload {
         );
       }
     }
-    structs[name] = fields as TypedDataField[];
+    entries.push([name, fields as TypedDataField[]]);
   }
+  // fromEntries defines own properties, so a struct named `__proto__` is kept as a type.
+  const structs: Record<string, TypedDataField[]> = Object.fromEntries(entries);
   if (Object.keys(structs).length === 0) {
     throw new UsageError(
       "invalid_payload",

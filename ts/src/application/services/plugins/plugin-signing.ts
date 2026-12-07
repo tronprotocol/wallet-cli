@@ -57,6 +57,9 @@ export class PluginSigning {
     request: PluginSignRequest<TransactionPayload | MessagePayload | TypedDataSignPayload>,
   ): Promise<SignedTxOf<UnsignedTx> | string | TypedDataSignature> {
     assertSigningAllowed();
+    // Every later step reads this copy, so a plugin that changes its object while the node check is
+    // awaited cannot get a body signed that was not checked.
+    const snapshot = payloadSnapshot(request.payload);
     if (request.family !== request.network.family) {
       throw new UsageError(
         "family_mismatch",
@@ -65,9 +68,9 @@ export class PluginSigning {
     }
     // The signers report primaryType as given; normalizing refuses a root the digest does not use.
     const payload =
-      request.payload.kind === "typed-data"
-        ? { kind: "typed-data" as const, typedData: normalizeTypedData(request.payload.typedData) }
-        : request.payload;
+      snapshot.kind === "typed-data"
+        ? { kind: "typed-data" as const, typedData: normalizeTypedData(snapshot.typedData) }
+        : snapshot;
     this.signers.assertCanSign(scope.activeAccount, request.family);
     const signRequest = {
       network: request.network,
@@ -82,5 +85,13 @@ export class PluginSigning {
       case "typed-data":
         return this.signing.sign(scope, { ...signRequest, payload });
     }
+  }
+}
+
+function payloadSnapshot<P>(payload: P): P {
+  try {
+    return structuredClone(payload);
+  } catch {
+    throw new UsageError("invalid_value", "a sign request payload must hold only plain data");
   }
 }
