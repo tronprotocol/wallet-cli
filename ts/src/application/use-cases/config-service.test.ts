@@ -522,3 +522,70 @@ it.each(["tronlinkSecretId", "tronlinkSecretKey", "demoApiKey", "demoApiSecret",
     }
   },
 );
+
+describe("ConfigService plugin credentials no plugin declares", () => {
+  const stored = configuredWith("goneApiKey", "orphan-secret");
+  function orphanService(document: Record<string, unknown> = { goneApiKey: "orphan-secret" }) {
+    const update = vi.fn(
+      (fn: (c: Record<string, unknown>) => { document: unknown; result: unknown }) => {
+        const { document: written, result } = fn(document);
+        return { written, result };
+      },
+    );
+    const docs = {
+      update: (fn: never) => update(fn).result,
+    } as unknown as ConfigDocumentRepository;
+    return {
+      svc: new ConfigService(docs, PLUGIN_CREDENTIALS, ["goneApiKey"]),
+      written: () => update.mock.results.at(-1)!.value.written as Record<string, unknown>,
+    };
+  }
+
+  it("lists, reads and writes one masked, and accepts it only from stdin", () => {
+    const { svc } = orphanService();
+    expect(svc.execute({}, stored, networks)).toMatchObject({ goneApiKey: "********" });
+    expect(svc.execute({ key: "goneApiKey" }, stored, networks)).toEqual({
+      key: "goneApiKey",
+      value: "********",
+    });
+    expect(svc.isCredentialKey("goneApiKey")).toBe(true);
+    expect(svc.execute({ key: "goneApiKey", value: "new" }, stored, networks)).toEqual({
+      key: "goneApiKey",
+      value: "********",
+      input: "********",
+    });
+  });
+
+  it("unsets one, keeping the other keys", () => {
+    const { svc, written } = orphanService({ goneApiKey: "orphan-secret", timeoutMs: 5 });
+    expect(svc.execute({ key: "goneApiKey", unset: true }, stored, networks)).toEqual({
+      key: "goneApiKey",
+      removed: true,
+    });
+    expect(written()).toEqual({ timeoutMs: 5 });
+  });
+});
+
+describe("ConfigService --unset", () => {
+  it("removes a writable core key and reports an absent one as not removed", () => {
+    const { svc } = service();
+    expect(svc.execute({ key: "tronlinkSecretKey", unset: true }, effective, networks)).toEqual({
+      key: "tronlinkSecretKey",
+      removed: false,
+    });
+  });
+
+  it.each(["networks", "aliases", "networks.tron:728126428.apiKey"])("refuses %s", (key) => {
+    const { svc } = service();
+    expect(() => svc.execute({ key, unset: true }, effective, networks)).toThrowError(
+      expect.objectContaining({ code: "invalid_value" }),
+    );
+  });
+
+  it("refuses a key config.yaml does not hold and no plugin declares", () => {
+    const { svc } = service();
+    expect(() => svc.execute({ key: "goneApiKey", unset: true }, effective, networks)).toThrowError(
+      /unknown config key/,
+    );
+  });
+});

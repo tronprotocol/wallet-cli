@@ -119,7 +119,7 @@ function failAfter(call: string) {
 
 function setup(
   packages: Record<string, () => PluginPackage | Promise<PluginPackage>>,
-  options: { ops?: StoreFileOps } = {},
+  options: { ops?: StoreFileOps; storedCredentials?: string[] } = {},
 ) {
   const source: PluginSource = {
     fromRegistry: vi.fn(async (registry, spec) => ({
@@ -134,6 +134,7 @@ function setup(
     {
       reservedWords: new Set(["tx", "plugin", "tron"]),
       loadState: () => undefined,
+      storedCredentials: options.storedCredentials ?? [],
     },
     () => Date.UTC(2026, 10, 17),
   );
@@ -460,6 +461,24 @@ describe("PluginService.update and uninstall", () => {
       uninstalled: true,
     });
     expect(service.list()).toEqual([]);
+  });
+
+  it("names the credential keys of the plugin that config.yaml still holds", async () => {
+    const credentials = [
+      { key: "demoApiKey", summary: "k" },
+      { key: "demoApiSecret", summary: "s" },
+    ];
+    const { service } = setup(
+      { p: () => pkg({ credentials }) },
+      { storedCredentials: ["demoApiSecret", "otherApiKey"] },
+    );
+    await service.install("p", R, DEADLINE);
+    expect(service.uninstall("demo")).toEqual({
+      name: "demo",
+      version: "1.0.0",
+      uninstalled: true,
+      credentialsLeft: ["demoApiSecret"],
+    });
   });
 
   it("lists a plugin of a local source as broken, fails its update untouched, and uninstalls it", async () => {

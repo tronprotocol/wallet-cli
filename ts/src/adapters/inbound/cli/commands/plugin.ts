@@ -153,6 +153,14 @@ export function registerPluginCommands(registry: CommandRegistry, service: Plugi
     input: uninstallFields,
     examples: [{ cmd: "wallet-cli plugin uninstall example" }],
     formatText: formatUninstall,
-    run: async (_ctx, _network, input) => service.uninstall(input.name),
+    run: async (ctx, _network, input) => {
+      const result = service.uninstall(input.name);
+      if (result.credentialsLeft) {
+        ctx.warn(
+          `config.yaml still holds credentials of plugin ${result.name}: ${result.credentialsLeft.join(", ")}; installing it again uses them; remove one with wallet-cli config <key> --unset`,
+        );
+      }
+      return result;
+    },
   } satisfies CommandDefinition<z.infer<typeof uninstallFields>, PluginUninstallResult>);
 }

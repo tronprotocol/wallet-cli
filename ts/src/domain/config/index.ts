@@ -64,6 +64,16 @@ export const CREDENTIAL_VALUE_RULE: ValueRule<string> = {
   description: "1 to 256 characters without control characters",
 };
 
+// A top-level config.yaml entry that a plugin credential write can have made. It is protected and
+// masked whether or not a plugin that declares the key is installed or readable now.
+export function isStoredPluginCredential(key: string, value: unknown): value is string {
+  return (
+    PLUGIN_CREDENTIAL_KEY.test(key) &&
+    !CORE_CONFIG_KEYS.has(key) &&
+    CREDENTIAL_VALUE_RULE.accepts(value)
+  );
+}
+
 // HTTP token syntax excludes separators and control characters that permit header injection.
 export const HEADER_NAME_RULE: ValueRule<string> = {
   accepts: (value): value is string =>

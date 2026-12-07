@@ -97,7 +97,7 @@ After you upgrade wallet-cli itself, run `wallet-cli plugin list`. A plugin keep
 wallet-cli plugin uninstall sunswap
 ```
 
-The group is gone from the next command on. Settings the plugin read from `config.yaml` stay as written, credentials included: they stay in the file until you delete their lines, and the plugin finds them again when you install it again. While no plugin declares a credential key, `config` does not know it, and wallet-cli no longer checks the file's mode for it or masks its value.
+The group is gone from the next command on. Settings the plugin read from `config.yaml` stay as written, credentials included: the uninstall result names the credentials it leaves (`credentialsLeft`, with a warning), and the plugin finds them again when you install it again. While no plugin declares a credential key, wallet-cli still checks the file's mode for it, masks its value and lists it masked in `config`; remove one with `wallet-cli config <key> --unset`.
 
 ## When a command is not found
 

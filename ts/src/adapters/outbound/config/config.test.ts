@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ConfigLoader, NetworkRegistry } from "./index.js";
@@ -556,14 +556,49 @@ describe("ConfigLoader permission check covers every credential key", () => {
     },
   );
 
-  it("checks a plugin credential key only while a plugin declares it", () => {
-    const env = envWithConfig("qaprobeApiKey: fake-credential\n", 0o644);
-    expect(() => ConfigLoader.load(env, ["qaprobeApiKey"])).toThrowError(
-      expect.objectContaining({ code: "insecure_config" }),
-    );
-    const config = ConfigLoader.load(env);
-    expect(config.credentials.size).toBe(0);
+  it.runIf(process.platform !== "win32")(
+    "refuses a group-readable file that holds a plugin credential no plugin declares",
+    () => {
+      const env = envWithConfig("qaprobeApiKey: fake-credential\n", 0o644);
+      expect(() => ConfigLoader.load(env)).toThrowError(
+        expect.objectContaining({ code: "insecure_config" }),
+      );
+    },
+  );
+
+  it.runIf(process.platform !== "win32")(
+    "refuses a symbolic link that holds a plugin credential no plugin declares",
+    () => {
+      const root = mkdtempSync(join(tmpdir(), "wcli-config-"));
+      writeFileSync(join(root, "target.yaml"), "qaprobeApiKey: fake-credential\n", { mode: 0o600 });
+      symlinkSync(join(root, "target.yaml"), join(root, "config.yaml"));
+      expect(() => ConfigLoader.load({ ...process.env, WALLET_CLI_HOME: root })).toThrowError(
+        expect.objectContaining({ code: "insecure_config" }),
+      );
+    },
+  );
+
+  it("loads a plugin credential no plugin declares, to mask it", () => {
+    const config = ConfigLoader.load(envWithConfig("qaprobeApiKey: fake-credential\n", 0o600));
+    expect(Object.fromEntries(config.credentials)).toEqual({ qaprobeApiKey: "fake-credential" });
   });
+
+  it.runIf(process.platform !== "win32")(
+    "treats only a plugin key shape with a credential value as a stored credential",
+    () => {
+      const yaml = [
+        "Upper: fake-credential",
+        "dotted.key: fake-credential",
+        "waitTimeoutMs: 60000",
+        "emptyKey: ''",
+        "listKey: [a]",
+        `longKey: ${"x".repeat(257)}`,
+        "",
+      ].join("\n");
+      const config = ConfigLoader.load(envWithConfig(yaml, 0o644));
+      expect(config.credentials.size).toBe(0);
+    },
+  );
 
   it("refuses a group-readable file that holds only a network apiKey", () => {
     const yaml = "networks:\n  tron:3448148188:\n    apiKey: fake-credential\n";

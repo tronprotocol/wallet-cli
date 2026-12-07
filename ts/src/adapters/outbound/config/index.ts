@@ -21,6 +21,7 @@ import {
   HTTP_URL_RULE,
   REGISTRY_URL_RULE,
   isOutputMode,
+  isStoredPluginCredential,
   NETWORK_CREDENTIAL_FIELD,
   normalizeRegistryUrl,
   TIMEOUT_MS_RULE,
@@ -38,7 +39,8 @@ export class ConfigLoader {
   }
 
   // config.yaml overrides builtins; callers apply runtime environment and flag overrides.
-  // `credentialKeys` are the plugin credential keys to read, with the same rules as the core's.
+  // `credentialKeys` are the plugin credential keys installed plugins declare. Every stored plugin
+  // credential is read and checked, also one whose plugin is absent or unreadable.
   static load(
     env: NodeJS.ProcessEnv = process.env,
     credentialKeys: readonly string[] = [],
@@ -60,10 +62,14 @@ export class ConfigLoader {
     const path = ConfigLoader.configPath(env);
     if (existsSync(path)) {
       const raw = readConfigDocument(path);
+      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (isStoredPluginCredential(key, value)) credentials.set(key, value);
+      }
       if (
         [...CREDENTIAL_CONFIG_KEYS, ...credentialKeys].some(
           (key) => Object.hasOwn(raw, key) && typeof raw[key] === "string" && raw[key] !== "",
         ) ||
+        credentials.size > 0 ||
         holdsNetworkApiKey(raw.networks)
       ) {
         assertSecretConfigPermissions(path);
@@ -92,10 +98,6 @@ export class ConfigLoader {
       tronlinkSecretId = credential(raw.tronlinkSecretId);
       tronlinkSecretKey = credential(raw.tronlinkSecretKey);
       tronlinkChannel = credential(raw.tronlinkChannel);
-      for (const key of credentialKeys) {
-        const value = Object.hasOwn(raw, key) ? credential(raw[key]) : undefined;
-        if (value !== undefined) credentials.set(key, value);
-      }
       // Load aliases before networks so alias-keyed network overrides resolve correctly.
       if (raw.aliases && typeof raw.aliases === "object" && !Array.isArray(raw.aliases)) {
         for (const [alias, target] of Object.entries(raw.aliases as Record<string, unknown>)) {

@@ -38,6 +38,8 @@ export interface PluginEnvironment {
   readonly reservedWords: ReadonlySet<string>;
   // Whether each installed plugin could be loaded in this process.
   loadState(name: string): PluginLoadState | undefined;
+  // The plugin credential keys config.yaml holds.
+  readonly storedCredentials: readonly string[];
 }
 
 export interface PluginListEntry {
@@ -84,6 +86,8 @@ export interface PluginUninstallResult {
   readonly name: string;
   readonly version?: string;
   readonly uninstalled: true;
+  // Credential keys of the plugin that config.yaml still holds; absent when there are none.
+  readonly credentialsLeft?: readonly string[];
 }
 
 interface ValidPackage {
@@ -217,12 +221,18 @@ export class PluginService {
     return this.store.update(name, (installed) => {
       const stored = installed.find((s) => nameOf(s) === name);
       if (stored === undefined) throw notInstalled(name);
+      const held = new Set(this.env.storedCredentials);
+      const left =
+        stored.state === "installed"
+          ? stored.plugin.credentials.map((c) => c.key).filter((key) => held.has(key))
+          : [];
       return {
         change: { kind: "remove" },
         result: {
           name,
           ...(stored.state === "installed" ? { version: stored.plugin.version } : {}),
           uninstalled: true as const,
+          ...(left.length === 0 ? {} : { credentialsLeft: left }),
         },
       };
     });

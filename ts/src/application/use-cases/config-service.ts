@@ -53,6 +53,8 @@ export interface ConfigCommandInput {
   /** a flat key, or a nested `networks.<id-or-alias>[.<field>]` path. */
   key?: string;
   value?: string;
+  /** removes `key` from config.yaml. */
+  unset?: boolean;
 }
 
 export const NETWORK_CONFIG_FIELDS = ["httpEndpoint", "apiKeyHeader", "apiKey"] as const;
@@ -91,7 +93,8 @@ export interface NetworkConfigView {
   apiKey?: string;
 }
 
-// The core keys, then each declared plugin credential key, masked.
+// The core keys, then each declared plugin credential key and each stored one no plugin declares,
+// masked.
 export type ConfigView = CoreConfigView & {
   readonly [credentialKey: string]: string | undefined;
 };
@@ -115,17 +118,25 @@ export type ConfigReadResult = {
 
 export type ConfigWriteResult = { key: string; value: string | number | undefined; input: string };
 
-export type ConfigResult = ConfigView | ConfigReadResult | ConfigWriteResult;
+// `removed` is false when config.yaml did not hold the key.
+export type ConfigUnsetResult = { key: string; removed: boolean };
+
+export type ConfigResult = ConfigView | ConfigReadResult | ConfigWriteResult | ConfigUnsetResult;
 
 export class ConfigService {
   readonly #credentials: ReadonlyMap<string, PluginCredentialManifest>;
+  // Plugin credentials config.yaml holds that no installed, readable plugin declares.
+  readonly #orphans: ReadonlySet<string>;
 
   // `credentials`: the credential keys the plugins declare, in listing order, one entry per key.
+  // `stored`: the plugin credential keys config.yaml holds, declared or not.
   constructor(
     private readonly documents: ConfigDocumentRepository,
     credentials: readonly PluginCredentialManifest[] = [],
+    stored: readonly string[] = [],
   ) {
     this.#credentials = new Map(credentials.map((c) => [c.key, c]));
+    this.#orphans = new Set(stored.filter((key) => !this.#credentials.has(key)));
   }
 
   get credentials(): readonly PluginCredentialManifest[] {
@@ -136,7 +147,7 @@ export class ConfigService {
   isCredentialKey(key: string): boolean {
     return (
       isCredentialConfigKey(key) ||
-      this.#credentials.has(key) ||
+      this.isPluginCredential(key) ||
       parseNetworkKey(key)?.field === NETWORK_CREDENTIAL_FIELD
     );
   }
@@ -144,7 +155,7 @@ export class ConfigService {
   // Unknown keys fail before anything else is checked, also when a value comes from stdin.
   assertKnownKey(key: string): void {
     if (parseNetworkKey(key) || CONFIG_KEYS.includes(key as ConfigKey)) return;
-    if (this.#credentials.has(key)) return;
+    if (this.isPluginCredential(key)) return;
     // A key a plugin could declare may belong to a plugin that is not installed.
     const pluginMayDeclare = PLUGIN_CREDENTIAL_KEY.test(key) && !CORE_CONFIG_KEYS.has(key);
     throw new UsageError(
@@ -170,10 +181,11 @@ export class ConfigService {
       tronlinkSecretKey: maskSecret(effective.tronlinkSecretKey),
       tronlinkChannel: effective.tronlinkChannel,
     };
-    const declared = [...this.#credentials.keys()].map(
+    const plugin = [...this.#credentials.keys(), ...this.#orphans].map(
       (key) => [key, maskSecret(effective.credentials.get(key))] as const,
     );
-    if (input.key === undefined) return { ...core, ...Object.fromEntries(declared) } as ConfigView;
+    if (input.key === undefined) return { ...core, ...Object.fromEntries(plugin) } as ConfigView;
+    if (input.unset) return this.unset(input.key);
 
     const networkKey = parseNetworkKey(input.key);
     if (networkKey) {
@@ -183,7 +195,7 @@ export class ConfigService {
     }
 
     this.assertKnownKey(input.key);
-    if (this.#credentials.has(input.key)) {
+    if (this.isPluginCredential(input.key)) {
       const key = input.key;
       if (input.value === undefined) {
         return { key, value: maskSecret(effective.credentials.get(key)) };
@@ -213,6 +225,27 @@ export class ConfigService {
       document: { ...current, [key]: value },
       result: { key, value, input: input.value! },
     }));
+  }
+
+  private isPluginCredential(key: string): boolean {
+    return this.#credentials.has(key) || this.#orphans.has(key);
+  }
+
+  // Top-level writable keys only; a network field is set again rather than removed.
+  private unset(key: string): ConfigUnsetResult {
+    this.assertKnownKey(key);
+    if (!WRITABLE_CONFIG_KEYS.includes(key as WritableConfigKey) && !this.isPluginCredential(key)) {
+      throw new UsageError(
+        "invalid_value",
+        `--unset accepts ${WRITABLE_CONFIG_KEYS.join(", ")} or a plugin credential key; got ${key}`,
+      );
+    }
+    return this.documents.update((current) => {
+      const removed = Object.hasOwn(current, key);
+      const document = { ...current };
+      delete document[key];
+      return { document, result: { key, removed } };
+    });
   }
 
   private setNetworkField(

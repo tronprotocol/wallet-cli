@@ -17,7 +17,8 @@ wallet-cli config [<key>] [<value>] [options]
 
 | Option | Description |
 |---|---|
-| `--api-key-stdin` | Read a credential value from stdin (fd 0). Accepted only with a credential key: `tronlinkSecretId`, `tronlinkSecretKey`, a key a plugin declares, `networks.<id>.apiKey` |
+| `--api-key-stdin` | Read a credential value from stdin (fd 0). Accepted only with a credential key: `tronlinkSecretId`, `tronlinkSecretKey`, a plugin credential key, `networks.<id>.apiKey` |
+| `--unset` | Remove `<key>` from `config.yaml`. Takes a key and no value, and is not combined with `--api-key-stdin`. Accepted for `defaultNetwork`, `defaultOutput`, `timeoutMs`, `pluginRegistry`, `tronlinkSecretId`, `tronlinkSecretKey`, `tronlinkChannel` and a plugin credential key; any other key, including `networks.<id>.…`, is `invalid_value`. The result is `{key, removed}`; `removed` is `false` when `config.yaml` did not hold the key |
 
 Plus [global options](index.md).
 
@@ -43,13 +44,15 @@ Known keys:
 
 Plugin credentials — keys a plugin declares. Each plugin documents its own keys; `config --help` lists the keys of the plugins present.
 
-A plugin credential is a **secret** under the same rules as the core's (below): set only through `--api-key-stdin`, masked in every output (see below), and a `config.yaml` that holds one must have mode `0600`. `config` lists, reads and writes a plugin credential while a plugin that declares it is installed with a readable manifest, also when that plugin cannot be loaded. `config --help` names the declared keys with each plugin's summary, and `--json-schema` names the keys only; a key several plugins declare is listed once. With no declaring plugin, the key is unknown (`invalid_value`); a value already in `config.yaml` stays there untouched, is no longer checked or masked, and is used again when a plugin that declares it is installed. To discard it, delete the line from `config.yaml`.
+A plugin credential is a **secret** under the same rules as the core's (below): set only through `--api-key-stdin`, masked in every output (see below), and a `config.yaml` that holds one must have mode `0600`. `config` lists, reads and writes a plugin credential while a plugin that declares it is installed with a readable manifest, also when that plugin cannot be loaded. `config --help` names the declared keys with each plugin's summary, and `--json-schema` names the keys only; a key several plugins declare is listed once.
+
+A credential stays protected and masked when no installed plugin declares its key: after `plugin uninstall`, after an update that drops the key, before the plugin is installed, or while its manifest cannot be read. wallet-cli treats a top-level entry of `config.yaml` as a stored plugin credential when its key is a plugin credential key (one word of letters and digits that starts with a lower-case letter, at most 64 characters), is not a key the core reads (the keys in the table above, and `price`), and its value is a credential value (1–256 characters without control characters). These are the entries `config <key> --api-key-stdin` can write. `config` lists such a key masked, reads it masked, writes it only from `--api-key-stdin`, and removes it with `--unset`; a plugin that declares the key uses the value again once it is installed. A hand-written entry of that shape is treated the same way, so a misspelled `defaultNetwrok: nile` is masked wherever `nile` appears in output and needs mode `0600`; `config` lists it masked, and `chmod 600 config.yaml` or `wallet-cli config defaultNetwrok --unset` fixes it. Any other key that no installed plugin declares is unknown (`invalid_value`).
 
 `networks` and `aliases` are read-only as a whole; the writable network settings are the three `networks.<id>.…` leaves. Any other sub-key is `invalid_value`, and the error names the ones that are supported.
 
 Precedence for a value that has both a flag and a config key (highest first): command-line flag > config value > built-in default — e.g. `--timeout` > config `timeoutMs` > built-in 180000.
 
-**Secrets are masked in output.** `tronlinkSecretId`, `tronlinkSecretKey`, `networks.<id>.apiKey` and every declared plugin credential come back as `********` from every read, and setting one echoes `value` and `input` as `"********"` too. Any other output that repeats a configured value — a result, an error from a node or service, a warning, a progress line or a log line — shows `********` in its place.
+**Secrets are masked in output.** `tronlinkSecretId`, `tronlinkSecretKey`, `networks.<id>.apiKey` and every stored plugin credential come back as `********` from every read, and setting one echoes `value` and `input` as `"********"` too. Any other output that repeats a configured value — a result, an error from a node or service, a warning, a progress line or a log line — shows `********` in its place.
 
 - **JSON output** is masked inside string values only. Member names, numbers, `true`, `false` and `null` are never changed, so the output keeps its structure and every field its type.
 - **Text output** is masked as text: the value is replaced wherever it appears in the printed text, including where a number or label shown there equals it.
@@ -185,13 +188,14 @@ wallet-cli config networks.tron:3448148188 -o json
 
 | Mode | `data` fields |
 |---|---|
-| show all (no args) | one field per key: `defaultNetwork`, `defaultOutput`, `timeoutMs`, `pluginRegistry`, `networks` (id → `{httpEndpoint, apiKeyHeader?, apiKey?}`, endpoints trimmed to hosts), `aliases` (alias → id), `tronlinkSecretId`, `tronlinkSecretKey`, `tronlinkChannel`, then each credential a plugin declares — each only when set, secrets masked |
+| show all (no args) | one field per key: `defaultNetwork`, `defaultOutput`, `timeoutMs`, `pluginRegistry`, `networks` (id → `{httpEndpoint, apiKeyHeader?, apiKey?}`, endpoints trimmed to hosts), `aliases` (alias → id), `tronlinkSecretId`, `tronlinkSecretKey`, `tronlinkChannel`, then each credential a plugin declares and each stored plugin credential no plugin declares — each only when set, secrets masked |
 | read (`<key>`) | `key`, `value`; only `key` when the key is unset |
 | set (`<key> <value>`) | `key`, `value`, `input` (the raw string as typed); both `"********"` when the key is a secret |
+| unset (`<key> --unset`) | `key`, `removed` (`false` when `config.yaml` did not hold the key) |
 
 ## Exit status
 
-`0` success · `1` execution failure (`io_error` — an atomic config write failed) · `2` usage error (`invalid_config` — `config.yaml` is unreadable or not valid YAML; `insecure_config` — it holds service credentials but is a symlink or group/world-readable, so `chmod 600` it; `invalid_value` — unknown key (including a plugin credential no present plugin declares), a read-only key given a value, or an unsupported `networks.<id>.<field>`; `invalid_option` — a credential key given a command-line value, or `--api-key-stdin` with a key that is not a credential). See [machine-interface](../machine-interface.md).
+`0` success · `1` execution failure (`io_error` — an atomic config write failed) · `2` usage error (`invalid_config` — `config.yaml` is unreadable or not valid YAML; `insecure_config` — it holds service credentials but is a symlink or group/world-readable, so `chmod 600` it; `invalid_value` — unknown key (including a plugin credential key that no present plugin declares and `config.yaml` does not hold), a read-only key given a value or `--unset`, or an unsupported `networks.<id>.<field>`; `invalid_option` — a credential key given a command-line value, `--api-key-stdin` with a key that is not a credential, or `--unset` without a key or with a value or `--api-key-stdin`). See [machine-interface](../machine-interface.md).
 
 ## See also
 

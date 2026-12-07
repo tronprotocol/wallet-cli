@@ -1857,7 +1857,8 @@
         "wallet-cli config defaultNetwork tron:3448148188",
         "wallet-cli config networks.tron:728126428",
         "wallet-cli config networks.tron:728126428.apiKeyHeader TRON-PRO-API-KEY",
-        "printf '%s\\n' \"$TRONLINK_SECRET_ID\" | wallet-cli config tronlinkSecretId --api-key-stdin"
+        "printf '%s\\n' \"$TRONLINK_SECRET_ID\" | wallet-cli config tronlinkSecretId --api-key-stdin",
+        "wallet-cli config tronlinkSecretId --unset"
       ],
       "inputFlags": [
         {
@@ -1879,6 +1880,11 @@
             "description": "new value; omit to read the key; credentials use --api-key-stdin instead",
             "type": "string",
             "minLength": 1
+          },
+          "unset": {
+            "default": false,
+            "description": "remove the key from config.yaml: a writable top-level key or a plugin credential key",
+            "type": "boolean"
           }
         },
         "additionalProperties": false

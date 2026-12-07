@@ -140,6 +140,7 @@ export function composeCliRuntime(options: BootstrapOptions) {
   const configService = new ConfigService(
     new YamlConfigDocument(ConfigLoader.configPath(), store),
     credentials,
+    [...config.credentials.keys()],
   );
   const networkRegistry = new NetworkRegistry(config);
   const prompter = createPrompter(deadline);
@@ -255,6 +256,7 @@ export function composeCliRuntime(options: BootstrapOptions) {
       {
         reservedWords,
         loadState: (name) => plugins.state(name),
+        storedCredentials: [...config.credentials.keys()],
       },
       systemWallClock,
     ),

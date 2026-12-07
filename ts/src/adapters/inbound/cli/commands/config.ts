@@ -37,6 +37,12 @@ export function registerConfigCommands(registry: CommandRegistry, service: Confi
       .min(1)
       .optional()
       .describe("new value; omit to read the key; credentials use --api-key-stdin instead"),
+    unset: z
+      .boolean()
+      .default(false)
+      .describe(
+        "remove the key from config.yaml: a writable top-level key or a plugin credential key",
+      ),
   });
 
   registry.add({
@@ -61,11 +67,21 @@ export function registerConfigCommands(registry: CommandRegistry, service: Confi
       {
         cmd: "printf '%s\\n' \"$TRONLINK_SECRET_ID\" | wallet-cli config tronlinkSecretId --api-key-stdin",
       },
+      { cmd: "wallet-cli config tronlinkSecretId --unset" },
     ],
     formatText: TextFormatters.config,
     run: async (ctx, _network, input) => {
       const hasApiKeyInput = ctx.secrets.has("apiKey");
       if (input.key !== undefined) service.assertKnownKey(input.key);
+      if (input.unset) {
+        if (input.key === undefined || input.value !== undefined || hasApiKeyInput) {
+          throw new UsageError(
+            "invalid_option",
+            "--unset takes a key and no value, and is not combined with --api-key-stdin",
+          );
+        }
+        return service.execute(input, ctx.config, ctx.networkRegistry);
+      }
       const credential = input.key !== undefined && service.isCredentialKey(input.key);
       if (credential && input.value !== undefined) {
         throw new UsageError(
