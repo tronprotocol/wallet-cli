@@ -34,11 +34,10 @@ function isUnder(path: readonly string[], exempt: readonly ValuePath[]): boolean
   return exempt.some((e) => e.length <= path.length && e.every((part, i) => part === path[i]));
 }
 
-// Replaces configured credentials in what is written. A value is masked by structure: only string
-// values change, never member names, numbers, booleans or null, and a string at or under an exempt
-// path is written as it is. Frames written as text are masked by text; a JSON frame is masked inside
-// its string values, so it keeps its structure and value types. A frame without a credential is
-// written unchanged.
+// Replaces configured credentials in what is written. Text is masked as text. A JSON frame is
+// masked inside its string values only, never in member names, numbers, booleans or null, and a
+// string at or under an exempt path is written as it is. A frame without a credential is written
+// unchanged.
 export class CredentialMask {
   readonly #forms: readonly string[];
 
@@ -50,11 +49,20 @@ export class CredentialMask {
     return replaceAll(text, this.#forms);
   }
 
-  // A copy of `value` with every credential masked inside its strings. `exempt` paths hold an
-  // artifact the user asked for, such as a signature; masking would make it unusable.
-  value<T>(value: T, exempt: readonly ValuePath[] = []): T {
-    if (this.#forms.length === 0) return value;
-    return this.#walk(value, [], exempt) as T;
+  // `text` is compact JSON as JSON.stringify writes it, with any trailing line break; text that is
+  // not JSON is masked as text.
+  // `exempt` paths hold an artifact the user asked for, such as a signature; masking would make it
+  // unusable.
+  json(text: string, exempt: readonly ValuePath[] = []): string {
+    if (this.#forms.length === 0) return text;
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      return this.text(text);
+    }
+    const end = text.slice(text.trimEnd().length);
+    return JSON.stringify(this.#walk(value, [], exempt)) + end;
   }
 
   #walk(value: unknown, path: string[], exempt: readonly ValuePath[]): unknown {
@@ -62,57 +70,11 @@ export class CredentialMask {
       return isUnder(path, exempt) ? value : replaceAll(value, this.#forms);
     }
     if (value === null || typeof value !== "object") return value;
-    // The forms the JSON frame writes: a Uint8Array as hex, and what any toJSON returns.
-    if (value instanceof Uint8Array) {
-      return this.#walk(Buffer.from(value).toString("hex"), path, exempt);
-    }
     if (Array.isArray(value)) {
       return value.map((item, i) => this.#walk(item, [...path, `${i}`], exempt));
-    }
-    const toJSON = (value as { toJSON?: unknown }).toJSON;
-    if (typeof toJSON === "function") {
-      return this.#walk((toJSON as () => unknown).call(value), path, exempt);
     }
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [key, this.#walk(item, [...path, key], exempt)]),
     );
-  }
-
-  // Text that is not valid JSON is masked as text. Member names are kept.
-  json(text: string): string {
-    if (this.#forms.length === 0) return text;
-    let out = "";
-    let i = 0;
-    while (i < text.length) {
-      const char = text[i]!;
-      if (char === '"') {
-        let end = i + 1;
-        while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
-        if (end >= text.length) return this.text(text);
-        const token = text.slice(i, end + 1);
-        let next = end + 1;
-        while (/\s/.test(text[next] ?? "")) next++;
-        const masked = text[next] === ":" ? token : this.#string(token);
-        if (masked === undefined) return this.text(text);
-        out += masked;
-        i = end + 1;
-        continue;
-      }
-      out += char;
-      i++;
-    }
-    return out;
-  }
-
-  // The token unchanged when no credential occurs in it; undefined when it is not a JSON string.
-  #string(token: string): string | undefined {
-    let decoded: string;
-    try {
-      decoded = token.includes("\\") ? (JSON.parse(token) as string) : token.slice(1, -1);
-    } catch {
-      return undefined;
-    }
-    const masked = replaceAll(decoded, this.#forms);
-    return masked === decoded ? token : JSON.stringify(masked);
   }
 }

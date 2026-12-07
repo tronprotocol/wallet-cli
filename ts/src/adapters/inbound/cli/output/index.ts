@@ -6,7 +6,6 @@ import type {
   Pagination,
   PluginAttribution,
   QueryEcho,
-  ResultEnvelope,
   StreamManager,
   TextFormatter,
 } from "../contracts/index.js";
@@ -15,12 +14,13 @@ import { OutputEnvelope, toJson } from "./envelope.js";
 import { renderErrorDetails, renderGenericText } from "../render/index.js";
 import { sanitizeText } from "../render/scalars.js";
 import { errorEnvelope } from "./errors.js";
-import { artifactPaths } from "./artifacts.js";
+import { artifactHex, artifactPaths } from "./artifacts.js";
 
 export interface OutputFormatter {
   // The format of the frames `success` and `event` return.
   readonly format: FrameFormat;
-  // Return the result frame, already masked, for streams.result(frame, format, true).
+  // Return the result frame, masked but for the artifact the user asked for, for
+  // streams.result(frame, format, true).
   success(
     command: string,
     net: NetworkDescriptor | undefined,
@@ -52,15 +52,6 @@ abstract class BaseOutputFormatter {
     return this.#plugin !== undefined;
   }
 
-  // The envelope with credentials masked inside its strings, except the artifact of a core command.
-  protected masked(env: ResultEnvelope, data: unknown): ResultEnvelope {
-    const exempt = this.pluginServed ? [] : artifactPaths(env.command, data);
-    return this.streams.maskValue(
-      env,
-      exempt.map((path) => ["data", ...path]),
-    );
-  }
-
   protected meta() {
     return {
       durationMs: Date.now() - this.startedAt,
@@ -81,7 +72,11 @@ class JsonOutputFormatter extends BaseOutputFormatter implements OutputFormatter
       ...(paged.pagination ? { pagination: paged.pagination } : {}),
       ...(ordered.query ? { query: ordered.query } : {}),
     });
-    return toJson(this.masked(env, data));
+    const exempt = this.pluginServed ? [] : artifactPaths(command, net?.family, data);
+    return this.streams.maskJson(
+      toJson(env),
+      exempt.map((path) => ["data", ...path]),
+    );
   }
 
   error(err: CliError, ctx?: { commandId?: string; net?: NetworkDescriptor }): void {
@@ -166,16 +161,19 @@ class HumanOutputFormatter extends BaseOutputFormatter implements OutputFormatte
     formatText?: TextFormatter,
     accountLabel?: string,
   ): string {
-    const env = this.masked(OutputEnvelope.success(command, net, data, this.meta()), data);
+    const env = OutputEnvelope.success(command, net, data, this.meta());
     // Redirected build-only and sign-only output of core commands is the bare hex, so `> tx.hex` writes a usable file.
-    const hex = this.stdoutIsTerminal || this.pluginServed ? undefined : artifactHex(env.data);
+    const hex =
+      this.stdoutIsTerminal || this.pluginServed
+        ? undefined
+        : artifactHex(env.command, net?.family, env.data);
     if (hex !== undefined) return sanitizeText(hex);
+    // Renderers branch on the real values; the text they return is masked as text.
     const values = singleLineStrings(env.data);
-    // The text is drawn from masked values only, so it agrees with the JSON frame.
-    const shown = this.streams.maskValue({ net, accountLabel });
-    const ctx = { command: env.command, net: shown.net, accountLabel: shown.accountLabel };
-    const custom = formatText?.(values, ctx);
-    return sanitizeText(custom ?? renderGenericText(env.command, shown.net, values));
+    const custom = formatText?.(values, { command: env.command, net, accountLabel });
+    return this.streams.maskText(
+      sanitizeText(custom ?? renderGenericText(env.command, net, values)),
+    );
   }
 
   error(err: CliError): void {
@@ -211,14 +209,6 @@ function singleLineStrings(value: unknown): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [key, singleLineStrings(entry)]),
   );
-}
-
-function artifactHex(data: unknown): string | undefined {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
-  const { mode, hex } = data as Record<string, unknown>;
-  return (mode === "build-only" || mode === "sign-only") && typeof hex === "string" && hex !== ""
-    ? hex
-    : undefined;
 }
 
 function renderEvent(e: ProgressEvent): string {

@@ -244,10 +244,13 @@ describe("a masked JSON frame stays valid JSON", () => {
     },
   );
 
-  it("writes a frame without a credential byte for byte", () => {
-    const frame =
-      '{\n  "big": 123456789012345678901234567890,\n  "f": 1.50,\t"s": "a\\u00e9\\/b"\n}';
-    expect(json([API_KEY, "90000"], frame)).toBe(frame);
+  it("writes a JSON.stringify frame without a credential byte for byte", () => {
+    const frame = JSON.stringify({
+      big: 1.2345678901234568e29,
+      f: 1.5,
+      s: "a\u00e9\u2028/b",
+    });
+    expect(json([API_KEY, "90000"], `${frame}\n`)).toBe(`${frame}\n`);
   });
 
   it.each([
@@ -378,18 +381,23 @@ describe("the last-resort report after the runtime is composed", () => {
   });
 });
 
-describe("a value masked by structure", () => {
-  it("masks what a toJSON returns, on a plain object too, and a Uint8Array's hex", () => {
-    const mask = new CredentialMask(["beef"]);
-    const value = { plain: { toJSON: () => "beef" }, bytes: Uint8Array.from([0xbe, 0xef, 1]) };
-    expect(JSON.parse(JSON.stringify(mask.value(value)))).toEqual({
-      plain: "********",
-      bytes: "********01",
+describe("a JSON frame with exempt paths", () => {
+  it("keeps the strings at and under an exempt path and masks the rest", () => {
+    const frame = JSON.stringify({
+      data: { hex: "beef", signed: { signature: ["beef"] }, note: "beef" },
     });
+    expect(
+      JSON.parse(
+        new CredentialMask(["beef"]).json(frame, [
+          ["data", "hex"],
+          ["data", "signed", "signature"],
+        ]),
+      ),
+    ).toEqual({ data: { hex: "beef", signed: { signature: ["beef"] }, note: "********" } });
   });
 });
 
-describe("a JSON frame masked by text keeps its member names", () => {
+describe("a JSON frame keeps its member names", () => {
   it("masks string values and leaves member names, even one equal to a credential", () => {
     const frame = JSON.stringify({ success: true, data: { success: "success story" } }, null, 2);
     expect(JSON.parse(new CredentialMask(["success"]).json(frame))).toEqual({

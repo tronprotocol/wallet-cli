@@ -3,14 +3,15 @@ import type { WarningItem } from "./envelope.js";
 
 export type DiagnosticLevel = "info" | "debug" | "warn";
 
-// How a frame is masked: a JSON frame by token, so it stays valid JSON.
+// How a frame is masked: a JSON frame inside its string values, so it keeps its structure.
 export type FrameFormat = "json" | "text";
 
 export interface StreamManager {
-  // `masked`: the frame was projected from a value maskValue already masked; it is written as is.
+  // `masked`: maskText or maskJson already masked the frame; it is written as is.
   result(text: string, format?: FrameFormat, masked?: boolean): void;
-  // A copy with configured credentials masked inside its strings, except under the `exempt` paths.
-  maskValue<T>(value: T, exempt?: readonly (readonly string[])[]): T;
+  maskText(text: string): string;
+  // Masks inside string values only, except under the `exempt` paths.
+  maskJson(text: string, exempt?: readonly (readonly string[])[]): string;
   diagnostic(level: DiagnosticLevel, msg: WarningItem): void;
   // Always writes to stderr.
   errorLine(msg: string): void;

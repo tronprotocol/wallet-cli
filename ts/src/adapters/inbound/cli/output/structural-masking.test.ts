@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { z } from "zod";
@@ -15,6 +15,8 @@ import { CommandDeadline } from "../../../../application/services/command-deadli
 import { Prompter } from "../input/prompt/index.js";
 import { SecretResolver } from "../input/secret/index.js";
 import { main } from "../../../../bootstrap/runner.js";
+import { TextFormatters } from "../render/index.js";
+import type { TextFormatter } from "../contracts/index.js";
 
 const homes: string[] = [];
 afterEach(() => {
@@ -32,9 +34,13 @@ function tempHome(config?: string): string {
 }
 
 // The whole CLI, as a process runs it, in a home whose config holds the given credentials.
-async function run(config: string, args: string[]): Promise<{ code: number; out: string }> {
+async function run(
+  config: string,
+  args: string[],
+  home = tempHome(config),
+): Promise<{ code: number; out: string }> {
   const previous = process.env.WALLET_CLI_HOME;
-  process.env.WALLET_CLI_HOME = tempHome(config);
+  process.env.WALLET_CLI_HOME = home;
   const out: string[] = [];
   const outSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
     out.push(String(chunk));
@@ -94,14 +100,28 @@ describe("a JSON result keeps its member names and value types", () => {
   });
 });
 
-// A shell whose `tx sign` (TRON) or plugin command returns `data`, with `credential` configured.
-async function shellResult(
-  output: "json" | "text",
-  credential: string,
-  data: object,
+interface ShellCase {
+  output: "json" | "text";
+  credential: string;
+  data: object;
+  path?: string[];
+  family?: "tron" | "evm";
+  plugin?: boolean;
+  terminal?: boolean;
+  formatText?: TextFormatter;
+}
+
+// The CLI shell, with one chain command at `path` that returns `data` and `credential` configured.
+async function shellResult({
+  output,
+  credential,
+  data,
   path = ["tx", "sign"],
+  family = "tron",
   plugin = false,
-): Promise<string> {
+  terminal = true,
+  formatText,
+}: ShellCase): Promise<string> {
   const out: string[] = [];
   const streams = new StreamManager(
     output,
@@ -113,7 +133,7 @@ async function shellResult(
   );
   const config = ConfigLoader.load({ WALLET_CLI_HOME: tempHome() });
   const networkRegistry = new NetworkRegistry(config);
-  const formatter = createOutputFormatter(output, streams, Date.now(), true);
+  const formatter = createOutputFormatter(output, streams, Date.now(), terminal);
   const prompter = new Prompter({
     isTTY: () => false,
     question: async () => "",
@@ -133,13 +153,18 @@ async function shellResult(
       auth: "none",
       examples: [],
       baseFields: z.object({}),
+      ...(formatText ? { formatText } : {}),
     },
-    "tron",
+    family,
     { run: async () => data },
   );
   const shellOpts = {
     registry,
-    globals: { output, verbose: false, network: "tron:728126428" },
+    globals: {
+      output,
+      verbose: false,
+      network: family === "tron" ? "tron:728126428" : "eip155:1",
+    },
     deps: {
       config,
       deadline: new CommandDeadline(0),
@@ -160,43 +185,253 @@ async function shellResult(
   return out.join("");
 }
 
-describe("the artifact of a core command is written as it is; the rest is masked", () => {
+const dataOf = <T>(frame: string) => (JSON.parse(frame) as { data: T }).data;
+
+describe("JSON keeps the protocol fields of a TRON transaction and masks the rest", () => {
   const TX_ID = "0123beef4567";
   const signedJson = {
     kind: "sign",
     mode: "sign-only",
     signed: {
       txID: TX_ID,
-      raw_data: { ref_block_hash: "beef" },
+      raw_data: { ref_block_hash: "beef", note: "beef annotation" },
       raw_data_hex: "0a02beef",
       signature: ["beefbeef"],
+      raw: "beef raw",
+      hash: "beef hash",
       visible: false,
-      note: "relayed by beef service",
     },
     address: "T1",
     txId: TX_ID,
   };
 
-  it("keeps the signed protocol fields and masks the receipt txId and other members", async () => {
-    const out = await shellResult("json", "beef", signedJson);
-    const data = (JSON.parse(out) as { data: typeof signedJson }).data;
-    expect(data.signed).toEqual({ ...signedJson.signed, note: "relayed by ******** service" });
+  it("keeps txID, raw_data_hex and signature, and masks raw_data, raw, hash and the receipt txId", async () => {
+    const data = dataOf<typeof signedJson>(
+      await shellResult({ output: "json", credential: "beef", data: signedJson }),
+    );
+    expect(data.signed).toEqual({
+      txID: TX_ID,
+      raw_data: { ref_block_hash: "********", note: "******** annotation" },
+      raw_data_hex: "0a02beef",
+      signature: ["beefbeef"],
+      raw: "******** raw",
+      hash: "******** hash",
+      visible: false,
+    });
     expect(data.txId).toBe("0123********4567");
   });
 
   it("masks every field of the same result from a plugin", async () => {
-    const out = await shellResult("json", "beef", signedJson, ["tx", "sign"], true);
+    const out = await shellResult({
+      output: "json",
+      credential: "beef",
+      data: signedJson,
+      plugin: true,
+    });
     expect(out).not.toContain("beef");
   });
 
-  it("keeps an artifact of 7,000 strings in JSON and text", async () => {
+  it("keeps an artifact of 7,000 strings", async () => {
     const signature = Array.from({ length: 7000 }, (_, i) => `beef${i}`);
     const data = { ...signedJson, signed: { ...signedJson.signed, signature } };
-    const json = await shellResult("json", "beef", data);
-    expect((JSON.parse(json) as { data: typeof data }).data.signed.signature).toEqual(signature);
-    const text = await shellResult("text", "beef", data);
-    expect(text).toContain("beef6999");
-    expect(text).toContain("0123********4567");
-    expect(text).toContain("relayed by ******** service");
+    const json = await shellResult({ output: "json", credential: "beef", data });
+    expect(dataOf<typeof data>(json).signed.signature).toEqual(signature);
+  });
+
+  it("keeps the TRON hex of a build-only result whose mode equals the credential", async () => {
+    const data = {
+      kind: "send",
+      mode: "build-only",
+      hex: "0a02build-only",
+      tx: {
+        txID: "abbuild-only",
+        raw_data: { note: "build-only" },
+        raw_data_hex: "0a02build-only",
+      },
+    };
+    const json = dataOf<Record<string, unknown>>(
+      await shellResult({ output: "json", credential: "build-only", data, path: ["tx", "send"] }),
+    );
+    expect(json).toEqual({
+      kind: "send",
+      mode: "********",
+      hex: "0a02build-only",
+      tx: { txID: "abbuild-only", raw_data: { note: "********" }, raw_data_hex: "0a02build-only" },
+    });
+  });
+});
+
+describe("JSON keeps an EVM signed transaction on an EVM command only", () => {
+  const signed = {
+    kind: "sign",
+    mode: "sign-only",
+    signed: { raw: "0xbeef", hash: "0xbeef" },
+    hex: "0xbeef",
+  };
+
+  it("keeps raw, hash and hex on EVM", async () => {
+    const out = await shellResult({
+      output: "json",
+      credential: "beef",
+      data: signed,
+      family: "evm",
+    });
+    expect(dataOf<typeof signed>(out)).toEqual(signed);
+  });
+
+  it("masks an artifact of a command that declares none", async () => {
+    const out = await shellResult({
+      output: "json",
+      credential: "beef",
+      data: signed,
+      family: "evm",
+      path: ["block"],
+    });
+    expect(out).not.toContain("beef");
+  });
+});
+
+describe("JSON keeps the shape the serializer writes", () => {
+  const data = () => ({
+    buffer: Buffer.from([0, 7]),
+    bytes: Uint8Array.from([0, 7]),
+    big: 7123n,
+    keyed: { toJSON: (key: string) => `key ${key}` },
+  });
+  const expected = {
+    buffer: { type: "Buffer", data: [0, 7] },
+    bytes: "0007",
+    big: "7123",
+    keyed: "key keyed",
+  };
+
+  it.each(["", "unrelated"])(
+    "writes Buffer, Uint8Array, bigint and keyed toJSON as before (credential %j)",
+    async (credential) => {
+      const out = await shellResult({ output: "json", credential, data: data(), path: ["block"] });
+      expect(dataOf(out)).toEqual(expected);
+    },
+  );
+
+  it("masks a bigint's decimal string that equals a credential", async () => {
+    const out = await shellResult({
+      output: "json",
+      credential: "7123",
+      data: data(),
+      path: ["block"],
+    });
+    expect(dataOf(out)).toEqual({ ...expected, big: "********" });
+  });
+});
+
+describe("text is rendered from the real result and masked as text", () => {
+  const built = {
+    kind: "send",
+    mode: "build-only",
+    hex: "0a02build-only",
+    tx: { txID: "ab", raw_data: {}, raw_data_hex: "0a02build-only" },
+    fee: { feeModel: "tron-resource" },
+  };
+
+  it("writes the bare hex of a redirected build-only result whose mode equals the credential", async () => {
+    const out = await shellResult({
+      output: "text",
+      credential: "build-only",
+      data: built,
+      path: ["tx", "send"],
+      terminal: false,
+      formatText: TextFormatters.txReceipt as TextFormatter,
+    });
+    expect(out).toBe("0a02build-only\n");
+  });
+
+  it("renders the build-only receipt at a terminal and masks it as text", async () => {
+    const out = await shellResult({
+      output: "text",
+      credential: "build-only",
+      data: built,
+      path: ["tx", "send"],
+      formatText: TextFormatters.txReceipt as TextFormatter,
+    });
+    expect(out).toContain("Built");
+    expect(out).not.toContain("Sent");
+    expect(out).not.toContain("build-only");
+  });
+
+  it("renders a TRON block when the credential is the family name", async () => {
+    const block = {
+      block: { blockID: "00ab", block_header: { raw_data: { number: 1 } } },
+      number: 1234567,
+      timestampMs: 1722925264000,
+      transactionCount: 2,
+    };
+    const out = await shellResult({
+      output: "text",
+      credential: "tron",
+      data: block,
+      path: ["block"],
+      formatText: TextFormatters.block,
+    });
+    expect(out).toContain("1,234,567");
+    expect(out).not.toContain("tron");
+  });
+
+  it("masks a signed receipt as text, its signature included", async () => {
+    const signature = Array.from({ length: 7000 }, (_, i) => `beef${i}`);
+    const out = await shellResult({
+      output: "text",
+      credential: "beef",
+      data: {
+        kind: "sign",
+        mode: "sign-only",
+        signed: { txID: "0123beef4567", signature },
+        txId: "0123beef4567",
+      },
+    });
+    expect(out).toContain("0123********4567");
+    expect(out).not.toContain("beef");
+  });
+});
+
+describe("an installed plugin's text formatter", () => {
+  function install(config: string): string {
+    const home = tempHome(config);
+    const version = join(home, "plugins", "cap", "versions", "1.0.0-aaaaaaaaaaaa");
+    mkdirSync(version, { recursive: true });
+    writeFileSync(
+      join(version, "index.mjs"),
+      `const sdk = globalThis[Symbol.for("wallet-cli.plugin-sdk")];
+      export function register(host) {
+        const captured = host.services.config.credential("capKey");
+        host.command({ path: ["cap", "show"], network: "none", wallet: "none", auth: "none",
+          fields: sdk.cli.z.object({}), examples: [],
+          formatText: () => "captured " + captured,
+          run: async () => ({ shown: true }) });
+      }`,
+    );
+    writeFileSync(
+      join(home, "plugins", "cap", "active.json"),
+      JSON.stringify({
+        schema: 2,
+        name: "cap",
+        version: "1.0.0",
+        sdkVersion: "^1.0.0",
+        groups: [{ name: "cap", summary: "cap", families: [] }],
+        credentials: [{ key: "capKey", summary: "cap key" }],
+        entry: "versions/1.0.0-aaaaaaaaaaaa/index.mjs",
+        source: { type: "registry", spec: "cap@1.0.0", registry: "https://registry.npmjs.org" },
+        entrySha256: "",
+        installedAt: "2026-12-07T00:00:00.000Z",
+      }),
+    );
+    return home;
+  }
+
+  it("is masked when it prints a value it captured", async () => {
+    const config = `capKey: "inert-marker-77"\n`;
+    const { code, out } = await run(config, ["cap", "show"], install(config));
+    expect(code).toBe(0);
+    expect(out).toContain("captured ********");
+    expect(out).not.toContain("inert-marker-77");
   });
 });

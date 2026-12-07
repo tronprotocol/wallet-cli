@@ -45,8 +45,12 @@ export class StreamManager implements IStreamManager {
     else this.#out(frame, format);
   }
 
-  maskValue<T>(value: T, exempt: readonly (readonly string[])[] = []): T {
-    return this.#mask.value(value, exempt);
+  maskText(text: string): string {
+    return this.#mask.text(text);
+  }
+
+  maskJson(text: string, exempt: readonly (readonly string[])[] = []): string {
+    return this.#mask.json(text, exempt);
   }
 
   diagnostic(level: DiagnosticLevel, msg: WarningItem): void {
