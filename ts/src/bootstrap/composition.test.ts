@@ -135,6 +135,24 @@ describe("a config.yaml error that names a network an alias resolves", () => {
   });
 });
 
+describe("a masked bootstrap error keeps its stable envelope fields", () => {
+  it("keeps insecure_config when a stored credential is the word config", async () => {
+    const root = home("probeKey: config\n");
+    chmodSync(join(root, "config.yaml"), 0o644);
+    const json = await run(root, ["config", "-o", "json"]);
+    expect(json.code).toBe(2);
+    expect(JSON.parse(json.out)).toMatchObject({
+      schema: "wallet-cli.result.v1",
+      success: false,
+      command: "",
+      error: { code: "insecure_config" },
+    });
+    const text = await run(root, ["config", "-o", "text"]);
+    expect(text.code).toBe(2);
+    expect(text.err).toContain("[insecure_config]");
+  });
+});
+
 describe("plugin uninstall", () => {
   it("names the credential keys it leaves in config.yaml", async () => {
     const root = home(STORED);
@@ -196,6 +214,22 @@ describe("config --unset", () => {
     expect(code).toBe(0);
     expect(JSON.parse(out).data).toEqual({ key: "probeKey", value: "********", input: "********" });
     expect(readFileSync(join(root, "config.yaml"), "utf8")).toBe("probeKey: fresh-secret\n");
+  });
+
+  it.each([
+    [["--unset=true", "config", "tronlinkSecretId"]],
+    [["--unset", "true", "config", "tronlinkSecretId"]],
+    [["--unset", "config", "tronlinkSecretId"]],
+  ])("refuses %j with --api-key-stdin before reading a pipe that stays open", async (args) => {
+    const started = performance.now();
+    const { code, out } = await run(
+      home(STORED),
+      ["--timeout", "5000", ...args, "--api-key-stdin", "-o", "json"],
+      new Readable({ read() {} }),
+    );
+    expect(code).toBe(2);
+    expect(JSON.parse(out).error.code).toBe("invalid_option");
+    expect(performance.now() - started).toBeLessThan(4000);
   });
 
   it("checks the --unset argument shape before the key", async () => {

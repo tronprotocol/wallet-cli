@@ -298,6 +298,17 @@ describe("registerPlugin", () => {
   it.each([
     ["own", (c: object) => ({ ...c, stdinExcludes: ["--x"] })],
     ["inherited", (c: object) => Object.assign(Object.create({ stdinExcludes: ["--x"] }), c)],
+    [
+      "own field removed from the declaration while it is copied",
+      (c: object) => {
+        const declared: Record<string, unknown> = { stdinExcludes: ["--x"], ...c };
+        Object.defineProperty(declared, "zz", {
+          enumerable: true,
+          get: () => delete declared.stdinExcludes,
+        });
+        return declared;
+      },
+    ],
   ])("refuses stdinExcludes as an %s field", (_how, declare) => {
     expect(
       publish(

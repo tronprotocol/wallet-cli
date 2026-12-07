@@ -38,36 +38,29 @@ export class ConfigLoader {
     return join(ConfigLoader.resolveRoot(env), "config.yaml");
   }
 
-  // The credential values config.yaml holds, read without validation, to mask an error raised while
-  // the configuration loads; empty when the file cannot be read or parsed.
-  static credentialValues(env: NodeJS.ProcessEnv = process.env): string[] {
-    const path = ConfigLoader.configPath(env);
-    let raw: Record<string, unknown>;
-    try {
-      if (!existsSync(path)) return [];
-      raw = readConfigDocument(path) as Record<string, unknown>;
-    } catch {
-      return [];
-    }
-    if (!isMapping(raw)) return [];
-    const values: unknown[] = CREDENTIAL_CONFIG_KEYS.map((key) => ownValue(raw, key));
-    for (const [key, value] of Object.entries(raw)) {
-      if (isStoredPluginCredential(key, value)) values.push(value);
-    }
-    if (isMapping(raw.networks)) {
-      for (const network of Object.values(raw.networks)) {
-        if (isMapping(network)) values.push(network[NETWORK_CREDENTIAL_FIELD]);
-      }
-    }
-    return values.filter((value): value is string => typeof value === "string" && value !== "");
-  }
-
   // config.yaml overrides builtins; callers apply runtime environment and flag overrides.
   // `credentialKeys` are the plugin credential keys installed plugins declare. Every stored plugin
   // credential is read and checked, also one whose plugin is absent or unreadable.
   static load(
     env: NodeJS.ProcessEnv = process.env,
     credentialKeys: readonly string[] = [],
+  ): Config {
+    const path = ConfigLoader.configPath(env);
+    const raw = existsSync(path) ? readConfigDocument(path) : undefined;
+    try {
+      return ConfigLoader.fromDocument(path, raw, credentialKeys);
+    } catch (error) {
+      if (raw !== undefined && typeof error === "object" && error !== null) {
+        LOAD_FAILURE_CREDENTIALS.set(error, credentialValuesOf(raw));
+      }
+      throw error;
+    }
+  }
+
+  private static fromDocument(
+    path: string,
+    raw: ReturnType<typeof readConfigDocument> | undefined,
+    credentialKeys: readonly string[],
   ): Config {
     const networks: Record<string, NetworkDescriptor> = {};
     for (const [id, d] of Object.entries(BUILTIN_NETWORKS)) networks[id] = { ...d };
@@ -83,9 +76,7 @@ export class ConfigLoader {
     let tronlinkChannel: string | undefined;
     const credentials = new Map<string, string>();
 
-    const path = ConfigLoader.configPath(env);
-    if (existsSync(path)) {
-      const raw = readConfigDocument(path);
+    if (raw !== undefined) {
       for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
         if (isStoredPluginCredential(key, value)) credentials.set(key, value);
       }
@@ -177,6 +168,28 @@ export class ConfigLoader {
       credentials,
     };
   }
+}
+
+// The credential values of the config.yaml whose load raised `error`, for masking its message.
+export function configLoadCredentials(error: unknown): readonly string[] {
+  return (typeof error === "object" && error !== null && LOAD_FAILURE_CREDENTIALS.get(error)) || [];
+}
+
+const LOAD_FAILURE_CREDENTIALS = new WeakMap<object, readonly string[]>();
+
+// Every credential value the document holds, read without validation.
+function credentialValuesOf(raw: unknown): string[] {
+  if (!isMapping(raw)) return [];
+  const values: unknown[] = CREDENTIAL_CONFIG_KEYS.map((key) => ownValue(raw, key));
+  for (const [key, value] of Object.entries(raw)) {
+    if (isStoredPluginCredential(key, value)) values.push(value);
+  }
+  if (isMapping(raw.networks)) {
+    for (const network of Object.values(raw.networks)) {
+      if (isMapping(network)) values.push(network[NETWORK_CREDENTIAL_FIELD]);
+    }
+  }
+  return values.filter((value): value is string => typeof value === "string" && value !== "");
 }
 
 // The fields `config set networks.<id>.<field>` writes; messages never echo the values.

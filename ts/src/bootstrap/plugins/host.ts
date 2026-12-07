@@ -387,8 +387,8 @@ export function pluginCommandForms(
     definition.path.length > 2
   )
     throw refuse("has a path that is not one or two command words");
-  // `in` also finds a field the declaration inherits.
-  const field = CORE_ONLY_FIELDS.find((f) => f in declared);
+  // Own fields are checked on the copy that is registered; `in` on the declaration finds inherited ones.
+  const field = CORE_ONLY_FIELDS.find((f) => Object.hasOwn(definition, f) || f in declared);
   if (field) throw refuse(`sets ${field}`);
   if (definition.run === undefined) throw refuse("has no run");
   if (typeof definition.run !== "function") throw refuse("has a run that is not a function");

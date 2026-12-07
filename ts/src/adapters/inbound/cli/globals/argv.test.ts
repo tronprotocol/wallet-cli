@@ -229,3 +229,15 @@ describe("stdinExclusionError", () => {
     },
   );
 });
+
+describe("commandPathOf with command flags skipped", () => {
+  const isConfig = (path: string[]) => path.join(" ") === "config";
+  it.each([
+    [["--unset=true", "config", "k"]],
+    [["--unset", "true", "config", "k"]],
+    [["--unset", "config", "k"]],
+  ])("finds config in %j", (tokens) => {
+    expect(commandPathOf(tokens, isConfig, true)).toEqual(["config"]);
+    expect(commandPathOf(tokens, isConfig)).toBeUndefined();
+  });
+});

@@ -6,7 +6,11 @@ import { HelpService, hasMeta } from "../adapters/inbound/cli/help/index.js";
 import { assertNoTailFlags, buildCli } from "../adapters/inbound/cli/shell/index.js";
 import { commandId } from "../adapters/inbound/cli/command-id.js";
 import { createOutputFormatter } from "../adapters/inbound/cli/output/index.js";
-import { exitCodeOf, normalizeCliError } from "../adapters/inbound/cli/output/errors.js";
+import {
+  exitCodeOf,
+  maskErrorDiagnostics,
+  normalizeCliError,
+} from "../adapters/inbound/cli/output/errors.js";
 import { StreamManager } from "../adapters/inbound/cli/stream/index.js";
 import {
   commandPathOf,
@@ -23,32 +27,27 @@ import {
   renderMigrationOutcome,
 } from "../adapters/inbound/cli/migration/index.js";
 import { composeCliRuntime } from "./composition.js";
-import { ConfigLoader } from "../adapters/outbound/config/index.js";
+import { configLoadCredentials } from "../adapters/outbound/config/index.js";
+import { CredentialMask } from "../adapters/inbound/cli/output/mask.js";
 import { homedir } from "node:os";
 import { reportFatal } from "../adapters/inbound/cli/output/fatal.js";
 
 export const VERSION = packageMetadata.version;
 
-// Bootstrap failures use argv output settings because config may be unreadable. `credentials` masks
-// what a failure while loading the configuration can repeat from config.yaml.
+// Bootstrap failures use argv output settings because config may be unreadable. The credentials
+// that config.yaml held when its load failed are masked in the error's message and details.
 function reportBootstrapFailure(
   error: unknown,
   globals: { output?: OutputMode; verbose?: boolean },
   startedAt: number,
-  credentials: readonly string[] = [],
 ): ExitCode {
   const output = globals.output ?? CONFIG_DEFAULTS.defaultOutput;
-  const normalized = normalizeCliError(error);
-  const streams = new StreamManager(
-    output,
-    globals.verbose ?? false,
-    undefined,
-    undefined,
-    undefined,
-    credentials,
-  );
+  const credentials = configLoadCredentials(error);
+  const normalized = maskErrorDiagnostics(normalizeCliError(error), credentials);
+  const streams = new StreamManager(output, globals.verbose ?? false);
   if (normalized.code === "internal_error") {
-    streams.diagnostic("debug", `bootstrap error: ${redactErrorMessage(String(error))}`);
+    const message = new CredentialMask(credentials).text(redactErrorMessage(String(error)));
+    streams.diagnostic("debug", `bootstrap error: ${message}`);
   }
   createOutputFormatter(output, streams, startedAt).error(normalized);
   return exitCodeOf(normalized);
@@ -164,11 +163,7 @@ async function runCommand(argv: string[], reached: ReachedRuntime = {}): Promise
   try {
     runtime = composeCliRuntime({ globals, secretPaths, startedAt, monotonicStart });
   } catch (error) {
-    const credentials = ConfigLoader.credentialValues();
-    return {
-      code: reportBootstrapFailure(error, globals, startedAt, credentials),
-      longLived: false,
-    };
+    return { code: reportBootstrapFailure(error, globals, startedAt), longLived: false };
   }
   reached.streams = runtime.streams;
   const end = (code: ExitCode): CommandEnd => ({ code, longLived: runtime.lifetime.longLived });
@@ -186,7 +181,11 @@ async function runCommand(argv: string[], reached: ReachedRuntime = {}): Promise
       return end(help.handleMeta(hasMeta(tokens) ? tokens : ["--help"]));
     }
 
-    const neutralPath = commandPathOf(tokens, (p) => runtime.registry.resolveNeutral(p) !== null);
+    const neutralPath = commandPathOf(
+      tokens,
+      (p) => runtime.registry.resolveNeutral(p) !== null,
+      true,
+    );
     const exclusion = stdinExclusionError(
       tokens,
       stdinFlags,

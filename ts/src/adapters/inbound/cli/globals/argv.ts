@@ -149,10 +149,12 @@ export function invalidGlobalError(invalid: InvalidGlobal[]): UsageError | undef
 }
 
 // The longest command path named by the leading words of argv, skipping global flags; undefined when
-// argv names no registered command. Command flags end the search.
+// argv names no registered command. Command flags end the search, unless `skipCommandFlags` skips
+// them with a following true or false, as the parser reads a boolean option placed before the path.
 export function commandPathOf(
   tokens: string[],
   isCommand: (path: string[]) => boolean,
+  skipCommandFlags = false,
 ): string[] | undefined {
   const words: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -167,7 +169,8 @@ export function commandPathOf(
       continue;
     }
     if (SECRET_STDIN_FLAGS[flag] || BOOLEAN_FLAGS[flag] || NEGATED_FLAGS[flag]) continue;
-    break;
+    if (!skipCommandFlags) break;
+    if (!token.includes("=") && (tokens[i + 1] === "true" || tokens[i + 1] === "false")) i++;
   }
   for (let length = words.length; length > 0; length--) {
     const path = words.slice(0, length);
