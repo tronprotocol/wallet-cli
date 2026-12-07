@@ -748,6 +748,27 @@ describe("host.command", () => {
     });
   });
 
+  it("refuses a path of three words, and registers one- and two-word paths", () => {
+    expect(declare(command(["demo", "top", "leaf"]))).toEqual({
+      ok: false,
+      reason: "plugin demo command demo top leaf has a path that is not one or two words",
+    });
+    expect(declare(neutralCommand(["demo", "a", "b", "c"]))).toMatchObject({ ok: false });
+    expect(declare(neutralCommand([]))).toMatchObject({ ok: false });
+    const t = targets();
+    expect(
+      publish(
+        plugin((host) => {
+          host.command(neutralCommand(["demo"]));
+          host.command(command(["demo", "show"]));
+        }),
+        t,
+      ),
+    ).toEqual({ ok: true });
+    expect(t.commands.resolveNeutral(["demo"])).not.toBeNull();
+    expect(t.commands.resolveChain(["demo", "show"])).not.toBeNull();
+  });
+
   it("refuses a path declared twice, also once with run and once with families", () => {
     const neutral = {
       path: ["demo", "x"],

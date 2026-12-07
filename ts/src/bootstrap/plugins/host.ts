@@ -368,6 +368,9 @@ export function pluginCommandForms(
   // Checked on a copy, so the plugin cannot change the declaration after the check.
   const definition = snapshot({ ...declared }) as PluginCommand & Record<string, unknown>;
   ownsPath(definition.path);
+  // The shell routes only `<group>` and `<group> <verb>`; another path could never run.
+  if (!Array.isArray(definition.path) || definition.path.length < 1 || definition.path.length > 2)
+    throw refuse("has a path that is not one or two words");
   // `in` also finds a field the declaration inherits.
   const field = WALLET_MANAGEMENT_FIELDS.find((f) => f in declared);
   if (field) throw refuse(`sets ${field}`);

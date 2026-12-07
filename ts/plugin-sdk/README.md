@@ -46,7 +46,8 @@ to stdout or stderr. Capability keys start with the plugin name or a group word,
 
 ### Commands
 
-`host.command(definition)` declares one command with one `run(ctx, network, input)`. `fields` is its one
+`host.command(definition)` declares one command with one `run(ctx, network, input)`. Its `path` is the group
+word alone or the group word and one verb, such as `["hello", "network"]`. `fields` is its one
 schema: arity, help, `--json-schema` and validation come from it. An optional `refine(value, ctx)` adds
 checks across fields. Whether the command names `families` decides the rest:
 
@@ -91,8 +92,11 @@ command, for a declaration whose `run` is missing or not a function; whose `fiel
 or whose `refine` is not a function; whose `families` is not a list, is empty, or names an unknown family or
 one family twice; with no `families` and a `network` other than `"none"` or `"optional"`; with a field of the
 other case; with `familyFields` that is not a plain object, names a family the command does not declare, or
-holds anything but `fields` (a Zod object schema) and `refine` (a function); with a wallet management field;
-with a path outside the plugin's groups; or with a path declared twice. A refused declaration adds nothing.
+holds anything but `fields` (a Zod object schema) and `refine` (a function); whose `examples` is not a list of
+`{ cmd, note? }` strings, `summary` or `description` is not a string, `positionals` is not a list of
+`{ field, placeholder? }` strings, or `exclusive` is not a list of `{ label, flags, select? }`; with a wallet
+management field; with a path that is not one or two words (`<group>` or `<group> <verb>`), is outside the
+plugin's groups, or is declared twice. A refused declaration adds nothing.
 
 `build.mjs` bundles the module with its dependencies, keeps the four runtime entries external, refuses
 the `/testing` entry, and then stamps the manifest.
