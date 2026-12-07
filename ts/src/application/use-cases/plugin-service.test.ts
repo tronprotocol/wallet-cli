@@ -20,6 +20,7 @@ import type { InstalledPlugin } from "../ports/plugin-store.js";
 import type { ExecutionDeadline } from "../contracts/deadline.js";
 import { formatRegistrySpec, PLUGIN_SDK_VERSION } from "../../domain/plugins/index.js";
 import { PLUGIN_TRUST_NOTICE, PluginService } from "./plugin-service.js";
+import { TransportError } from "../../domain/errors/index.js";
 
 let home: string;
 beforeEach(() => {
@@ -394,6 +395,37 @@ describe("PluginService.update and uninstall", () => {
       },
     });
   });
+
+  it.each([undefined, "alpha"])(
+    "keeps the first failure's details beside the results when updating %s",
+    async (name) => {
+      let failing = false;
+      const { service } = setup({
+        a: () => {
+          if (failing)
+            throw new TransportError("provider_rate_limited", "the registry is rate limiting", {
+              httpStatus: 429,
+              retryAfterSeconds: 9,
+            });
+          return pkg({ name: "alpha", groups: ["alpha"] });
+        },
+        b: () =>
+          failing
+            ? pkg({ name: "beta", groups: ["beta"], entry: null })
+            : pkg({ name: "beta", groups: ["beta"] }),
+      });
+      await service.install("a", R, DEADLINE);
+      await service.install("b", R, DEADLINE);
+      failing = true;
+      const failure = await service.update(name, DEADLINE).catch((e: unknown) => e);
+      expect(failure).toMatchObject({
+        code: "provider_rate_limited",
+        details: { httpStatus: 429, retryAfterSeconds: 9 },
+      });
+      const { results } = (failure as { details: { results: { name: string }[] } }).details;
+      expect(results.map((r) => r.name)).toEqual(name ? ["alpha"] : ["alpha", "beta"]);
+    },
+  );
 
   it.each(["../x", "Demo", "@example/plugin-demo", "a".repeat(65)])(
     "refuses %s as a name to update or uninstall",

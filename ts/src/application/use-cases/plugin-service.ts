@@ -207,7 +207,8 @@ export class PluginService {
         });
       }
     }
-    if (firstFailure) throw withErrorDetails(firstFailure, { results });
+    // The first failure keeps its own details, such as a rate limit's retryAfterSeconds.
+    if (firstFailure) throw withErrorDetails(firstFailure, { ...firstFailure.details, results });
     return results;
   }
 
