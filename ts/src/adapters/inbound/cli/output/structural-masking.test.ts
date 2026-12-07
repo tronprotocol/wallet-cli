@@ -393,45 +393,80 @@ describe("text is rendered from the real result and masked as text", () => {
   });
 });
 
-describe("an installed plugin's text formatter", () => {
-  function install(config: string): string {
-    const home = tempHome(config);
-    const version = join(home, "plugins", "cap", "versions", "1.0.0-aaaaaaaaaaaa");
-    mkdirSync(version, { recursive: true });
-    writeFileSync(
-      join(version, "index.mjs"),
-      `const sdk = globalThis[Symbol.for("wallet-cli.plugin-sdk")];
-      export function register(host) {
-        const captured = host.services.config.credential("capKey");
-        host.command({ path: ["cap", "show"], network: "none", wallet: "none", auth: "none",
-          fields: sdk.cli.z.object({}), examples: [],
-          formatText: () => "captured " + captured,
-          run: async () => ({ shown: true }) });
-      }`,
-    );
-    writeFileSync(
-      join(home, "plugins", "cap", "active.json"),
-      JSON.stringify({
-        schema: 2,
-        name: "cap",
-        version: "1.0.0",
-        sdkVersion: "^1.0.0",
-        groups: [{ name: "cap", summary: "cap", families: [] }],
-        credentials: [{ key: "capKey", summary: "cap key" }],
-        entry: "versions/1.0.0-aaaaaaaaaaaa/index.mjs",
-        source: { type: "registry", spec: "cap@1.0.0", registry: "https://registry.npmjs.org" },
-        entrySha256: "",
-        installedAt: "2026-12-07T00:00:00.000Z",
-      }),
-    );
-    return home;
-  }
+// A home with `config` and an installed plugin `cap` whose module body is `register`.
+function installCap(config: string, register: string): string {
+  const home = tempHome(config);
+  const version = join(home, "plugins", "cap", "versions", "1.0.0-aaaaaaaaaaaa");
+  mkdirSync(version, { recursive: true });
+  writeFileSync(
+    join(version, "index.mjs"),
+    `const sdk = globalThis[Symbol.for("wallet-cli.plugin-sdk")];
+    export function register(host) { ${register} }`,
+  );
+  writeFileSync(
+    join(home, "plugins", "cap", "active.json"),
+    JSON.stringify({
+      schema: 2,
+      name: "cap",
+      version: "1.0.0",
+      sdkVersion: "^1.0.0",
+      groups: [{ name: "cap", summary: "cap", families: [] }],
+      credentials: [{ key: "capKey", summary: "cap key" }],
+      entry: "versions/1.0.0-aaaaaaaaaaaa/index.mjs",
+      source: { type: "registry", spec: "cap@1.0.0", registry: "https://registry.npmjs.org" },
+      entrySha256: "",
+      installedAt: "2026-12-07T00:00:00.000Z",
+    }),
+  );
+  return home;
+}
 
+const capCommand = (extra: string) =>
+  `host.command({ path: ["cap", "show"], network: "none", wallet: "none", auth: "none",
+    fields: sdk.cli.z.object({}), examples: [], ${extra} });`;
+
+describe("an installed plugin's text formatter", () => {
   it("is masked when it prints a value it captured", async () => {
     const config = `capKey: "inert-marker-77"\n`;
-    const { code, out } = await run(config, ["cap", "show"], install(config));
+    const home = installCap(
+      config,
+      `const captured = host.services.config.credential("capKey");
+      ${capCommand(`formatText: () => "captured " + captured, run: async () => ({ shown: true })`)}`,
+    );
+    const { code, out } = await run(config, ["cap", "show"], home);
     expect(code).toBe(0);
     expect(out).toContain("captured ********");
     expect(out).not.toContain("inert-marker-77");
+  });
+});
+
+describe("a JSON result with an unrelated credential is written as the serializer wrote it", () => {
+  const config = `capKey: "inert-marker-77"\n`;
+
+  it("keeps number tokens a JavaScript number cannot hold", async () => {
+    const home = installCap(
+      config,
+      capCommand(
+        `run: async () => ({ big: JSON.rawJSON("9223372036854775807"), huge: JSON.rawJSON("1e400") })`,
+      ),
+    );
+    const { code, out } = await run(config, ["cap", "show", "-o", "json"], home);
+    expect(code).toBe(0);
+    expect(out).toContain('"data":{"big":9223372036854775807,"huge":1e400}');
+  });
+
+  it("masks a result 2,400 levels deep", async () => {
+    const home = installCap(
+      config,
+      capCommand(`run: async () => {
+        let value = { leaf: "inert-marker-77" };
+        for (let i = 0; i < 2400; i++) value = { k: value };
+        return value;
+      }`),
+    );
+    const { code, out } = await run(config, ["cap", "show", "-o", "json"], home);
+    expect(code).toBe(0);
+    expect(out).toContain('{"leaf":"********"}');
+    expect(out.split('{"k":').length - 1).toBe(2400);
   });
 });

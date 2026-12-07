@@ -30,8 +30,23 @@ function replaceAll(text: string, forms: readonly string[]): string {
 // A path into a JSON value: member names and array indexes, as strings.
 export type ValuePath = readonly string[];
 
-function isUnder(path: readonly string[], exempt: readonly ValuePath[]): boolean {
-  return exempt.some((e) => e.length <= path.length && e.every((part, i) => part === path[i]));
+// One open object or array of a JSON text, and the member or index the scan is in.
+interface Container {
+  array: boolean;
+  index: number;
+  key: string;
+  expectKey: boolean;
+}
+
+function segment(container: Container): string {
+  return container.array ? `${container.index}` : container.key;
+}
+
+// Compares only as many levels as an exempt path has, so depth costs nothing here.
+function isUnder(stack: readonly Container[], exempt: readonly ValuePath[]): boolean {
+  return exempt.some(
+    (e) => e.length <= stack.length && e.every((part, i) => part === segment(stack[i]!)),
+  );
 }
 
 // Replaces configured credentials in what is written. Text is masked as text. A JSON frame is
@@ -49,32 +64,60 @@ export class CredentialMask {
     return replaceAll(text, this.#forms);
   }
 
-  // `text` is compact JSON as JSON.stringify writes it, with any trailing line break; text that is
-  // not JSON is masked as text.
-  // `exempt` paths hold an artifact the user asked for, such as a signature; masking would make it
-  // unusable.
+  // Scans the text once and rewrites only string value tokens, so every other byte, number tokens
+  // included, is written as the serializer wrote it. The stack is explicit, so any depth the
+  // serializer can write is scanned. Text that is not JSON is masked as text. `exempt` paths hold
+  // an artifact the user asked for, such as a signature; masking would make it unusable.
   json(text: string, exempt: readonly ValuePath[] = []): string {
     if (this.#forms.length === 0) return text;
-    let value: unknown;
-    try {
-      value = JSON.parse(text);
-    } catch {
-      return this.text(text);
+    const stack: Container[] = [];
+    let out = "";
+    let copied = 0;
+    let i = 0;
+    while (i < text.length) {
+      const char = text[i]!;
+      const top = stack.at(-1);
+      if (char === '"') {
+        let end = i + 1;
+        while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+        if (end >= text.length) return this.text(text);
+        const token = text.slice(i, end + 1);
+        const decoded = decode(token);
+        if (decoded === undefined) return this.text(text);
+        if (top !== undefined && !top.array && top.expectKey) {
+          top.key = decoded;
+          top.expectKey = false;
+        } else if (!isUnder(stack, exempt)) {
+          const masked = replaceAll(decoded, this.#forms);
+          if (masked !== decoded) {
+            out += text.slice(copied, i) + JSON.stringify(masked);
+            copied = end + 1;
+          }
+        }
+        i = end + 1;
+        continue;
+      }
+      if (char === "{" || char === "[") {
+        stack.push({ array: char === "[", index: 0, key: "", expectKey: char === "{" });
+      } else if (char === "}" || char === "]") {
+        if (stack.pop()?.array !== (char === "]")) return this.text(text);
+      } else if (char === "," && top !== undefined) {
+        if (top.array) top.index++;
+        else top.expectKey = true;
+      }
+      i++;
     }
-    const end = text.slice(text.trimEnd().length);
-    return JSON.stringify(this.#walk(value, [], exempt)) + end;
+    if (stack.length > 0) return this.text(text);
+    return out + text.slice(copied);
   }
+}
 
-  #walk(value: unknown, path: string[], exempt: readonly ValuePath[]): unknown {
-    if (typeof value === "string") {
-      return isUnder(path, exempt) ? value : replaceAll(value, this.#forms);
-    }
-    if (value === null || typeof value !== "object") return value;
-    if (Array.isArray(value)) {
-      return value.map((item, i) => this.#walk(item, [...path, `${i}`], exempt));
-    }
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, this.#walk(item, [...path, key], exempt)]),
-    );
+// The value of a JSON string token; undefined when it is not one.
+function decode(token: string): string | undefined {
+  if (!token.includes("\\")) return token.slice(1, -1);
+  try {
+    return JSON.parse(token) as string;
+  } catch {
+    return undefined;
   }
 }
