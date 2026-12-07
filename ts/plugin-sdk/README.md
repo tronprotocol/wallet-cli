@@ -47,7 +47,8 @@ to stdout or stderr. Capability keys start with the plugin name or a group word,
 ### Commands
 
 `host.command(definition)` declares one command with one `run(ctx, network, input)`. Its `path` is the group
-word alone or the group word and one verb, such as `["hello", "network"]`. `fields` is its one
+word alone or the group word and one verb, such as `["hello", "network"]`; a verb is lower-case
+letters, digits and `-`, starting with a letter or digit. `fields` is its one
 schema: arity, help, `--json-schema` and validation come from it. An optional `refine(value, ctx)` adds
 checks across fields. Whether the command names `families` decides the rest:
 
@@ -94,9 +95,11 @@ one family twice; with no `families` and a `network` other than `"none"` or `"op
 other case; with `familyFields` that is not a plain object, names a family the command does not declare, or
 holds anything but `fields` (a Zod object schema) and `refine` (a function); whose `examples` is not a list of
 `{ cmd, note? }` strings, `summary` or `description` is not a string, `positionals` is not a list of
-`{ field, placeholder? }` strings, or `exclusive` is not a list of `{ label, flags, select? }`; with a wallet
-management field; with a path that is not one or two words (`<group>` or `<group> <verb>`), is outside the
-plugin's groups, or is declared twice. A refused declaration adds nothing.
+`{ field, placeholder? }` strings, or `exclusive` is not a list of `{ label, flags, select? }` (a list with an
+empty slot counts as malformed); with a wallet management field; with a path that is not one or two command
+words (`<group>` or `<group> <verb>`), is outside the plugin's groups, or is declared twice. One refused
+declaration disables the whole installed plugin: nothing it declares is registered, `plugin list` shows it
+`broken`, and each of its commands fails with `plugin_load_failed`.
 
 `build.mjs` bundles the module with its dependencies, keeps the four runtime entries external, refuses
 the `/testing` entry, and then stamps the manifest.

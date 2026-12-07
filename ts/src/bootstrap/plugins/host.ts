@@ -378,8 +378,12 @@ export function pluginCommandForms(
   const definition = snapshot({ ...declared }) as PluginCommand & Record<string, unknown>;
   ownsPath(definition.path);
   // The shell routes only `<group>` and `<group> <verb>`; another path could never run.
-  if (!Array.isArray(definition.path) || definition.path.length < 1 || definition.path.length > 2)
-    throw refuse("has a path that is not one or two words");
+  if (
+    !isListOf(definition.path, (word) => isString(word) && PLUGIN_WORD.test(word)) ||
+    definition.path.length < 1 ||
+    definition.path.length > 2
+  )
+    throw refuse("has a path that is not one or two command words");
   // `in` also finds a field the declaration inherits.
   const field = WALLET_MANAGEMENT_FIELDS.find((f) => f in declared);
   if (field) throw refuse(`sets ${field}`);
@@ -439,7 +443,10 @@ export function pluginCommandForms(
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
-const isStringList = (value: unknown) => Array.isArray(value) && value.every(isString);
+// `every` skips the holes of a sparse array; a hole is an empty slot here.
+const isListOf = (value: unknown, test: (item: unknown) => boolean): boolean =>
+  Array.isArray(value) && Array.from(value, (item, i) => i in value && test(item)).every(Boolean);
+const isStringList = (value: unknown) => isListOf(value, isString);
 const isOptionalString = (value: unknown) => value === undefined || isString(value);
 
 // The descriptive fields that help and `--json-schema` read: one malformed field would otherwise
@@ -450,32 +457,28 @@ function checkDescription(
 ): void {
   const { examples, positionals, exclusive } = definition;
   if (!Array.isArray(examples)) throw refuse("has examples that are not a list");
-  if (!examples.every((e) => isPlainObject(e) && isString(e.cmd) && isOptionalString(e.note)))
+  if (!isListOf(examples, (e) => isPlainObject(e) && isString(e.cmd) && isOptionalString(e.note)))
     throw refuse("has an example that is not { cmd, note? } of strings");
   if (!isOptionalString(definition.summary)) throw refuse("has a summary that is not a string");
   if (!isOptionalString(definition.description))
     throw refuse("has a description that is not a string");
   if (
     positionals !== undefined &&
-    !(
-      Array.isArray(positionals) &&
-      positionals.every(
-        (p) => isPlainObject(p) && isString(p.field) && isOptionalString(p.placeholder),
-      )
+    !isListOf(
+      positionals,
+      (p) => isPlainObject(p) && isString(p.field) && isOptionalString(p.placeholder),
     )
   )
     throw refuse("has positionals that are not a list of { field, placeholder? }");
   if (
     exclusive !== undefined &&
-    !(
-      Array.isArray(exclusive) &&
-      exclusive.every(
-        (g) =>
-          isPlainObject(g) &&
-          isString(g.label) &&
-          isStringList(g.flags) &&
-          (g.select === undefined || g.select === "exactly-one" || g.select === "at-most-one"),
-      )
+    !isListOf(
+      exclusive,
+      (g) =>
+        isPlainObject(g) &&
+        isString(g.label) &&
+        isStringList(g.flags) &&
+        (g.select === undefined || g.select === "exactly-one" || g.select === "at-most-one"),
     )
   )
     throw refuse("has exclusive groups that are not a list of { label, flags, select? }");

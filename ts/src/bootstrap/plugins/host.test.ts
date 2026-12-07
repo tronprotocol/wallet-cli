@@ -733,6 +733,28 @@ describe("host.command", () => {
       { ...command(x), exclusive: [{ label: "l", flags: "ab" }] },
       "has exclusive groups that are not a list of { label, flags, select? }",
     ],
+    [
+      "examples with a hole",
+      // eslint-disable-next-line no-sparse-arrays
+      { ...neutralCommand(x), examples: [, { cmd: "demo x" }] },
+      "has an example that is not { cmd, note? } of strings",
+    ],
+    [
+      "positionals with a hole",
+      { ...command(x), positionals: new Array(1) },
+      "has positionals that are not a list of { field, placeholder? }",
+    ],
+    [
+      "exclusive groups with a hole",
+      { ...neutralCommand(x), exclusive: new Array(1) },
+      "has exclusive groups that are not a list of { label, flags, select? }",
+    ],
+    [
+      "exclusive flags with a hole",
+      // eslint-disable-next-line no-sparse-arrays
+      { ...command(x), exclusive: [{ label: "l", flags: ["a", , "b"] }] },
+      "has exclusive groups that are not a list of { label, flags, select? }",
+    ],
     ["a wallet field", { ...command(x), interactive: true }, "sets interactive"],
   ])("refuses a command with %s, naming the plugin and the command", (_, definition, problem) => {
     expect(declare(definition as PluginCommand)).toEqual({
@@ -748,10 +770,20 @@ describe("host.command", () => {
     });
   });
 
+  it.each([
+    [["demo", ""], "demo "],
+    [["demo", "Bad verb"], "demo Bad verb"],
+  ])("refuses the path %j, which is not of command words", (path, words) => {
+    expect(declare(command(path))).toEqual({
+      ok: false,
+      reason: `plugin demo command ${words} has a path that is not one or two command words`,
+    });
+  });
+
   it("refuses a path of three words, and registers one- and two-word paths", () => {
     expect(declare(command(["demo", "top", "leaf"]))).toEqual({
       ok: false,
-      reason: "plugin demo command demo top leaf has a path that is not one or two words",
+      reason: "plugin demo command demo top leaf has a path that is not one or two command words",
     });
     expect(declare(neutralCommand(["demo", "a", "b", "c"]))).toMatchObject({ ok: false });
     expect(declare(neutralCommand([]))).toMatchObject({ ok: false });
