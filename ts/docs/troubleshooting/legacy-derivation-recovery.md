@@ -43,7 +43,7 @@ wallet-cli backup main --out ./main-mnemonic.json
 Choose **Native wallet backup** at the prompt. The warning lists each affected account and supplies its keystore export command:
 
 ```bash
-wallet-cli backup wlt_n5g8s27j.1 --keystore --network tron:728126428 --password-stdin
+wallet-cli backup wlt_n5g8s27j.1 --keystore --network tron:728126428
 ```
 
 Keep both files private and out of version control.

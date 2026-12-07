@@ -321,7 +321,7 @@ export class WalletService {
         const steps = stranded
           .map(
             (a) =>
-              errorMessage`  wallet-cli backup ${wallet.id}.${a.index} --keystore --network tron:728126428 --password-stdin`,
+              errorMessage`  wallet-cli backup ${wallet.id}.${a.index} --keystore --network tron:728126428`,
           )
           .reduce((all, step) => errorMessage`${all}\n${step}`);
         warn(
