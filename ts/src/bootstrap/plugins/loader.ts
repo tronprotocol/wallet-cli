@@ -150,6 +150,7 @@ export class PluginLoader {
       () => deadline.assertActive(),
     );
     if (!registration.ok) {
+      deadline.assertActive();
       this.#fail(entry, `its registration failed (${registration.reason})`);
       return;
     }

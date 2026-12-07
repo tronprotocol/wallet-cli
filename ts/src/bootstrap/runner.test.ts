@@ -305,8 +305,9 @@ await runProcess(["node", "wallet-cli", "--version"]);
 });
 
 describe("an installed plugin whose code outlasts --timeout", () => {
-  // A plugin `late` whose module or register runs synchronously past the command's time limit.
-  function install(where: "module" | "register"): string {
+  // A plugin `late` whose module or register runs synchronously past the command's time limit,
+  // then fails, returns, throws, or declares a command the host refuses.
+  function install(where: "module" | "register" | "throw" | "refusal"): string {
     const root = mkdtempSync(join(tmpdir(), "wcli-plugin-late-"));
     const version = join(root, "plugins", "late", "versions", "1.0.0-aaaaaaaaaaaa");
     mkdirSync(version, { recursive: true });
@@ -316,8 +317,9 @@ describe("an installed plugin whose code outlasts --timeout", () => {
       `const sdk = globalThis[Symbol.for("wallet-cli.plugin-sdk")];
       ${where === "module" ? `${busy}; throw new Error("late failure");` : ""}
       export function register(host) {
-        ${where === "register" ? busy : ""}
-        host.command({ path: ["late", "run"], network: "none", wallet: "none", auth: "none",
+        ${where === "module" ? "" : busy}
+        ${where === "throw" ? `throw new Error("late failure");` : ""}
+        host.command({ path: ["late", ${where === "refusal" ? `"Bad verb"` : `"run"`}], network: "none", wallet: "none", auth: "none",
           fields: sdk.cli.z.object({}), examples: [],
           run: async () => { globalThis.lateHandlerRan = true; return { ran: true }; } });
       }`,
@@ -366,6 +368,12 @@ describe("an installed plugin whose code outlasts --timeout", () => {
     ["register", ["late", "run"]],
     ["register", ["--json-schema"]],
     ["register", ["plugin", "list"]],
+    ["throw", ["late", "run"]],
+    ["throw", ["--json-schema"]],
+    ["throw", ["plugin", "list"]],
+    ["refusal", ["late", "run"]],
+    ["refusal", ["--json-schema"]],
+    ["refusal", ["plugin", "list"]],
   ] as const)("fails with timeout when its %s runs late, for %j", async (where, tokens) => {
     const { code, stdout } = await run(install(where), [...tokens]);
     expect(code).toBe(1);
