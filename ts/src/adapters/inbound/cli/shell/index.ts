@@ -259,7 +259,7 @@ async function executeChainCommand(
   streams.result(
     formatter.success(id, net, data, spec.formatText, activeAccountLabel(spec, ctx, deps)),
     formatter.format,
-    formatter.artifacts(data),
+    true,
   );
 }
 
@@ -320,7 +320,7 @@ async function executeCommand(
   streams.result(
     formatter.success(resultId, net, data, cmd.formatText, activeAccountLabel(cmd, ctx, deps)),
     formatter.format,
-    formatter.artifacts(data),
+    true,
   );
 }
 

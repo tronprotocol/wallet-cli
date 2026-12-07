@@ -27,21 +27,23 @@ function replaceAll(text: string, forms: readonly string[]): string {
   return forms.reduce((masked, form) => masked.split(form).join(MASK), text);
 }
 
-// Masks the text around each kept value, which is written as it is.
-function replaceAround(text: string, forms: readonly string[], kept: readonly string[]): string {
-  const [first, ...rest] = kept;
-  if (first === undefined) return replaceAll(text, forms);
-  return text
-    .split(first)
-    .map((part) => replaceAround(part, forms, rest))
-    .join(first);
+// A path into a JSON value: member names and array indexes, as strings.
+export type ValuePath = readonly string[];
+
+function isUnder(path: readonly string[], exempt: readonly ValuePath[]): boolean {
+  return exempt.some((e) => e.length <= path.length && e.every((part, i) => part === path[i]));
 }
 
-// Replaces configured credentials in what is written: by text in text output, inside string tokens in
-// JSON, so a masked JSON frame keeps its structure and value types, and a frame without a credential
-// is written unchanged. `kept` values are artifacts the user asked for, such as a signature; a
-// credential occurring inside one is not masked, since masking would make the artifact unusable. A
-// kept value equal to a credential is an echo of it, and is masked.
+function isPlainObject(value: object): boolean {
+  const proto = Object.getPrototypeOf(value) as unknown;
+  return proto === Object.prototype || proto === null;
+}
+
+// Replaces configured credentials in what is written. A value is masked by structure: only string
+// values change, never member names, numbers, booleans or null, and a string at or under an exempt
+// path is written as it is. Frames written as text are masked by text; a JSON frame is masked inside
+// its string values, so it keeps its structure and value types. A frame without a credential is
+// written unchanged.
 export class CredentialMask {
   readonly #forms: readonly string[];
 
@@ -49,18 +51,37 @@ export class CredentialMask {
     this.#forms = byLength(credentials.filter((c) => c !== "").flatMap(writtenForms));
   }
 
-  #artifacts(kept: readonly string[]): string[] {
-    return byLength(kept.filter((k) => !this.#forms.includes(k)));
+  text(text: string): string {
+    return replaceAll(text, this.#forms);
   }
 
-  text(text: string, kept: readonly string[] = []): string {
-    return replaceAround(text, this.#forms, this.#artifacts(kept));
+  // A copy of `value` with every credential masked inside its strings. `exempt` paths hold an
+  // artifact the user asked for, such as a signature; masking would make it unusable.
+  value<T>(value: T, exempt: readonly ValuePath[] = []): T {
+    if (this.#forms.length === 0) return value;
+    return this.#walk(value, [], exempt) as T;
   }
 
-  // Text that is not valid JSON is masked as text.
-  json(text: string, kept: readonly string[] = []): string {
+  #walk(value: unknown, path: string[], exempt: readonly ValuePath[]): unknown {
+    if (typeof value === "string") {
+      return isUnder(path, exempt) ? value : replaceAll(value, this.#forms);
+    }
+    if (value === null || typeof value !== "object") return value;
+    if (value instanceof Uint8Array || value instanceof Date) return value;
+    if (Array.isArray(value))
+      return value.map((item, i) => this.#walk(item, [...path, `${i}`], exempt));
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
+    if (typeof toJSON === "function" && !isPlainObject(value)) {
+      return this.#walk((toJSON as () => unknown).call(value), path, exempt);
+    }
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, this.#walk(item, [...path, key], exempt)]),
+    );
+  }
+
+  // Text that is not valid JSON is masked as text. Member names are kept.
+  json(text: string): string {
     if (this.#forms.length === 0) return text;
-    const keep = new Set(this.#artifacts(kept));
     let out = "";
     let i = 0;
     while (i < text.length) {
@@ -68,10 +89,12 @@ export class CredentialMask {
       if (char === '"') {
         let end = i + 1;
         while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
-        if (end >= text.length) return this.text(text, kept);
+        if (end >= text.length) return this.text(text);
         const token = text.slice(i, end + 1);
-        const masked = this.#string(token, keep);
-        if (masked === undefined) return this.text(text, kept);
+        let next = end + 1;
+        while (/\s/.test(text[next] ?? "")) next++;
+        const masked = text[next] === ":" ? token : this.#string(token);
+        if (masked === undefined) return this.text(text);
         out += masked;
         i = end + 1;
         continue;
@@ -83,14 +106,13 @@ export class CredentialMask {
   }
 
   // The token unchanged when no credential occurs in it; undefined when it is not a JSON string.
-  #string(token: string, keep: ReadonlySet<string>): string | undefined {
+  #string(token: string): string | undefined {
     let decoded: string;
     try {
       decoded = token.includes("\\") ? (JSON.parse(token) as string) : token.slice(1, -1);
     } catch {
       return undefined;
     }
-    if (keep.has(decoded)) return token;
     const masked = replaceAll(decoded, this.#forms);
     return masked === decoded ? token : JSON.stringify(masked);
   }

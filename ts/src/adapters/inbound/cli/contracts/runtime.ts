@@ -7,8 +7,10 @@ export type DiagnosticLevel = "info" | "debug" | "warn";
 export type FrameFormat = "json" | "text";
 
 export interface StreamManager {
-  // `artifacts` are values the user asked for, written as they are (see CredentialMask).
-  result(text: string, format?: FrameFormat, artifacts?: readonly string[]): void;
+  // `masked`: the frame was projected from a value maskValue already masked; it is written as is.
+  result(text: string, format?: FrameFormat, masked?: boolean): void;
+  // A copy with configured credentials masked inside its strings, except under the `exempt` paths.
+  maskValue<T>(value: T, exempt?: readonly (readonly string[])[]): T;
   diagnostic(level: DiagnosticLevel, msg: WarningItem): void;
   // Always writes to stderr.
   errorLine(msg: string): void;

@@ -6,6 +6,7 @@ import type {
   Pagination,
   PluginAttribution,
   QueryEcho,
+  ResultEnvelope,
   StreamManager,
   TextFormatter,
 } from "../contracts/index.js";
@@ -14,11 +15,12 @@ import { OutputEnvelope, toJson } from "./envelope.js";
 import { renderErrorDetails, renderGenericText } from "../render/index.js";
 import { sanitizeText } from "../render/scalars.js";
 import { errorEnvelope } from "./errors.js";
+import { artifactPaths } from "./artifacts.js";
 
 export interface OutputFormatter {
   // The format of the frames `success` and `event` return.
   readonly format: FrameFormat;
-  // Return the result frame for streams.result.
+  // Return the result frame, already masked, for streams.result(frame, format, true).
   success(
     command: string,
     net: NetworkDescriptor | undefined,
@@ -32,8 +34,6 @@ export interface OutputFormatter {
   event(e: ProgressEvent): string | null;
   // Names the installed plugin in the meta of every later envelope.
   attribute(plugin: PluginAttribution): void;
-  // The artifact strings of a core command's result, for streams.result; none for a plugin's.
-  artifacts(data: unknown): string[];
 }
 
 abstract class BaseOutputFormatter {
@@ -52,8 +52,13 @@ abstract class BaseOutputFormatter {
     return this.#plugin !== undefined;
   }
 
-  artifacts(data: unknown): string[] {
-    return this.pluginServed ? [] : artifactStrings(data);
+  // The envelope with credentials masked inside its strings, except the artifact of a core command.
+  protected masked(env: ResultEnvelope, data: unknown): ResultEnvelope {
+    const exempt = this.pluginServed ? [] : artifactPaths(env.command, data);
+    return this.streams.maskValue(
+      env,
+      exempt.map((path) => ["data", ...path]),
+    );
   }
 
   protected meta() {
@@ -71,13 +76,12 @@ class JsonOutputFormatter extends BaseOutputFormatter implements OutputFormatter
   success(command: string, net: NetworkDescriptor | undefined, data: unknown): string {
     const paged = extractPagination(stripView(data));
     const ordered = extractQuery(paged.data);
-    return toJson(
-      OutputEnvelope.success(command, net, ordered.data, {
-        ...this.meta(),
-        ...(paged.pagination ? { pagination: paged.pagination } : {}),
-        ...(ordered.query ? { query: ordered.query } : {}),
-      }),
-    );
+    const env = OutputEnvelope.success(command, net, ordered.data, {
+      ...this.meta(),
+      ...(paged.pagination ? { pagination: paged.pagination } : {}),
+      ...(ordered.query ? { query: ordered.query } : {}),
+    });
+    return toJson(this.masked(env, data));
   }
 
   error(err: CliError, ctx?: { commandId?: string; net?: NetworkDescriptor }): void {
@@ -163,13 +167,16 @@ class HumanOutputFormatter extends BaseOutputFormatter implements OutputFormatte
     formatText?: TextFormatter,
     accountLabel?: string,
   ): string {
-    const env = OutputEnvelope.success(command, net, data, this.meta());
+    const env = this.masked(OutputEnvelope.success(command, net, data, this.meta()), data);
     // Redirected build-only and sign-only output of core commands is the bare hex, so `> tx.hex` writes a usable file.
     const hex = this.stdoutIsTerminal || this.pluginServed ? undefined : artifactHex(env.data);
     if (hex !== undefined) return sanitizeText(hex);
     const values = singleLineStrings(env.data);
-    const custom = formatText?.(values, { command: env.command, net, accountLabel });
-    return sanitizeText(custom ?? renderGenericText(env.command, net, values));
+    // The text is drawn from masked values only, so it agrees with the JSON frame.
+    const shown = this.streams.maskValue({ net, accountLabel });
+    const ctx = { command: env.command, net: shown.net, accountLabel: shown.accountLabel };
+    const custom = formatText?.(values, ctx);
+    return sanitizeText(custom ?? renderGenericText(env.command, shown.net, values));
   }
 
   error(err: CliError): void {
@@ -205,26 +212,6 @@ function singleLineStrings(value: unknown): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [key, singleLineStrings(entry)]),
   );
-}
-
-// Result fields that hold an artifact the user asked for on stdout: transaction hex from
-// --build-only, --sign-only, tx sign and tx multisig; a signed transaction object from tx sign;
-// signatures and the typed-data digest; a private key from address generate --print-secret.
-const ARTIFACT_FIELDS = ["hex", "signed", "signature", "digest", "privateKey"] as const;
-
-// The strings of a result's artifact fields, which credential masking leaves as they are.
-function artifactStrings(data: unknown): string[] {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return [];
-  const strings = (value: unknown): string[] =>
-    typeof value === "string"
-      ? [value]
-      : Array.isArray(value)
-        ? value.flatMap(strings)
-        : value !== null && typeof value === "object"
-          ? Object.values(value).flatMap(strings)
-          : [];
-  const record = data as Record<string, unknown>;
-  return ARTIFACT_FIELDS.flatMap((field) => strings(record[field])).filter((s) => s !== "");
 }
 
 function artifactHex(data: unknown): string | undefined {

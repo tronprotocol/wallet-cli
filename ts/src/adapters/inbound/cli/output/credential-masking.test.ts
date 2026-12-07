@@ -226,10 +226,10 @@ describe("a masked JSON frame stays valid JSON", () => {
     expect(json(["service/key"], clean)).toBe(clean);
   });
 
-  it("masks a credential inside a string value or key, and encodes the string again", () => {
+  it("masks a credential inside a string value, keeps member names, and encodes the string again", () => {
     const frame = JSON.stringify({ [`k-${API_KEY}`]: `v ${API_KEY} v`, other: "x" });
     const masked = json([API_KEY], frame);
-    expect(JSON.parse(masked)).toEqual({ "k-********": "v ******** v", other: "x" });
+    expect(JSON.parse(masked)).toEqual({ [`k-${API_KEY}`]: "v ******** v", other: "x" });
   });
 
   it.each(["90000", "true", "false", "null", "-1.5e3"])(
@@ -263,7 +263,7 @@ describe("a masked JSON frame stays valid JSON", () => {
         : Array.isArray(v)
           ? v.flatMap(strings)
           : typeof v === "object" && v !== null
-            ? Object.entries(v).flatMap(([k, x]) => [k, ...strings(x)])
+            ? Object.values(v).flatMap(strings)
             : [];
     const found = strings(JSON.parse(masked));
     expect(found.length).toBeGreaterThan(0);
@@ -378,63 +378,12 @@ describe("the last-resort report after the runtime is composed", () => {
   });
 });
 
-describe("masking keeps the envelope's types and the artifacts the user asked for", () => {
-  it("keeps success true when a credential is true", () => {
-    const { sm, out } = streams("json", ["true"]);
-    const frame = createOutputFormatter("json", sm, 0).success("config", undefined, {
-      note: "true story",
+describe("a JSON frame masked by text keeps its member names", () => {
+  it("masks string values and leaves member names, even one equal to a credential", () => {
+    const frame = JSON.stringify({ success: true, data: { success: "success story" } }, null, 2);
+    expect(JSON.parse(new CredentialMask(["success"]).json(frame))).toEqual({
+      success: true,
+      data: { success: "******** story" },
     });
-    sm.result(frame, "json");
-    const envelope = JSON.parse(out.join("")) as { success: unknown; data: { note: string } };
-    expect(envelope.success).toBe(true);
-    expect(envelope.data.note).toBe("******** story");
-  });
-
-  // A short credential that occurs inside transaction hex and a signature by chance.
-  const SHORT = "beef";
-  const result = {
-    mode: "sign-only",
-    hex: "0a02beef2208deadbeef",
-    signature: "0xbeefbeef",
-    signed: { txID: "beef01", signature: ["beef02"] },
-    digest: "0xbeef03",
-    note: "beef stew",
-  };
-
-  it("writes artifact fields byte for byte in JSON, and masks the other strings", () => {
-    const { sm, out } = streams("json", [SHORT]);
-    const f = createOutputFormatter("json", sm, 0);
-    sm.result(f.success("tx.sign", undefined, result), "json", f.artifacts(result));
-    const data = (JSON.parse(out.join("")) as { data: typeof result }).data;
-    expect(data).toEqual({ ...result, note: "******** stew" });
-  });
-
-  it("writes the bare hex of a redirected --sign-only result unchanged", () => {
-    const { sm, out } = streams("text", [SHORT]);
-    const f = createOutputFormatter("text", sm, 0);
-    sm.result(f.success("tx.send", undefined, result), "text", f.artifacts(result));
-    expect(out.join("")).toBe(`${result.hex}\n`);
-  });
-
-  it("names the artifact fields of a core command's result, and none of a plugin's", () => {
-    const f = createOutputFormatter("json", streams("json").sm, 0);
-    expect(f.artifacts(result)).toEqual([
-      "0a02beef2208deadbeef",
-      "beef01",
-      "beef02",
-      "0xbeefbeef",
-      "0xbeef03",
-    ]);
-    expect(f.artifacts({ address: "T1", tron: "T1" })).toEqual([]);
-    f.attribute({ name: "demo", version: "1.0.0" });
-    expect(f.artifacts(result)).toEqual([]);
-  });
-
-  it("masks an artifact field that equals a credential", () => {
-    const { sm, out } = streams("json", [SHORT]);
-    const f = createOutputFormatter("json", sm, 0);
-    const echo = { signature: SHORT };
-    sm.result(f.success("message.sign", undefined, echo), "json", f.artifacts(echo));
-    expect(JSON.parse(out.join("")).data).toEqual({ signature: "********" });
   });
 });
