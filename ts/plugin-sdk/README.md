@@ -166,8 +166,7 @@ export function register(host: Host): void {
 - wallet-cli owns the handling: once the plugin is installed, the user sets the value with
   `printf '%s\n' "$KEY" | wallet-cli config helloApiKey --api-key-stdin`, never on the command line or
   from an environment variable; it is masked in everything wallet-cli writes, including what your commands
-  return and log through the host, except inside a result's `hex`, `signed`, `signature`, `digest` and
-  `privateKey` fields, which hold artifacts the user asked for; and a `config.yaml` that holds it must have mode `0600`. Writing it to
+  return and log through the host; and a `config.yaml` that holds it must have mode `0600`. Writing it to
   the process streams yourself bypasses the masking.
 
 ## Testing a plugin

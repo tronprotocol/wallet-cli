@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { z } from "zod";
-import { artifactStrings, createOutputFormatter } from "./index.js";
+import { createOutputFormatter } from "./index.js";
 import { CredentialMask } from "./mask.js";
 import { EvmRpcClient } from "../../../outbound/chain/evm/evm.js";
 import { FetchHttpTransport, networkHttpConfig } from "../../../outbound/http/index.js";
@@ -404,7 +404,7 @@ describe("masking keeps the envelope's types and the artifacts the user asked fo
   it("writes artifact fields byte for byte in JSON, and masks the other strings", () => {
     const { sm, out } = streams("json", [SHORT]);
     const f = createOutputFormatter("json", sm, 0);
-    sm.result(f.success("tx.sign", undefined, result), "json", artifactStrings(result));
+    sm.result(f.success("tx.sign", undefined, result), "json", f.artifacts(result));
     const data = (JSON.parse(out.join("")) as { data: typeof result }).data;
     expect(data).toEqual({ ...result, note: "******** stew" });
   });
@@ -412,18 +412,29 @@ describe("masking keeps the envelope's types and the artifacts the user asked fo
   it("writes the bare hex of a redirected --sign-only result unchanged", () => {
     const { sm, out } = streams("text", [SHORT]);
     const f = createOutputFormatter("text", sm, 0);
-    sm.result(f.success("tx.send", undefined, result), "text", artifactStrings(result));
+    sm.result(f.success("tx.send", undefined, result), "text", f.artifacts(result));
     expect(out.join("")).toBe(`${result.hex}\n`);
   });
 
-  it("names the artifact fields of a result", () => {
-    expect(artifactStrings(result)).toEqual([
+  it("names the artifact fields of a core command's result, and none of a plugin's", () => {
+    const f = createOutputFormatter("json", streams("json").sm, 0);
+    expect(f.artifacts(result)).toEqual([
       "0a02beef2208deadbeef",
       "beef01",
       "beef02",
       "0xbeefbeef",
       "0xbeef03",
     ]);
-    expect(artifactStrings({ address: "T1", tron: "T1" })).toEqual([]);
+    expect(f.artifacts({ address: "T1", tron: "T1" })).toEqual([]);
+    f.attribute({ name: "demo", version: "1.0.0" });
+    expect(f.artifacts(result)).toEqual([]);
+  });
+
+  it("masks an artifact field that equals a credential", () => {
+    const { sm, out } = streams("json", [SHORT]);
+    const f = createOutputFormatter("json", sm, 0);
+    const echo = { signature: SHORT };
+    sm.result(f.success("message.sign", undefined, echo), "json", f.artifacts(echo));
+    expect(JSON.parse(out.join("")).data).toEqual({ signature: "********" });
   });
 });

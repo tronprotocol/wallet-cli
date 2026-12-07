@@ -40,7 +40,8 @@ function replaceAround(text: string, forms: readonly string[], kept: readonly st
 // Replaces configured credentials in what is written: by text in text output, inside string tokens in
 // JSON, so a masked JSON frame keeps its structure and value types, and a frame without a credential
 // is written unchanged. `kept` values are artifacts the user asked for, such as a signature; a
-// credential inside one is not masked, since masking would make the artifact unusable.
+// credential occurring inside one is not masked, since masking would make the artifact unusable. A
+// kept value equal to a credential is an echo of it, and is masked.
 export class CredentialMask {
   readonly #forms: readonly string[];
 
@@ -48,14 +49,18 @@ export class CredentialMask {
     this.#forms = byLength(credentials.filter((c) => c !== "").flatMap(writtenForms));
   }
 
+  #artifacts(kept: readonly string[]): string[] {
+    return byLength(kept.filter((k) => !this.#forms.includes(k)));
+  }
+
   text(text: string, kept: readonly string[] = []): string {
-    return replaceAround(text, this.#forms, byLength(kept));
+    return replaceAround(text, this.#forms, this.#artifacts(kept));
   }
 
   // Text that is not valid JSON is masked as text.
   json(text: string, kept: readonly string[] = []): string {
     if (this.#forms.length === 0) return text;
-    const keep = new Set(kept);
+    const keep = new Set(this.#artifacts(kept));
     let out = "";
     let i = 0;
     while (i < text.length) {

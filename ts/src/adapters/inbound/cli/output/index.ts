@@ -32,6 +32,8 @@ export interface OutputFormatter {
   event(e: ProgressEvent): string | null;
   // Names the installed plugin in the meta of every later envelope.
   attribute(plugin: PluginAttribution): void;
+  // The artifact strings of a core command's result, for streams.result; none for a plugin's.
+  artifacts(data: unknown): string[];
 }
 
 abstract class BaseOutputFormatter {
@@ -48,6 +50,10 @@ abstract class BaseOutputFormatter {
 
   protected get pluginServed(): boolean {
     return this.#plugin !== undefined;
+  }
+
+  artifacts(data: unknown): string[] {
+    return this.pluginServed ? [] : artifactStrings(data);
   }
 
   protected meta() {
@@ -207,7 +213,7 @@ function singleLineStrings(value: unknown): unknown {
 const ARTIFACT_FIELDS = ["hex", "signed", "signature", "digest", "privateKey"] as const;
 
 // The strings of a result's artifact fields, which credential masking leaves as they are.
-export function artifactStrings(data: unknown): string[] {
+function artifactStrings(data: unknown): string[] {
   if (!data || typeof data !== "object" || Array.isArray(data)) return [];
   const strings = (value: unknown): string[] =>
     typeof value === "string"
