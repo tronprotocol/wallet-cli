@@ -74,7 +74,7 @@ class JsonOutputFormatter extends BaseOutputFormatter implements OutputFormatter
   readonly format = "json";
 
   success(command: string, net: NetworkDescriptor | undefined, data: unknown): string {
-    const paged = extractPagination(stripView(data));
+    const paged = extractPagination(stripView(data, command === "config" && !this.pluginServed));
     const ordered = extractQuery(paged.data);
     const env = OutputEnvelope.success(command, net, ordered.data, {
       ...this.meta(),
@@ -112,12 +112,11 @@ function extractQuery(data: unknown): { data: unknown; query?: QueryEcho } {
   return { data: rest, query: { orderBy, sort } };
 }
 
-// The reserved view key holds a text-only object and must not appear in JSON. A view that is not an
-// object is a published value, such as a plugin credential named view in the config overview.
-function stripView(data: unknown): unknown {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
-  const view = (data as Record<string, unknown>).view;
-  if (!view || typeof view !== "object" || Array.isArray(view)) return data;
+// The reserved view key holds text-only data and must not appear in JSON. The core config overview
+// is the exception: there `view` is a plugin credential's masked value.
+function stripView(data: unknown, keepView: boolean): unknown {
+  if (keepView || !data || typeof data !== "object" || Array.isArray(data)) return data;
+  if (!("view" in (data as Record<string, unknown>))) return data;
   const { view: _view, ...rest } = data as Record<string, unknown>;
   return rest;
 }

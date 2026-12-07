@@ -113,13 +113,14 @@ describe("createOutputFormatter (json)", () => {
     expect(env.meta).not.toHaveProperty("pagination");
   });
 
-  it("drops a text-only view object from JSON, and publishes a view that is a value", () => {
+  it("drops view from JSON, except in the config overview, where it is a credential", () => {
     const { sm } = capture("json");
     const f = createOutputFormatter("json", sm, 0);
-    const hidden = JSON.parse(f.success("some.command", net, { a: 1, view: { symbols: {} } }));
-    expect(hidden.data).toEqual({ a: 1 });
-    const shown = JSON.parse(f.success("config", undefined, { timeoutMs: 1, view: "********" }));
-    expect(shown.data).toEqual({ timeoutMs: 1, view: "********" });
+    for (const view of [{ symbols: {} }, "text only", ["a"]]) {
+      expect(JSON.parse(f.success("some.command", net, { a: 1, view })).data).toEqual({ a: 1 });
+    }
+    const overview = { timeoutMs: 1, view: "********" };
+    expect(JSON.parse(f.success("config", undefined, overview)).data).toEqual(overview);
   });
 
   it("leaves pagination in the view model for text renderers", () => {
