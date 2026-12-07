@@ -14,7 +14,7 @@ import { registerPlugin, type PluginRegisterFunction, type PluginTargets } from 
 import { pluginImporter, type PluginImporter } from "./import-plugin.js";
 import { registerPluginSdkImports } from "./sdk-imports.js";
 import type { ExecutionDeadline } from "../../application/contracts/deadline.js";
-import { endedByDeadline, untilDeadline } from "../../application/services/command-deadline.js";
+import { untilDeadline } from "../../application/services/command-deadline.js";
 
 // Which installed plugins this command imports.
 export interface LoadScope {
@@ -104,6 +104,8 @@ export class PluginLoader {
         await this.#import(entry, entry.plugin, deadline);
       }
     }
+    // Nothing a plugin registered is dispatched once the deadline has passed.
+    if (this.#imported.size > 0) deadline.assertActive();
     // Groups of plugins that were not imported are listed from their manifests.
     for (const entry of this.#entries) {
       if (entry.plugin === undefined || this.#imported.has(entry.name)) continue;
@@ -130,17 +132,23 @@ export class PluginLoader {
       const imported = this.importer(pathToFileURL(plugin.entryPath).href);
       register = (await untilDeadline(imported, deadline)).register;
     } catch (error) {
-      if (endedByDeadline(error, deadline)) throw error;
+      // Synchronous module code can outlast the deadline before the timer fires; a late failure
+      // is the deadline's, not the plugin's.
+      deadline.assertActive();
       this.#fail(entry, `its entry file failed to load (${messageOf(error)})`);
       return;
     }
-    // Synchronous module code can outlast the deadline without the timer firing.
     deadline.assertActive();
     if (typeof register !== "function") {
       this.#fail(entry, "its entry file does not export a register function");
       return;
     }
-    const registration = registerPlugin(plugin, register as PluginRegisterFunction, this.targets);
+    const registration = registerPlugin(
+      plugin,
+      register as PluginRegisterFunction,
+      this.targets,
+      () => deadline.assertActive(),
+    );
     if (!registration.ok) {
       this.#fail(entry, `its registration failed (${registration.reason})`);
       return;

@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -297,6 +298,50 @@ describe("loading under a command deadline", () => {
     expect(t.commands.resolveNeutral(["slow", "run"])).toBeNull();
     expect(t.loader.owner("slow")).toMatchObject({ name: "slow", version: "1.0.0" });
     expect(t.loader.owner("slow")?.failure).toBeUndefined();
+    deadline.dispose();
+  });
+
+  // A deadline whose time runs out when `spend` is called, before its timer fires.
+  function spentDeadline() {
+    let now = 0;
+    const deadline = new CommandDeadline(1000, 0, { now: () => now });
+    return { deadline, spend: () => (now = 5000) };
+  }
+
+  it("fails with timeout when the import rejects after the time ran out", async () => {
+    const { deadline, spend } = spentDeadline();
+    const t = setup([plugin("late")], {} as HostServices, async () => {
+      await Promise.resolve();
+      spend();
+      throw new Error("boom");
+    });
+    await expect(t.loader.load({ all: true }, t.warn, deadline)).rejects.toMatchObject({
+      code: "timeout",
+    });
+    expect(t.loader.state("late")).toEqual({ state: "ok" });
+    deadline.dispose();
+  });
+
+  it("publishes nothing when register returns after the time ran out", async () => {
+    const { deadline, spend } = spentDeadline();
+    const t = setup([plugin("late")], {} as HostServices, async () => ({
+      register: (host: { command: (c: unknown) => void }) => {
+        spend();
+        host.command({
+          path: ["late", "run"],
+          network: "none",
+          wallet: "none",
+          auth: "none",
+          fields: z.object({}),
+          examples: [],
+          run: async () => ({}),
+        });
+      },
+    }));
+    await expect(t.loader.load({ all: true }, t.warn, deadline)).rejects.toMatchObject({
+      code: "timeout",
+    });
+    expect(t.commands.resolveNeutral(["late", "run"])).toBeNull();
     deadline.dispose();
   });
 

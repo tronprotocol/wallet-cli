@@ -301,10 +301,19 @@ export function registerPlugin(
   plugin: PluginDescription,
   register: PluginRegisterFunction,
   targets: PluginTargets,
+  // Runs after the plugin's code and before anything is published; what it throws propagates.
+  beforePublish: () => void = () => undefined,
 ): PluginRegistration {
+  let staged: StagedPlugin;
+  let predicates: Record<string, CapabilityPredicate>;
   try {
-    const staged = stage(plugin, register, targets);
-    const predicates = evaluatePredicates(staged.predicates, targets.networks);
+    staged = stage(plugin, register, targets);
+    predicates = evaluatePredicates(staged.predicates, targets.networks);
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+  beforePublish();
+  try {
     // The only step that can refuse; it checks the whole batch before it changes anything.
     targets.commands.addAll(staged);
     targets.errorCodes.declare(Object.fromEntries(staged.codes));
