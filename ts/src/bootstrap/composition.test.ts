@@ -112,6 +112,29 @@ describe("a config.yaml error raised before output is masked", () => {
   });
 });
 
+describe("a config.yaml error that names a network an alias resolves", () => {
+  it("masks the alias target when it equals a stored credential", async () => {
+    const sentinel = "inertmarker92";
+    const root = home(
+      `probeKey: ${sentinel}\naliases:\n  mine: ${sentinel}\nnetworks:\n  mine:\n    chainId: "1"\n`,
+    );
+    const json = await run(root, ["config", "-o", "json"]);
+    expect(json.code).toBe(2);
+    expect(JSON.parse(json.out).error).toMatchObject({
+      code: "invalid_value",
+      message: expect.stringContaining("nativeSymbol"),
+    });
+    expect(json.out).toContain("********");
+    const text = await run(root, ["config", "-o", "text"]);
+    expect(text.code).toBe(2);
+    expect(text.err).toContain("nativeSymbol");
+    expect(text.err).toContain("********");
+    for (const output of [json.out, json.err, text.out, text.err]) {
+      expect(output).not.toContain(sentinel);
+    }
+  });
+});
+
 describe("plugin uninstall", () => {
   it("names the credential keys it leaves in config.yaml", async () => {
     const root = home(STORED);
@@ -161,6 +184,18 @@ describe("config --unset", () => {
       error: { code: "invalid_option", message: "--unset cannot be combined with --api-key-stdin" },
     });
     expect(performance.now() - started).toBeLessThan(4000);
+  });
+
+  it("writes the credential from stdin when --unset=false turns the flag off", async () => {
+    const root = home(STORED);
+    const { code, out } = await run(
+      root,
+      ["config", "probeKey", "--unset=false", "--api-key-stdin", "-o", "json"],
+      Readable.from([Buffer.from("fresh-secret\n")]),
+    );
+    expect(code).toBe(0);
+    expect(JSON.parse(out).data).toEqual({ key: "probeKey", value: "********", input: "********" });
+    expect(readFileSync(join(root, "config.yaml"), "utf8")).toBe("probeKey: fresh-secret\n");
   });
 
   it("checks the --unset argument shape before the key", async () => {

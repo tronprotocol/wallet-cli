@@ -38,6 +38,30 @@ export class ConfigLoader {
     return join(ConfigLoader.resolveRoot(env), "config.yaml");
   }
 
+  // The credential values config.yaml holds, read without validation, to mask an error raised while
+  // the configuration loads; empty when the file cannot be read or parsed.
+  static credentialValues(env: NodeJS.ProcessEnv = process.env): string[] {
+    const path = ConfigLoader.configPath(env);
+    let raw: Record<string, unknown>;
+    try {
+      if (!existsSync(path)) return [];
+      raw = readConfigDocument(path) as Record<string, unknown>;
+    } catch {
+      return [];
+    }
+    if (!isMapping(raw)) return [];
+    const values: unknown[] = CREDENTIAL_CONFIG_KEYS.map((key) => ownValue(raw, key));
+    for (const [key, value] of Object.entries(raw)) {
+      if (isStoredPluginCredential(key, value)) values.push(value);
+    }
+    if (isMapping(raw.networks)) {
+      for (const network of Object.values(raw.networks)) {
+        if (isMapping(network)) values.push(network[NETWORK_CREDENTIAL_FIELD]);
+      }
+    }
+    return values.filter((value): value is string => typeof value === "string" && value !== "");
+  }
+
   // config.yaml overrides builtins; callers apply runtime environment and flag overrides.
   // `credentialKeys` are the plugin credential keys installed plugins declare. Every stored plugin
   // credential is read and checked, also one whose plugin is absent or unreadable.

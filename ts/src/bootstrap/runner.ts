@@ -23,20 +23,30 @@ import {
   renderMigrationOutcome,
 } from "../adapters/inbound/cli/migration/index.js";
 import { composeCliRuntime } from "./composition.js";
+import { ConfigLoader } from "../adapters/outbound/config/index.js";
 import { homedir } from "node:os";
 import { reportFatal } from "../adapters/inbound/cli/output/fatal.js";
 
 export const VERSION = packageMetadata.version;
 
-// Bootstrap failures use argv output settings because config may be unreadable.
+// Bootstrap failures use argv output settings because config may be unreadable. `credentials` masks
+// what a failure while loading the configuration can repeat from config.yaml.
 function reportBootstrapFailure(
   error: unknown,
   globals: { output?: OutputMode; verbose?: boolean },
   startedAt: number,
+  credentials: readonly string[] = [],
 ): ExitCode {
   const output = globals.output ?? CONFIG_DEFAULTS.defaultOutput;
   const normalized = normalizeCliError(error);
-  const streams = new StreamManager(output, globals.verbose ?? false);
+  const streams = new StreamManager(
+    output,
+    globals.verbose ?? false,
+    undefined,
+    undefined,
+    undefined,
+    credentials,
+  );
   if (normalized.code === "internal_error") {
     streams.diagnostic("debug", `bootstrap error: ${redactErrorMessage(String(error))}`);
   }
@@ -154,7 +164,11 @@ async function runCommand(argv: string[], reached: ReachedRuntime = {}): Promise
   try {
     runtime = composeCliRuntime({ globals, secretPaths, startedAt, monotonicStart });
   } catch (error) {
-    return { code: reportBootstrapFailure(error, globals, startedAt), longLived: false };
+    const credentials = ConfigLoader.credentialValues();
+    return {
+      code: reportBootstrapFailure(error, globals, startedAt, credentials),
+      longLived: false,
+    };
   }
   reached.streams = runtime.streams;
   const end = (code: ExitCode): CommandEnd => ({ code, longLived: runtime.lifetime.longLived });

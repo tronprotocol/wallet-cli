@@ -1,4 +1,4 @@
-import { hideBin } from "yargs/helpers";
+import { hideBin, Parser } from "yargs/helpers";
 import type { Globals } from "../contracts/index.js";
 import { coerceGlobalValue, globalTokenMaps } from "./index.js";
 import type { SecretPaths } from "../input/secret/index.js";
@@ -122,14 +122,22 @@ export function stdinConflictError(stdinFlags: string[]): UsageError | undefined
   );
 }
 
-// The first of a command's `excluded` flags given together with a --*-stdin flag.
+// The first of a command's boolean `excluded` flags enabled together with a --*-stdin flag. Parsed as
+// the command parses it, so `--unset=false` and `--no-unset` leave it off.
 export function stdinExclusionError(
   tokens: string[],
   stdinFlags: string[],
   excluded: readonly string[] | undefined,
 ): UsageError | undefined {
   if (stdinFlags.length === 0 || excluded === undefined) return undefined;
-  const flag = excluded.find((f) => tokens.some((t) => t === f || t.startsWith(`${f}=`)));
+  const flag = excluded.find((f) => {
+    const name = f.slice("--".length);
+    const parsed = Parser(tokens, {
+      boolean: [name],
+      configuration: { "camel-case-expansion": true, "dot-notation": false },
+    });
+    return parsed[name] === true;
+  });
   if (flag === undefined) return undefined;
   return new UsageError("invalid_option", `${flag} cannot be combined with ${stdinFlags[0]}`);
 }

@@ -295,6 +295,18 @@ describe("registerPlugin", () => {
     ).toMatchObject({ ok: false, reason: expect.stringContaining("passwordMode") });
   });
 
+  it.each([
+    ["own", (c: object) => ({ ...c, stdinExcludes: ["--x"] })],
+    ["inherited", (c: object) => Object.assign(Object.create({ stdinExcludes: ["--x"] }), c)],
+  ])("refuses stdinExcludes as an %s field", (_how, declare) => {
+    expect(
+      publish(
+        plugin((host) => host.command(declare(command(["demo", "x"])) as never)),
+        targets(),
+      ),
+    ).toMatchObject({ ok: false, reason: expect.stringContaining("stdinExcludes") });
+  });
+
   it("publishes nothing when the target registry refuses the batch", () => {
     const t = targets();
     t.commands.add({ path: ["demo", "show"], run } as never);

@@ -367,6 +367,9 @@ const NEUTRAL_FIELDS = ["network", "requiresAfterAuth", "commandIdFor"] as const
 // The core registry form of a plugin command: one command, or one spec with a binding per declared
 // family, every binding calling the same `run`. Each run receives the plugin context. The whole
 // declaration is checked before anything is returned; `refuse` names the problem.
+// Command definition fields a plugin may not set.
+const CORE_ONLY_FIELDS = [...WALLET_MANAGEMENT_FIELDS, "stdinExcludes"] as const;
+
 export function pluginCommandForms(
   declared: PluginCommand,
   refuse: (problem: string) => Error,
@@ -385,7 +388,7 @@ export function pluginCommandForms(
   )
     throw refuse("has a path that is not one or two command words");
   // `in` also finds a field the declaration inherits.
-  const field = WALLET_MANAGEMENT_FIELDS.find((f) => f in declared);
+  const field = CORE_ONLY_FIELDS.find((f) => f in declared);
   if (field) throw refuse(`sets ${field}`);
   if (definition.run === undefined) throw refuse("has no run");
   if (typeof definition.run !== "function") throw refuse("has a run that is not a function");

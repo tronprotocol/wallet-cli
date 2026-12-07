@@ -205,20 +205,27 @@ describe("commandPathOf", () => {
 });
 
 describe("stdinExclusionError", () => {
-  it("refuses an excluded flag, also with a value, only together with a stdin flag", () => {
-    const flags = ["--unset"];
+  const flags = ["--unset"];
+  const stdin = ["--api-key-stdin"];
+
+  it("refuses an enabled excluded flag only together with a stdin flag", () => {
     expect(stdinExclusionError(["config", "k", "--unset"], [], flags)).toBeUndefined();
-    expect(stdinExclusionError(["config", "k"], ["--api-key-stdin"], flags)).toBeUndefined();
-    expect(
-      stdinExclusionError(["config", "--unset"], ["--api-key-stdin"], undefined),
-    ).toBeUndefined();
+    expect(stdinExclusionError(["config", "k"], stdin, flags)).toBeUndefined();
+    expect(stdinExclusionError(["config", "--unset"], stdin, undefined)).toBeUndefined();
     for (const token of ["--unset", "--unset=true"]) {
-      expect(stdinExclusionError(["config", "k", token], ["--api-key-stdin"], flags)).toMatchObject(
-        {
-          code: "invalid_option",
-          message: "--unset cannot be combined with --api-key-stdin",
-        },
-      );
+      expect(stdinExclusionError(["config", "k", token], stdin, flags)).toMatchObject({
+        code: "invalid_option",
+        message: "--unset cannot be combined with --api-key-stdin",
+      });
     }
   });
+
+  it.each([["--unset=false"], ["--no-unset"], ["--unset", "false"]])(
+    "lets %j through, as the command reads it as off",
+    (...off) => {
+      expect(stdinExclusionError(["config", "k", ...off, "--api-key-stdin"], stdin, flags)).toBe(
+        undefined,
+      );
+    },
+  );
 });
