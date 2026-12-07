@@ -487,3 +487,55 @@ describe("fsyncPath", () => {
     expect(vi.mocked(openSync).mock.calls).toEqual([[home, "r"]]);
   });
 });
+
+describe("publication on win32", () => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  beforeEach(() => Object.defineProperty(process, "platform", { value: "win32" }));
+  afterEach(() => {
+    Object.defineProperty(process, "platform", platform);
+    vi.mocked(openSync).mockClear();
+    vi.mocked(fsyncSync).mockReset();
+  });
+
+  // Paths opened for a flush, by descriptor, relative to the home.
+  async function recordFlushes() {
+    const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const opened = new Map<number, string>();
+    const flushed: string[] = [];
+    vi.mocked(openSync).mockImplementation(((path: string, flags: string | number) => {
+      const fd = fs.openSync(path, flags);
+      if (flags === "r+") opened.set(fd, path.slice(home.length + 1));
+      return fd;
+    }) as typeof openSync);
+    vi.mocked(fsyncSync).mockImplementation((fd) => {
+      const path = opened.get(fd as number);
+      if (path !== undefined) flushed.push(path.replace(/\.\d+\.[0-9a-f]+\.tmp$/, ".tmp"));
+      fs.fsyncSync(fd);
+    });
+    return flushed;
+  }
+
+  it("flushes the entry and the staged manifest through writable handles", async () => {
+    const flushed = await recordFlushes();
+    store().update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
+    expect(flushed.map((p) => p.replace(/[0-9a-f]{12}/, "<id>"))).toEqual([
+      "plugins/demo/versions/1.0.0-<id>/index.mjs",
+      "plugins/demo/active.json.tmp",
+    ]);
+  });
+
+  it("keeps the previous version when the staged manifest cannot be flushed", async () => {
+    store().update("demo", () => ({ change: publication("1.0.0"), result: undefined }));
+    const flushed = await recordFlushes();
+    const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+    vi.mocked(fsyncSync).mockImplementation((fd) => {
+      if (flushed.length > 0) throw Object.assign(new Error("EIO"), { code: "EIO" });
+      flushed.push("entry");
+      fs.fsyncSync(fd);
+    });
+    expect(() =>
+      store().update("demo", () => ({ change: publication("2.0.0"), result: undefined })),
+    ).toThrow();
+    expect(installed(store().list())[0]?.version).toBe("1.0.0");
+  });
+});
