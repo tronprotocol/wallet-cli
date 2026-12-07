@@ -256,7 +256,9 @@ stdout only when the user passes the command's explicit option (`address generat
 
 6.6 Credentials that `config` stores for external services are not 6.5 secrets. They are read only from stdin,
 never from argv or environment variables, are stored in a file with mode 0600, and are masked in every output.
-**test**.
+Masking changes only string values. Exception (CEO, 12-07): a core command's requested artifact is written as is:
+build/sign-only and `tx sign`/`tx multisig` hex, the build-only `tx`, signed transaction protocol fields, message
+and typed-data `signature`/`digest`, `address generate --print-secret` `privateKey`. **test**.
 
 ## 7. Language boundary
 

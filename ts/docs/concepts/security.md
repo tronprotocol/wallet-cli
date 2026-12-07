@@ -37,7 +37,7 @@ Unexpected internal exceptions are collapsed to a generic `internal_error` messa
 
 `backup` writes secret + metadata with file mode **0600** and never overwrites an existing file. After exporting: move it to your secure storage and treat the file exactly like the key it contains — it is outside wallet-cli's protection from that moment. The native format holds the seed and therefore every family's key; `backup --keystore` holds a **single private key** and `--network` chooses which family's, so a keystore exported for one family gives no access to the other.
 
-`config.yaml` is the second file that can hold secrets, once service credentials or an endpoint API key are set. It is checked before it is read: a config holding credentials that is a symlink or group/world-readable fails with `insecure_config` instead — `chmod 600` it. Values themselves are always rendered masked (`********`), and endpoint URLs are trimmed to their host in listings, since a commercial RPC URL can carry a key in its path.
+`config.yaml` is the second file that can hold secrets, once service credentials or an endpoint API key are set. It is checked before it is read: a config holding credentials that is a symlink or group/world-readable fails with `insecure_config` instead — `chmod 600` it. Values themselves are rendered masked (`********`) wherever they occur in output, except inside an artifact a core command writes on request, such as transaction hex or a signature ([`config`](../commands/config.md) lists them), and endpoint URLs are trimmed to their host in listings, since a commercial RPC URL can carry a key in its path.
 
 ## Choosing a key posture
 
