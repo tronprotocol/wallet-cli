@@ -535,6 +535,30 @@ describe("host.command", () => {
     expect(t.commands.resolveNeutral(["demo", "show"])).not.toBeNull();
   });
 
+  it("accepts descriptive fields of the documented shape, and an empty examples list", () => {
+    const t = targets();
+    const described = {
+      ...neutralCommand(["demo", "show"]),
+      fields: z.object({ name: z.string() }),
+      summary: "show",
+      description: "show one",
+      positionals: [{ field: "name", placeholder: "NAME" }],
+      examples: [{ cmd: "wallet-cli demo show ada", note: "by name" }],
+    };
+    expect(
+      publish(
+        plugin((host) => host.command(described)),
+        t,
+      ),
+    ).toEqual({ ok: true });
+    expect(
+      publish(
+        plugin((host) => host.command({ ...command(["demo", "list"]), examples: [] })),
+        targets(),
+      ),
+    ).toEqual({ ok: true });
+  });
+
   const x = ["demo", "x"];
   it.each<[string, object, string]>([
     ["no run", { ...command(x), run: undefined }, "has no run"],
@@ -657,6 +681,57 @@ describe("host.command", () => {
       "a refine that is not a function",
       { ...command(x), refine: true },
       "has a refine that is not a function",
+    ],
+    ["no examples", { ...command(x), examples: undefined }, "has examples that are not a list"],
+    [
+      "examples that are not a list",
+      { ...neutralCommand(x), examples: { cmd: "demo x" } },
+      "has examples that are not a list",
+    ],
+    [
+      "an example whose cmd is not a string",
+      { ...command(x), examples: [{ cmd: 5 }] },
+      "has an example that is not { cmd, note? } of strings",
+    ],
+    [
+      "an example that is a string",
+      { ...neutralCommand(x), examples: ["demo x"] },
+      "has an example that is not { cmd, note? } of strings",
+    ],
+    [
+      "an example whose note is not a string",
+      { ...neutralCommand(x), examples: [{ cmd: "demo x", note: 1 }] },
+      "has an example that is not { cmd, note? } of strings",
+    ],
+    [
+      "a summary that is a number",
+      { ...command(x), summary: 5 },
+      "has a summary that is not a string",
+    ],
+    [
+      "a description that is a number",
+      { ...neutralCommand(x), description: 5 },
+      "has a description that is not a string",
+    ],
+    [
+      "positionals as a string",
+      { ...neutralCommand(x), positionals: "name" },
+      "has positionals that are not a list of { field, placeholder? }",
+    ],
+    [
+      "a positional whose field is not a string",
+      { ...command(x), positionals: [{ field: 5 }] },
+      "has positionals that are not a list of { field, placeholder? }",
+    ],
+    [
+      "exclusive as a string",
+      { ...neutralCommand(x), exclusive: "x" },
+      "has exclusive groups that are not a list of { label, flags, select? }",
+    ],
+    [
+      "an exclusive group whose flags are a string",
+      { ...command(x), exclusive: [{ label: "l", flags: "ab" }] },
+      "has exclusive groups that are not a list of { label, flags, select? }",
     ],
     ["a wallet field", { ...command(x), interactive: true }, "sets interactive"],
   ])("refuses a command with %s, naming the plugin and the command", (_, definition, problem) => {

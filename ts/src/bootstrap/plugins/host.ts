@@ -384,6 +384,7 @@ export function pluginCommandForms(
     throw refuse("has fields that are not a schema object");
   if (definition.refine !== undefined && typeof definition.refine !== "function")
     throw refuse("has a refine that is not a function");
+  checkDescription(definition, refuse);
   if (definition.families === undefined) {
     const misplaced = CHAIN_FIELDS.find((f) => definition[f] !== undefined);
     if (misplaced) throw refuse(`sets ${misplaced} without families`);
@@ -423,6 +424,49 @@ export function pluginCommandForms(
     snapshot({ ...perFamily[family], run: wrapped }) as FamilyBinding,
   ]);
   return { spec, bindings };
+}
+
+const isString = (value: unknown): value is string => typeof value === "string";
+const isStringList = (value: unknown) => Array.isArray(value) && value.every(isString);
+const isOptionalString = (value: unknown) => value === undefined || isString(value);
+
+// The descriptive fields that help and `--json-schema` read: one malformed field would otherwise
+// fail the whole catalog instead of this plugin.
+function checkDescription(
+  definition: Record<string, unknown>,
+  refuse: (problem: string) => Error,
+): void {
+  const { examples, positionals, exclusive } = definition;
+  if (!Array.isArray(examples)) throw refuse("has examples that are not a list");
+  if (!examples.every((e) => isPlainObject(e) && isString(e.cmd) && isOptionalString(e.note)))
+    throw refuse("has an example that is not { cmd, note? } of strings");
+  if (!isOptionalString(definition.summary)) throw refuse("has a summary that is not a string");
+  if (!isOptionalString(definition.description))
+    throw refuse("has a description that is not a string");
+  if (
+    positionals !== undefined &&
+    !(
+      Array.isArray(positionals) &&
+      positionals.every(
+        (p) => isPlainObject(p) && isString(p.field) && isOptionalString(p.placeholder),
+      )
+    )
+  )
+    throw refuse("has positionals that are not a list of { field, placeholder? }");
+  if (
+    exclusive !== undefined &&
+    !(
+      Array.isArray(exclusive) &&
+      exclusive.every(
+        (g) =>
+          isPlainObject(g) &&
+          isString(g.label) &&
+          isStringList(g.flags) &&
+          (g.select === undefined || g.select === "exactly-one" || g.select === "at-most-one"),
+      )
+    )
+  )
+    throw refuse("has exclusive groups that are not a list of { label, flags, select? }");
 }
 
 // The declared families, in order; refused unless a non-empty list of known families, each once.
