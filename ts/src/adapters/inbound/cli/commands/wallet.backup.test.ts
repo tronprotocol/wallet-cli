@@ -190,3 +190,14 @@ describe("backup --keystore exports the selected network's key", () => {
     expect(await exportWith()).toBe("tron");
   });
 });
+
+describe("backup help examples", () => {
+  it("tell how to give the password to each example that reads it from stdin", () => {
+    const registry = new CommandRegistry();
+    registerWalletCommands(registry, { walletService: {} as WalletService });
+    const backup = registry.resolveNeutral(["backup"])!;
+    const piped = backup.examples.filter((e) => e.cmd.includes("--password-stdin"));
+    expect(piped.length).toBeGreaterThan(0);
+    for (const example of piped) expect(example.note).toMatch(/pipe the password/);
+  });
+});
