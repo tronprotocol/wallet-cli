@@ -533,9 +533,14 @@ describe("a plugin's credential", () => {
   it("stays in the file after the plugin is uninstalled, and is found again on reinstall", () => {
     install();
     expect(writeKey().status).toBe(0);
-    expect(json(["plugin", "uninstall", "qaprobe"]).status).toBe(0);
-    expect(Object.keys(json(["config"]).json.data)).not.toContain("qaprobeApiKey");
-    expect(json(["config", "qaprobeApiKey"]).status).toBe(2);
+    const uninstalled = json(["plugin", "uninstall", "qaprobe"]);
+    expect(uninstalled.status).toBe(0);
+    expect(uninstalled.json.data.credentialsLeft).toEqual(["qaprobeApiKey"]);
+    expect(json(["config"]).json.data.qaprobeApiKey).toBe("********");
+    expect(json(["config", "qaprobeApiKey"]).json.data).toEqual({
+      key: "qaprobeApiKey",
+      value: "********",
+    });
     expect(json(["list"]).status).toBe(0);
     expect(readFileSync(config(), "utf8")).toContain(`qaprobeApiKey: ${KEY}`);
     install();
