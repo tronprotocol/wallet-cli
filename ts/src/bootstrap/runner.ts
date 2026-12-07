@@ -59,15 +59,26 @@ async function loadInstalledPlugins(
     listing && !schema
       ? () => {}
       : (message: string) => runtime.streams.diagnostic("warn", message);
-  await runtime.plugins.load(
-    { all: schema || listing, ...(word === undefined ? {} : { word }) },
-    warn,
-  );
+  // The owner is known from the manifests even when the load runs out of time.
+  const attribute = () => {
+    const owner = word === undefined ? undefined : runtime.plugins.owner(word);
+    if (owner !== undefined)
+      runtime.formatter.attribute({ name: owner.name, version: owner.version });
+    return owner;
+  };
+  try {
+    await runtime.plugins.load(
+      { all: schema || listing, ...(word === undefined ? {} : { word }) },
+      warn,
+      runtime.deadline,
+    );
+  } catch (error) {
+    attribute();
+    throw error;
+  }
   runtime.registerCapabilities();
-  const owner = word === undefined ? undefined : runtime.plugins.owner(word);
-  if (owner === undefined) return;
-  runtime.formatter.attribute({ name: owner.name, version: owner.version });
-  if (owner.failure) throw owner.failure;
+  const owner = attribute();
+  if (owner?.failure) throw owner.failure;
 }
 
 // Callable from tests: never ends the process.

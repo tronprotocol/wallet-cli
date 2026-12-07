@@ -13,6 +13,8 @@ import { publishPluginSdk } from "./sdk-object.js";
 import { registerPlugin, type PluginRegisterFunction, type PluginTargets } from "./host.js";
 import { pluginImporter, type PluginImporter } from "./import-plugin.js";
 import { registerPluginSdkImports } from "./sdk-imports.js";
+import type { ExecutionDeadline } from "../../application/contracts/deadline.js";
+import { endedByDeadline, untilDeadline } from "../../application/services/command-deadline.js";
 
 // Which installed plugins this command imports.
 export interface LoadScope {
@@ -48,8 +50,14 @@ export class PluginLoader {
     private readonly importer: PluginImporter = pluginImporter(),
   ) {}
 
-  // Each plugin is handled on its own: a failure marks that plugin and the loader goes on.
-  async load(scope: LoadScope, warn: (message: string) => void): Promise<void> {
+  // Each plugin is handled on its own: a failure marks that plugin and the loader goes on. An
+  // expired deadline is not a plugin failure: it fails the load with DeadlineExpiredError and
+  // registers nothing more, while an import still pending runs on unobserved.
+  async load(
+    scope: LoadScope,
+    warn: (message: string) => void,
+    deadline: ExecutionDeadline,
+  ): Promise<void> {
     let stored;
     try {
       stored = this.store.list().sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
@@ -93,7 +101,7 @@ export class PluginLoader {
     for (const entry of this.#entries) {
       if (entry.state.state !== "ok" || entry.plugin === undefined) continue;
       if (scope.all || (scope.word !== undefined && entry.claims.includes(scope.word))) {
-        await this.#import(entry, entry.plugin);
+        await this.#import(entry, entry.plugin, deadline);
       }
     }
     // Groups of plugins that were not imported are listed from their manifests.
@@ -113,16 +121,21 @@ export class PluginLoader {
 
   #imported = new Set<string>();
 
-  async #import(entry: Entry, plugin: InstalledPlugin): Promise<void> {
+  async #import(entry: Entry, plugin: InstalledPlugin, deadline: ExecutionDeadline): Promise<void> {
+    deadline.assertActive();
     publishPluginSdk();
     registerPluginSdkImports();
     let register: unknown;
     try {
-      register = (await this.importer(pathToFileURL(plugin.entryPath).href)).register;
+      const imported = this.importer(pathToFileURL(plugin.entryPath).href);
+      register = (await untilDeadline(imported, deadline)).register;
     } catch (error) {
+      if (endedByDeadline(error, deadline)) throw error;
       this.#fail(entry, `its entry file failed to load (${messageOf(error)})`);
       return;
     }
+    // Synchronous module code can outlast the deadline without the timer firing.
+    deadline.assertActive();
     if (typeof register !== "function") {
       this.#fail(entry, "its entry file does not export a register function");
       return;

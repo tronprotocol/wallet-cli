@@ -10,10 +10,14 @@ import { PLUGIN_SDK_VERSION } from "../../domain/plugins/index.js";
 import type { HostServices } from "../../plugin-sdk/host-services.js";
 import { PLUGIN_SDK_GLOBAL, PLUGIN_SDK_OBJECT } from "./sdk-object.js";
 import { PluginLoader } from "./loader.js";
+import type { PluginImporter } from "./import-plugin.js";
 import type { PluginTargets } from "./host.js";
 import { registerPluginSdkImports } from "./sdk-imports.js";
+import { CommandDeadline } from "../../application/services/command-deadline.js";
 
 vi.mock("./sdk-imports.js", () => ({ registerPluginSdkImports: vi.fn() }));
+
+const NO_LIMIT = new CommandDeadline(0);
 
 const dir = mkdtempSync(join(tmpdir(), "wcli-loader-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -60,7 +64,11 @@ function plugin(
   return { state: "installed", plugin: installed };
 }
 
-function setup(stored: StoredPlugin[], services = {} as HostServices) {
+function setup(
+  stored: StoredPlugin[],
+  services = {} as HostServices,
+  load: PluginImporter = (url) => import(url),
+) {
   const commands = new CommandRegistry();
   commands.add({ path: ["list"], run: async () => ({}) } as never);
   const targets: PluginTargets = {
@@ -70,7 +78,7 @@ function setup(stored: StoredPlugin[], services = {} as HostServices) {
     networks: [],
     services,
   };
-  const importer = vi.fn((url: string) => import(url));
+  const importer = vi.fn(load);
   const loader = new PluginLoader({ list: () => stored }, targets, importer);
   const warnings: string[] = [];
   return { loader, commands, importer, warn: (m: string) => warnings.push(m), warnings };
@@ -80,7 +88,7 @@ describe("PluginLoader", () => {
   it("imports no plugin for a core command, and lists installed groups from their manifests", async () => {
     vi.mocked(registerPluginSdkImports).mockClear();
     const t = setup([plugin("alpha"), plugin("beta")]);
-    await t.loader.load({ all: false, word: "list" }, t.warn);
+    await t.loader.load({ all: false, word: "list" }, t.warn, NO_LIMIT);
     expect(t.importer).not.toHaveBeenCalled();
     expect(registerPluginSdkImports).not.toHaveBeenCalled();
     expect(t.commands.groups().map((g) => g.name)).toEqual(["alpha", "beta"]);
@@ -90,7 +98,7 @@ describe("PluginLoader", () => {
 
   it("imports only the plugin that owns the first word", async () => {
     const t = setup([plugin("alpha"), plugin("beta")]);
-    await t.loader.load({ all: false, word: "beta" }, t.warn);
+    await t.loader.load({ all: false, word: "beta" }, t.warn, NO_LIMIT);
     expect(t.importer).toHaveBeenCalledTimes(1);
     expect(t.commands.resolveNeutral(["beta", "run"])).not.toBeNull();
     expect(
@@ -104,7 +112,7 @@ describe("PluginLoader", () => {
   it("publishes the SDK object and registers the SDK imports before the first import", async () => {
     const t = setup([plugin("alpha")]);
     vi.mocked(registerPluginSdkImports).mockClear();
-    await t.loader.load({ all: true }, t.warn);
+    await t.loader.load({ all: true }, t.warn, NO_LIMIT);
     expect((globalThis as Record<symbol, unknown>)[PLUGIN_SDK_GLOBAL]).toBe(PLUGIN_SDK_OBJECT);
     const registered = vi.mocked(registerPluginSdkImports).mock.invocationCallOrder[0]!;
     expect(registered).toBeLessThan(t.importer.mock.invocationCallOrder[0]!);
@@ -141,7 +149,7 @@ describe("PluginLoader", () => {
     ],
   ])("marks a plugin broken on %s and publishes none of it", async (_label, opts, reason) => {
     const t = setup([plugin("broken", opts as never), plugin("healthy")]);
-    await t.loader.load({ all: true }, t.warn);
+    await t.loader.load({ all: true }, t.warn, NO_LIMIT);
     expect(t.loader.state("broken")).toEqual({
       state: "broken",
       reason: expect.stringContaining(reason),
@@ -175,7 +183,7 @@ describe("PluginLoader", () => {
           ${body}`,
         );
         const t = setup([plugin("late", { source }), plugin("healthy")]);
-        await t.loader.load({ all: true }, t.warn);
+        await t.loader.load({ all: true }, t.warn, NO_LIMIT);
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(t.loader.state("late")).toEqual({
           state: "broken",
@@ -193,7 +201,7 @@ describe("PluginLoader", () => {
 
   it("does not import an incompatible plugin, and names the side to update", async () => {
     const t = setup([plugin("newer", { sdkVersion: "^1.2.0" })]);
-    await t.loader.load({ all: false, word: "newer" }, t.warn);
+    await t.loader.load({ all: false, word: "newer" }, t.warn, NO_LIMIT);
     expect(t.importer).not.toHaveBeenCalled();
     expect(t.loader.state("newer")).toEqual({
       state: "incompatible",
@@ -207,7 +215,7 @@ describe("PluginLoader", () => {
 
   it("does not import a plugin whose range leaves out this wallet-cli, and names no side", async () => {
     const t = setup([plugin("gap", { sdkVersion: "<1.0.0 || >=2.0.0" })]);
-    await t.loader.load({ all: false, word: "gap" }, t.warn);
+    await t.loader.load({ all: false, word: "gap" }, t.warn, NO_LIMIT);
     expect(t.importer).not.toHaveBeenCalled();
     expect(t.loader.state("gap")).toEqual({
       state: "incompatible",
@@ -222,7 +230,7 @@ describe("PluginLoader", () => {
       plugin("alpha", { groups: ["shared"] }),
       { state: "unreadable", name: "gamma", reason: "active.json is not JSON" },
     ]);
-    await t.loader.load({ all: false, word: "shared" }, t.warn);
+    await t.loader.load({ all: false, word: "shared" }, t.warn, NO_LIMIT);
     expect(t.loader.owner("shared")?.name).toBe("alpha");
     expect(t.loader.state("zeta")).toEqual({
       state: "broken",
@@ -242,7 +250,7 @@ describe("PluginLoader", () => {
       { commands } as unknown as PluginTargets,
     );
     const warnings: string[] = [];
-    await loader.load({ all: true }, (m) => warnings.push(m));
+    await loader.load({ all: true }, (m) => warnings.push(m), NO_LIMIT);
     expect(warnings).toEqual(["installed plugins could not be read: EACCES"]);
   });
 });
@@ -265,10 +273,40 @@ describe("an installed plugin's credentials", () => {
       ],
       services,
     );
-    await t.loader.load({ all: true }, t.warn);
+    await t.loader.load({ all: true }, t.warn, NO_LIMIT);
     expect(t.loader.state("own")).toEqual({ state: "ok" });
     const read = globalThis as Record<string, unknown>;
     expect(read.ownRead).toBe("value of ownApiKey");
     expect(read.otherRead).toBe("refused: plugin own did not declare the credential otherApiKey");
+  });
+});
+
+describe("loading under a command deadline", () => {
+  it("fails with timeout while an import is still pending, and registers nothing after it", async () => {
+    let finish: (value: Record<string, unknown>) => void = () => {};
+    const pending = new Promise<Record<string, unknown>>((resolve) => (finish = resolve));
+    const register = vi.fn();
+    const t = setup([plugin("slow")], {} as HostServices, () => pending);
+    const deadline = new CommandDeadline(20);
+    await expect(t.loader.load({ all: true }, t.warn, deadline)).rejects.toMatchObject({
+      code: "timeout",
+    });
+    finish({ register });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(register).not.toHaveBeenCalled();
+    expect(t.commands.resolveNeutral(["slow", "run"])).toBeNull();
+    expect(t.loader.owner("slow")).toMatchObject({ name: "slow", version: "1.0.0" });
+    expect(t.loader.owner("slow")?.failure).toBeUndefined();
+    deadline.dispose();
+  });
+
+  it("waits for a slow import when the command has no deadline", async () => {
+    const t = setup([plugin("patient")], {} as HostServices, async (url) => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return import(url);
+    });
+    await t.loader.load({ all: true }, t.warn, NO_LIMIT);
+    expect(t.loader.state("patient")).toEqual({ state: "ok" });
+    expect(t.commands.resolveNeutral(["patient", "run"])).not.toBeNull();
   });
 });
