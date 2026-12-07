@@ -113,6 +113,15 @@ describe("createOutputFormatter (json)", () => {
     expect(env.meta).not.toHaveProperty("pagination");
   });
 
+  it("drops a text-only view object from JSON, and publishes a view that is a value", () => {
+    const { sm } = capture("json");
+    const f = createOutputFormatter("json", sm, 0);
+    const hidden = JSON.parse(f.success("some.command", net, { a: 1, view: { symbols: {} } }));
+    expect(hidden.data).toEqual({ a: 1 });
+    const shown = JSON.parse(f.success("config", undefined, { timeoutMs: 1, view: "********" }));
+    expect(shown.data).toEqual({ timeoutMs: 1, view: "********" });
+  });
+
   it("leaves pagination in the view model for text renderers", () => {
     const { sm } = capture("text");
     const f = createOutputFormatter("text", sm, 0);

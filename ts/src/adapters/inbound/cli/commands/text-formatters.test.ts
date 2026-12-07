@@ -1099,6 +1099,26 @@ describe("config renders map-valued keys", () => {
     expect(out).toMatch(/^ {2}apiKey {8}\*{8}$/m);
   });
 
+  it.each(["key", "input", "view"])(
+    "keeps a plugin credential named %s an overview entry, set or not",
+    (name) => {
+      const core = { defaultNetwork: "tron:728126428", defaultOutput: "text", timeoutMs: 60_000 };
+      const unset = TextFormatters.config({ ...core, [name]: undefined });
+      expect(unset).not.toContain("Set config");
+      expect(unset).toMatch(/^defaultNetwork\s+tron:728126428$/m);
+      const set = TextFormatters.config({ ...core, [name]: "********" });
+      expect(set).toMatch(new RegExp(`^${name}\\s+\\*{8}$`, "m"));
+      expect(set).toMatch(/^timeoutMs\s+60000$/m);
+    },
+  );
+
+  it("renders a write receipt and a named credential read", () => {
+    const write = TextFormatters.config({ key: "view", value: "********", input: "********" });
+    expect(write).toContain("Set config");
+    expect(write).toMatch(/Key\s+view/);
+    expect(TextFormatters.config({ key: "input", value: "********" })).toMatch(/^input {2}\*{8}$/);
+  });
+
   it("keeps a scalar read on one line", () => {
     expect(TextFormatters.config({ key: "timeoutMs", value: 60_000 })).toMatch(
       /^timeoutMs {2}60000$/,

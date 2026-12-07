@@ -102,10 +102,12 @@ function extractQuery(data: unknown): { data: unknown; query?: QueryEcho } {
   return { data: rest, query: { orderBy, sort } };
 }
 
-// The reserved view key holds text-only data and must not appear in JSON.
+// The reserved view key holds a text-only object and must not appear in JSON. A view that is not an
+// object is a published value, such as a plugin credential named view in the config overview.
 function stripView(data: unknown): unknown {
   if (!data || typeof data !== "object" || Array.isArray(data)) return data;
-  if (!("view" in (data as Record<string, unknown>))) return data;
+  const view = (data as Record<string, unknown>).view;
+  if (!view || typeof view !== "object" || Array.isArray(view)) return data;
   const { view: _view, ...rest } = data as Record<string, unknown>;
   return rest;
 }
