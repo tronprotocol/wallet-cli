@@ -116,6 +116,7 @@ export const FAMILY_RENDER: Record<ChainFamily, FamilyRenderHooks> = {
     },
     blockRows: (d) => [
       ["Number", `#${formatInt(d.number)}`],
+      ["Hash", String(d.hash ?? "")],
       ["Time", formatUtc(d.timestampMs)],
       ["Transactions", String(d.transactionCount)],
     ],

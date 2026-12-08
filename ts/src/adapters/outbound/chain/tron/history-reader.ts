@@ -32,6 +32,9 @@ import { tronRequestPacer } from "./tron.js";
 import type { TronAsset } from "../../../../application/ports/chain/tron/tron-gateway.js";
 import { assertUsableAsset, parseTronAssetResponse } from "./asset-response.js";
 
+const TRONGRID_MAX_PAGE_SIZE = 200;
+const NATIVE_HISTORY_PAGE_CAP = 3;
+
 export class TronGridHistoryReader implements HistoryPort {
   // Pass the pacer of the network's TronRpcClient so both share one request budget.
   constructor(
@@ -52,18 +55,16 @@ export class TronGridHistoryReader implements HistoryPort {
       );
     }
     const resource = query.only === "token" ? "transactions/trc20" : "transactions";
-    const path = `/v1/accounts/${encodeURIComponent(address)}/${resource}?limit=${query.limit}&visible=true`;
+    const nativeOnly = query.only === "native";
+    const pageSize = nativeOnly ? TRONGRID_MAX_PAGE_SIZE : query.limit;
+    const path = `/v1/accounts/${encodeURIComponent(address)}/${resource}?limit=${pageSize}&visible=true`;
     const transport = new PacedHttpTransport(
       new FetchHttpTransport(networkHttpConfig(network)),
       this.pacerFor(network),
     );
-    let text: string;
-    try {
-      text = await withDispatchCheck(check, () => transport.requestText({ method: "GET", path }));
-    } catch (error) {
-      throw historyTransportError(error);
-    }
-    const raw = historyRecords(text);
+    const { raw, scanLimitReachedAt } = nativeOnly
+      ? await scanNativeHistory(transport, path, query.limit, check)
+      : { raw: (await readHistoryPage(transport, path, check)).data };
     const assets = await trc10Assets(transport, raw, check);
     const records = raw.map((record) => this.normalize(record, address, assets));
     return {
@@ -71,6 +72,7 @@ export class TronGridHistoryReader implements HistoryPort {
       only: query.only ?? "all",
       count: records.length,
       records,
+      ...(scanLimitReachedAt === undefined ? {} : { scanLimitReachedAt }),
     };
   }
 
@@ -196,17 +198,53 @@ function historyTransportError(error: unknown): CliError {
   );
 }
 
-function historyRecords(text: string): unknown[] {
-  let body: unknown;
+async function scanNativeHistory(
+  transport: HttpTransport,
+  path: string,
+  limit: number,
+  check: DispatchCheck,
+): Promise<{ raw: unknown[]; scanLimitReachedAt?: number }> {
+  const raw: unknown[] = [];
+  let scanned = 0;
+  let nextPath = path;
+  for (let page = 0; page < NATIVE_HISTORY_PAGE_CAP; page++) {
+    const { data, fingerprint } = await readHistoryPage(transport, nextPath, check);
+    scanned += data.length;
+    for (const record of data) {
+      const tx = record as { raw_data?: { contract?: Array<{ type?: string }> } } | null;
+      if (tx?.raw_data?.contract?.[0]?.type === "TransferContract") {
+        raw.push(record);
+        if (raw.length === limit) return { raw };
+      }
+    }
+    if (!fingerprint) return { raw };
+    nextPath = `${path}&fingerprint=${encodeURIComponent(fingerprint)}`;
+  }
+  return { raw, scanLimitReachedAt: scanned };
+}
+
+async function readHistoryPage(
+  transport: HttpTransport,
+  path: string,
+  check: DispatchCheck,
+): Promise<{ data: unknown[]; fingerprint?: string }> {
+  let text: string;
+  try {
+    text = await withDispatchCheck(check, () => transport.requestText({ method: "GET", path }));
+  } catch (error) {
+    throw historyTransportError(error);
+  }
+
+  let body: { data?: unknown; meta?: { fingerprint?: unknown } } | null;
   try {
     body = JSON.parse(text);
   } catch {
-    body = undefined;
+    body = null;
   }
-  // TronGrid lists always carry a data array, empty when there is no history.
-  const data = body && typeof body === "object" ? (body as { data?: unknown }).data : null;
+  const data = body?.data;
   if (!Array.isArray(data)) {
     throw new ChainError("invalid_node_response", "TRON account history response is malformed");
   }
-  return data;
+  const fingerprint = body?.meta?.fingerprint;
+  return { data, fingerprint: typeof fingerprint === "string" ? fingerprint : undefined };
 }

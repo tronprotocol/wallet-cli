@@ -901,7 +901,7 @@
             "maximum": 200
           },
           "only": {
-            "description": "filter history by transfer type; omit to show all transfer types",
+            "description": "Choose native for TRX transfers only or token for TRC20 history. Omit for general transaction history.",
             "type": "string",
             "enum": [
               "native",

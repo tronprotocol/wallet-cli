@@ -610,3 +610,21 @@ describe("TronAccountService account lifecycle writes", () => {
     });
   });
 });
+
+describe("TronAccountService.historyFor", () => {
+  it("warns once when the native scan hits its page cap and omits the scan count from the result", async () => {
+    const result = { address: "TXaddress", only: "native", count: 0, records: [] } as const;
+    const service = new TronAccountService(
+      {} as never,
+      { get: async () => ({ ...result, records: [], scanLimitReachedAt: 600 }) },
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const warn = vi.fn();
+    await expect(
+      service.historyFor(scope, net, { only: "native", limit: 3 }, warn),
+    ).resolves.toEqual(result);
+    expect(warn.mock.calls).toEqual([["Only the most recent 600 transactions were scanned."]]);
+  });
+});

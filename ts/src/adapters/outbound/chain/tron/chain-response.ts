@@ -120,6 +120,7 @@ export function tronBlock(block: Types.Block): TronBlock | null {
   }
   // Protobuf JSON omits zero values; only the genesis block has height and timestamp 0.
   return {
+    hash: block.blockID,
     number: safeNodeInteger(header.number ?? 0, "block number"),
     timestampMs: safeNodeInteger(header.timestamp ?? 0, "block timestamp"),
     transactionCount: Array.isArray(block.transactions) ? block.transactions.length : 0,

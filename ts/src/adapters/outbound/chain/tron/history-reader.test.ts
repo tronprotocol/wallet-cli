@@ -1,3 +1,5 @@
+import { DeadlineExpiredError } from "../../../../application/contracts/deadline.js";
+import { RequestPacer } from "../../http/request-pacer.js";
 import {
   CommandDeadline,
   requestDispatchCheck,
@@ -146,31 +148,37 @@ describe("TronGridHistoryReader TRC10 transfers", () => {
       NO_CHECK,
     );
 
-  it.each([undefined, "native"] as const)(
-    "reports the asset and its units, never TRX (only=%s)",
-    async (only) => {
-      const calls = answers(page("1007445"), () =>
-        Response.json({
-          id: "1007445",
-          name: "tenergy.dev",
-          abbr: "TEN",
-          precision: 6,
-          trx_num: 1,
-          num: 1,
-        }),
-      );
-      const result = await readOwner(only);
-      expect(result.records[0]).toMatchObject({
-        type: "TransferAsset",
-        amount: "1",
-        rawAmount: "1000000",
-        symbol: "TEN",
-        assetId: "1007445",
-      });
-      expect(result.records[1]).toMatchObject({ type: "Transfer", amount: "2", symbol: "TRX" });
-      expect(calls.filter((path) => path === "/wallet/getassetissuebyid")).toHaveLength(1);
-    },
-  );
+  it("reports the asset and its units in unfiltered history", async () => {
+    const calls = answers(page("1007445"), () =>
+      Response.json({
+        id: "1007445",
+        name: "tenergy.dev",
+        abbr: "TEN",
+        precision: 6,
+        trx_num: 1,
+        num: 1,
+      }),
+    );
+    const result = await readOwner();
+    expect(result.records[0]).toMatchObject({
+      type: "TransferAsset",
+      amount: "1",
+      rawAmount: "1000000",
+      symbol: "TEN",
+      assetId: "1007445",
+    });
+    expect(result.records[1]).toMatchObject({ type: "Transfer", amount: "2", symbol: "TRX" });
+    expect(calls.filter((path) => path === "/wallet/getassetissuebyid")).toHaveLength(1);
+  });
+
+  it("excludes TRC10 from native history without an asset lookup", async () => {
+    const calls = answers(page("1007445"), () => Response.json({}));
+    await expect(readOwner("native")).resolves.toMatchObject({
+      count: 1,
+      records: [{ type: "Transfer", amount: "2", symbol: "TRX" }],
+    });
+    expect(calls).toEqual([`/v1/accounts/${OWNER}/transactions`]);
+  });
 
   it("keeps the raw amount and no symbol when the asset metadata cannot be read", async () => {
     answers(page("1007445"), () => new Response("down", { status: 500 }));
@@ -208,5 +216,115 @@ describe("TronGridHistoryReader TRC10 transfers", () => {
     expect(record).toMatchObject({ amount: "", rawAmount: "1000000", symbol: "Star" });
     expect(record).not.toHaveProperty("assetId");
     expect(calls).not.toContain("/wallet/getassetissuebyid");
+  });
+});
+
+describe("TronGridHistoryReader pagination", () => {
+  const address = "TXaddr";
+  const native = (time: number) => ({
+    txID: String(time),
+    block_timestamp: time,
+    raw_data: {
+      contract: [{ type: "TransferContract", parameter: { value: { amount: 1000000 } } }],
+    },
+  });
+  const trigger = { raw_data: { contract: [{ type: "TriggerSmartContract" }] } };
+  const page = (data: unknown[], fingerprint?: string) =>
+    Response.json({ data, meta: { fingerprint } });
+  const reader = () =>
+    new TronGridHistoryReader(() => new RequestPacer({ minIntervalMs: 0, maxInFlight: 1 }));
+  function pages(...responses: Response[]) {
+    const fetch = vi.fn(async (_url: URL) => {
+      const response = responses.shift();
+      if (!response) throw new Error("Unexpected page request");
+      return response;
+    });
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  }
+
+  it("follows fingerprints through a page without transfers and returns the newest matches up to the limit", async () => {
+    const fetch = pages(
+      page([trigger], "page 2+&"),
+      page([native(3), native(2), native(1)], "unused"),
+    );
+    const result = await reader().get(network, address, { only: "native", limit: 2 }, NO_CHECK);
+    expect(result).toMatchObject({ only: "native", count: 2 });
+    expect(result.records.map(({ txId }) => txId)).toEqual(["3", "2"]);
+    expect(result).not.toHaveProperty("scanLimitReachedAt");
+    expect(fetch.mock.calls.map(([url]) => new URL(url).searchParams.get("fingerprint"))).toEqual([
+      null,
+      "page 2+&",
+    ]);
+    expect(fetch.mock.calls.map(([url]) => new URL(url).searchParams.get("limit"))).toEqual([
+      "200",
+      "200",
+    ]);
+  });
+
+  it("returns partial results on exhaustion without a cap signal", async () => {
+    const fetch = pages(page([trigger, native(2)], "page2"), page([trigger]));
+    const result = await reader().get(network, address, { only: "native", limit: 2 }, NO_CHECK);
+    expect(result.count).toBe(1);
+    expect(result).not.toHaveProperty("scanLimitReachedAt");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns partial results and the number scanned once the page cap is reached", async () => {
+    const fetch = pages(
+      page([native(3), trigger], "page2"),
+      page([trigger], "page3"),
+      page([trigger], "page4"),
+    );
+    const result = await reader().get(network, address, { only: "native", limit: 3 }, NO_CHECK);
+    expect(result).toMatchObject({ count: 1, scanLimitReachedAt: 4 });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not send the next page once the deadline has expired", async () => {
+    const controller = new AbortController();
+    const response = page([trigger], "page2");
+    const text = await response.text();
+    vi.spyOn(response, "text").mockImplementation(async () => {
+      controller.abort(new DeadlineExpiredError());
+      return text;
+    });
+    const fetch = pages(response);
+    await expect(
+      reader().get(
+        network,
+        address,
+        { only: "native", limit: 1 },
+        {
+          signal: controller.signal,
+          assertDispatchable: () => controller.signal.throwIfAborted(),
+        },
+      ),
+    ).rejects.toBeInstanceOf(DeadlineExpiredError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [undefined, "transactions", trigger, "TriggerSmart"],
+    [
+      "token",
+      "transactions/trc20",
+      { transaction_id: "token", type: "Approval", value: "2" },
+      "Approval",
+    ],
+  ] as const)("fetches one unchanged page for only=%s", async (only, resource, record, type) => {
+    const fetch = pages(page([record], "ignored"));
+    await expect(
+      reader().get(network, address, { only, limit: 3 }, NO_CHECK),
+    ).resolves.toMatchObject({
+      only: only ?? "all",
+      count: 1,
+      records: [{ type }],
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const url = new URL(fetch.mock.calls[0]![0]);
+    expect(url.pathname + url.search).toBe(
+      `/v1/accounts/${address}/${resource}?limit=3&visible=true`,
+    );
   });
 });

@@ -28,6 +28,7 @@ export class TronBlockService {
     return {
       block: block.raw,
       number: block.number,
+      hash: block.hash,
       timestampMs: block.timestampMs,
       transactionCount: block.transactionCount,
     };

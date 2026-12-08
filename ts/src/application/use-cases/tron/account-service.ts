@@ -201,13 +201,22 @@ export class TronAccountService {
     };
   }
 
-  historyFor(scope: AccountScope, network: NetworkDescriptor, query: TronHistoryQuery) {
-    return this.history.get(
+  async historyFor(
+    scope: AccountScope,
+    network: NetworkDescriptor,
+    query: TronHistoryQuery,
+    warn: (message: string) => void,
+  ) {
+    const { scanLimitReachedAt, ...result } = await this.history.get(
       network,
       scope.resolveAddress("tron"),
       query,
       requestDispatchCheck(scope.deadline),
     );
+    if (scanLimitReachedAt !== undefined) {
+      warn(`Only the most recent ${scanLimitReachedAt} transactions were scanned.`);
+    }
+    return result;
   }
 
   async portfolio(scope: AccountScope, network: NetworkDescriptor) {
