@@ -314,6 +314,20 @@ describe("PluginSigning", () => {
       expect(signed.unsignedHash).toBe(Transaction.from(type2).unsignedHash);
     });
 
+    it("signs an instance that holds its own kzg library beside a full blob sidecar", async () => {
+      const request = { ...type3, blobs: [sidecar] };
+      class WithKzg {
+        readonly kzg = { blobToKzgCommitment: () => "0x", computeBlobKzgProof: () => "0x" };
+        constructor() {
+          Object.assign(this, request);
+        }
+      }
+      const expected = Transaction.from(request);
+      const signed = await signedAtSigner(new WithKzg());
+      expect(signed.unsignedHash).toBe(expected.unsignedHash);
+      expect(signed.blobs).toEqual(expected.blobs);
+    });
+
     it("refuses an instance holding a field the snapshot cannot carry", async () => {
       const { signers, signing, plugin } = recording();
       class WithExtra {

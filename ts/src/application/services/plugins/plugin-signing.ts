@@ -115,7 +115,7 @@ function evmInstanceFields(tx: object): object {
   const source = tx as Record<string, unknown>;
   const fields: Record<string, unknown> = {};
   for (const name of Object.keys(tx)) {
-    if (!EVM_TX_FIELDS.includes(name)) fields[name] = source[name];
+    if (!EVM_TX_FIELDS.includes(name) && !EVM_TX_TOOLING.has(name)) fields[name] = source[name];
   }
   for (const field of EVM_TX_FIELDS) {
     const value = source[field];
