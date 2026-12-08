@@ -109,15 +109,19 @@ const EVM_TX_FIELDS = [
 const EVM_TX_TOOLING = new Set(["kzg"]);
 
 // An instance such as an ethers Transaction holds its fields behind getters, which structuredClone
-// does not copy. A set field outside the list is refused, so the signed body never loses one.
+// does not copy. Own fields are copied as data; a set accessor outside the list is refused, so the
+// signed body never loses a protocol field.
 function evmInstanceFields(tx: object): object {
   const source = tx as Record<string, unknown>;
   const fields: Record<string, unknown> = {};
+  for (const name of Object.keys(tx)) {
+    if (!EVM_TX_FIELDS.includes(name)) fields[name] = source[name];
+  }
   for (const field of EVM_TX_FIELDS) {
     const value = source[field];
     if (value !== undefined) fields[field] = value;
   }
-  for (const name of settableNames(tx)) {
+  for (const name of prototypeSetters(tx)) {
     if (EVM_TX_FIELDS.includes(name) || EVM_TX_TOOLING.has(name)) continue;
     if (source[name] != null) {
       throw new UsageError(
@@ -129,9 +133,9 @@ function evmInstanceFields(tx: object): object {
   return fields;
 }
 
-// Own keys and the prototype chain's accessors that have a setter.
-function settableNames(tx: object): Set<string> {
-  const names = new Set(Object.keys(tx));
+// The prototype chain's accessors that have a setter.
+function prototypeSetters(tx: object): Set<string> {
+  const names = new Set<string>();
   for (let proto = Object.getPrototypeOf(tx); proto && proto !== Object.prototype;) {
     for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(proto))) {
       if (d.set) names.add(name);

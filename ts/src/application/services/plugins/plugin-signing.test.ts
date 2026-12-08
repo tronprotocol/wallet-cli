@@ -303,6 +303,17 @@ describe("PluginSigning", () => {
       expect(received).toEqual(request);
     });
 
+    it("signs an instance that carries its own tag beside the protocol fields", async () => {
+      class Tagged {
+        readonly requestTag = "order-42";
+        constructor() {
+          Object.assign(this, type2);
+        }
+      }
+      const signed = await signedAtSigner(new Tagged());
+      expect(signed.unsignedHash).toBe(Transaction.from(type2).unsignedHash);
+    });
+
     it("refuses an instance holding a field the snapshot cannot carry", async () => {
       const { signers, signing, plugin } = recording();
       class WithExtra {
