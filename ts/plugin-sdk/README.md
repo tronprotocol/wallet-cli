@@ -1,7 +1,7 @@
 # @tron-walletcli/plugin-sdk
 
-Types and host bindings for wallet-cli plugins. Not published; build it from `ts/` with
-`npm run build:plugin-sdk`, then consume it as a packed tarball (`npm pack ./plugin-sdk`) or a `file:` path.
+Types and host bindings for wallet-cli plugins. Install it with
+`npm install --save-dev @tron-walletcli/plugin-sdk`. wallet-cli 5.0.0 and later provide SDK 1.0.0 at run time.
 
 - The package root `@tron-walletcli/plugin-sdk` holds types only, among them `Host`.
 - `/domain`, `/application`, `/cli` and `/http` hold the errors, schemas, helpers and service types a
@@ -116,9 +116,8 @@ build script runs the stamp on every build and overwrites the field. To ship ano
 `package.json` after the stamp step, or leave the stamp step out and keep the range there yourself.
 
 To try the plugin, publish it to a private or local npm registry, run `wallet-cli config pluginRegistry <url>`
-with that registry's URL, and install it by its package name. Run a
-`wallet-cli` built from the same checkout as the SDK (`npm run build` in `ts/` makes `ts/dist/index.js`);
-an earlier wallet-cli has no `plugin` commands. The template's
+with that registry's URL, and install it by its package name. Run wallet-cli 5.0.0 or later; an earlier
+wallet-cli has no `plugin` commands. The template's
 README says which SDK dependency to use. The commands need no account:
 
 ```bash
