@@ -38,7 +38,7 @@ No command-specific options; the [global options](../index.md#global-options-eve
 
 ## Examples
 
-From the registry, once the package is published there (the SunSwap plugin is not on npm yet):
+From the registry:
 
 ```bash
 wallet-cli plugin install @sun-protocol/wallet-cli-sunswap-plugin

@@ -184,7 +184,7 @@ Plugins add command groups to wallet-cli. None is built in, and each runs with t
 |---|---|
 | [`plugin`](docs/commands/plugin/index.md) | Install, list, update and uninstall plugins ([guide](docs/guide/plugins.md) · [install](docs/commands/plugin/install.md) · [list](docs/commands/plugin/list.md) · [update](docs/commands/plugin/update.md) · [uninstall](docs/commands/plugin/uninstall.md)) |
 
-Official plugins, each installed with `wallet-cli plugin install <npm package>`. They are not on npm yet; until they are, install them from a private or local registry ([how](docs/guide/plugins.md#install)):
+Official plugins, each installed with `wallet-cli plugin install <npm package>` ([how](docs/guide/plugins.md#install)):
 
 | Plugin | npm package | Adds |
 |---|---|---|
