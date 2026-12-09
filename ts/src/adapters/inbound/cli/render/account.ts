@@ -118,11 +118,15 @@ export const AccountFormatters = {
   }) satisfies TextFormatter,
   tokenInfo: ((data) => {
     const d = asObj(data);
-    return query([
+    const rows: Pair[] = [];
+    if (d.contract !== undefined) rows.push(["Contract", String(d.contract)]);
+    else if (d.id !== undefined) rows.push(["Asset ID", String(d.id)]);
+    rows.push(
       ["Name", String(d.name ?? d.token_name ?? d.id ?? "")],
       ["Symbol", String(d.symbol ?? d.abbr ?? "")],
       ["Decimals", String(d.decimals ?? d.precision ?? "")],
-    ]);
+    );
+    return query(rows);
   }) satisfies TextFormatter,
 };
 

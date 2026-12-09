@@ -211,18 +211,6 @@ export type TxReceiptKind =
   | "exchange-trade";
 
 export interface TxReceiptView {
-  // ERC-8004 write results.
-  identity?: {
-    agentId?: string;
-    operator?: string;
-    uri?: string;
-    oldURI?: string;
-    requestedURI?: string;
-    newURI?: string;
-    oldOwner?: string;
-    requestedOwner?: string;
-    newOwner?: string;
-  };
   kind: TxReceiptKind;
   mode?: "dry-run" | "build-only" | "sign-only";
   stage?: BroadcastStage;

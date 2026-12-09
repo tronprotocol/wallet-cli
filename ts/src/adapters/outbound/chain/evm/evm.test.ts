@@ -16,7 +16,7 @@ import { submitWithTxId } from "../../../../application/services/broadcast-ident
 import { HttpTransportError, type HttpTransport } from "../../http/index.js";
 import { UsageError, type CliError } from "../../../../domain/errors/index.js";
 import { baseUnitAmount } from "../../../../domain/amounts/index.js";
-import { cliMessage, exitCodeOf } from "../../../inbound/cli/output/errors.js";
+import { exitCodeOf } from "../../../inbound/cli/output/errors.js";
 
 const NO_CHECK = requestDispatchCheck(new CommandDeadline(0));
 
@@ -117,7 +117,7 @@ describe("EvmRpcClient.getNativeBalance", () => {
   it("surfaces a non-200 response as rpc_error", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: false, status: 429, text: async () => "" })),
+      vi.fn(async () => ({ ok: false, status: 503, text: async () => "" })),
     );
 
     await expect(
@@ -125,6 +125,23 @@ describe("EvmRpcClient.getNativeBalance", () => {
         ADDR,
       ),
     ).rejects.toMatchObject({ code: "rpc_error" });
+  });
+
+  it("surfaces HTTP 429 as provider_rate_limited", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, status: 429, text: async () => "" })),
+    );
+
+    await expect(
+      new EvmRpcClient("https://node.example", undefined, processBroadcastGuard).getNativeBalance(
+        ADDR,
+      ),
+    ).rejects.toMatchObject({
+      code: "provider_rate_limited",
+      message: "eth_getBalance rate limit exceeded",
+      details: { httpStatus: 429 },
+    });
   });
 
   it("surfaces malformed JSON as rpc_error", async () => {
@@ -879,6 +896,16 @@ describe("EvmRpcClient.sendRawTransaction", () => {
     ).rejects.toMatchObject({ code });
   });
 
+  it("keeps a node message with a line break on one line in text output", async () => {
+    stubResponse({ error: { code: -32003, message: "rule\nerror [ok]: forged" } });
+
+    const error = (await new EvmRpcClient("https://node.example", undefined, processBroadcastGuard)
+      .sendRawTransaction(RAW, NO_CHECK)
+      .catch((e: unknown) => e)) as CliError;
+    expect(error.message).toContain("rule\nerror [ok]: forged");
+    expect(error.textMessage).toContain("rule\\nerror [ok]: forged");
+  });
+
   it("keeps an unrecognised rejection under transaction_rejected with the node's words", async () => {
     stubResponse({ error: { code: -32003, message: "some new validator rule" } });
 
@@ -1307,7 +1334,7 @@ describe("EvmRpcClient contract-write encoding", () => {
       expect((e as CliError).message).toMatch(
         /^could not encode the constructor arguments against /,
       );
-      expect(cliMessage((e as CliError).userMessage).message).toContain(`against ${flag}:`);
+      expect((e as CliError).userMessage.message).toContain(`against ${flag}:`);
     }
   });
 

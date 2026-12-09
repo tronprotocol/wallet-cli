@@ -11,8 +11,9 @@ import { CommandRegistry } from "../registry/index.js";
 import type { CapabilityRegistry } from "../../../../application/services/capability/index.js";
 import { commandId } from "../command-id.js";
 import { GLOBAL_FLAG_SPECS, type GlobalFlagSpec } from "../globals/index.js";
-import { ERROR_CODES } from "../../../../domain/errors/codes.js";
+import { errorCodeTable, type ErrorCodeTable } from "../../../../domain/errors/codes.js";
 import { exclusiveGroupsFor, exclusiveRefine } from "../schemas/exclusive.js";
+import { introspectFields, type FieldInfo } from "../arity/index.js";
 
 export interface GlobalFlag {
   flag: string;
@@ -57,14 +58,45 @@ export function inputFlagsFor(cmd: { stdin?: StdinChannel }): readonly GlobalFla
   return cmd.stdin ? [STDIN_FLAGS[cmd.stdin]] : [];
 }
 
-export function commandUsage(cmd: CommandDefinition): string {
-  return `wallet-cli ${cmd.path.join(" ")} [options]`;
+type Positional = { field: string; placeholder?: string };
+
+export function commandUsage(
+  path: readonly string[],
+  positionals: readonly Positional[] | undefined,
+  fields: readonly FieldInfo[],
+): string {
+  const args = (positionals ?? []).map((p) => {
+    const field = fields.find((f) => f.name === p.field);
+    const name = p.placeholder ?? p.field;
+    return field && !field.optional && !field.hasDefault ? ` <${name}>` : ` [<${name}>]`;
+  });
+  return `wallet-cli ${path.join(" ")}${args.join("")} [options]`;
+}
+
+function positionalsEntry(positionals: readonly Positional[] | undefined): {
+  positionals?: string[];
+} {
+  return positionals?.length ? { positionals: positionals.map((p) => p.field) } : {};
+}
+
+// Output-mode schema; a top-level field whose outermost schema is an unchecked default is not required.
+export function inputJsonSchema(input: z.ZodType): z.core.JSONSchema.BaseSchema {
+  const schema = z.toJSONSchema(input);
+  const shape = input instanceof z.ZodObject ? input.shape : {};
+  const optional = (field: z.core.$ZodType | undefined) =>
+    field !== undefined && field._zod.def.type === "default" && !field._zod.def.checks?.length;
+  const required = schema.required?.filter((name) => !optional(shape[name]));
+  return Object.fromEntries(
+    Object.entries(schema).flatMap(([key, value]) =>
+      key !== "required" ? [[key, value]] : required?.length ? [[key, required]] : [],
+    ),
+  );
 }
 
 // One unsupported schema must not break the catalog.
 function commandInputSchema(input: z.ZodType): unknown {
   try {
-    return z.toJSONSchema(input as z.ZodType);
+    return inputJsonSchema(input);
   } catch {
     return { type: "object" };
   }
@@ -78,6 +110,7 @@ export function buildCatalog(
   version: string,
   familyFilter?: ChainFamily,
   capabilities?: CapabilitySupportSource,
+  errorCodes: Pick<ErrorCodeTable, "table"> = { table: errorCodeTable },
 ): string {
   const support = (capability: string | undefined, families: readonly string[]) =>
     capability && capabilities
@@ -104,7 +137,12 @@ export function buildCatalog(
             kind: "chain",
             families: Object.keys(cmd.families),
             path: cmd.spec.path,
-            usage: `wallet-cli ${cmd.spec.path.join(" ")} [options]`,
+            usage: commandUsage(
+              cmd.spec.path,
+              cmd.spec.positionals,
+              introspectFields(mergedFields(cmd, familyFilter)),
+            ),
+            ...positionalsEntry(cmd.spec.positionals),
             summary: cmd.spec.summary ?? "",
             requires: { network: cmd.spec.network, auth: cmd.spec.auth, wallet: cmd.spec.wallet },
             ...(cmd.spec.capability ? { capability: cmd.spec.capability } : {}),
@@ -123,7 +161,8 @@ export function buildCatalog(
             id: commandId(cmd),
             kind: "neutral",
             path: cmd.path,
-            usage: commandUsage(cmd),
+            usage: commandUsage(cmd.path, cmd.positionals, introspectFields(cmd.fields)),
+            ...positionalsEntry(cmd.positionals),
             summary: cmd.summary ?? "",
             requires: { network: cmd.network, auth: cmd.auth, wallet: cmd.wallet },
             ...(cmd.capability ? { capability: cmd.capability } : {}),
@@ -139,7 +178,7 @@ export function buildCatalog(
     tool: "wallet-cli",
     version,
     globalFlags: GLOBAL_FLAGS,
-    errorCodes: ERROR_CODES,
+    errorCodes: errorCodes.table(),
     commands,
   });
 }

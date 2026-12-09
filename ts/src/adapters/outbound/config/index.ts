@@ -2,9 +2,14 @@ import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
-import type { Config, NetworkDescriptor, OutputMode } from "../../../domain/types/index.js";
+import type {
+  Config,
+  JsonValue,
+  NetworkDescriptor,
+  OutputMode,
+} from "../../../domain/types/index.js";
 import type { NetworkRegistry as INetworkRegistry } from "../../../application/ports/network-registry.js";
-import { errorMessage, inputRef, UsageError } from "../../../domain/errors/index.js";
+import { errorMessage, UsageError } from "../../../domain/errors/index.js";
 import { BUILTIN_ALIASES, BUILTIN_NETWORKS } from "./builtins.js";
 import { CONFIG_DEFAULTS } from "../../../application/contracts/config-defaults.js";
 import { CHAIN_FAMILIES } from "../../../domain/family/index.js";
@@ -14,8 +19,11 @@ import {
   CREDENTIAL_VALUE_RULE,
   HEADER_NAME_RULE,
   HTTP_URL_RULE,
+  REGISTRY_URL_RULE,
   isOutputMode,
+  isStoredPluginCredential,
   NETWORK_CREDENTIAL_FIELD,
+  normalizeRegistryUrl,
   TIMEOUT_MS_RULE,
 } from "../../../domain/config/index.js";
 
@@ -31,7 +39,29 @@ export class ConfigLoader {
   }
 
   // config.yaml overrides builtins; callers apply runtime environment and flag overrides.
-  static load(env: NodeJS.ProcessEnv = process.env): Config {
+  // `credentialKeys` are the plugin credential keys installed plugins declare. Every stored plugin
+  // credential is read and checked, also one whose plugin is absent or unreadable.
+  static load(
+    env: NodeJS.ProcessEnv = process.env,
+    credentialKeys: readonly string[] = [],
+  ): Config {
+    const path = ConfigLoader.configPath(env);
+    const raw = existsSync(path) ? readConfigDocument(path) : undefined;
+    try {
+      return ConfigLoader.fromDocument(path, raw, credentialKeys);
+    } catch (error) {
+      if (raw !== undefined && typeof error === "object" && error !== null) {
+        LOAD_FAILURE_CREDENTIALS.set(error, credentialValuesOf(raw));
+      }
+      throw error;
+    }
+  }
+
+  private static fromDocument(
+    path: string,
+    raw: ReturnType<typeof readConfigDocument> | undefined,
+    credentialKeys: readonly string[],
+  ): Config {
     const networks: Record<string, NetworkDescriptor> = {};
     for (const [id, d] of Object.entries(BUILTIN_NETWORKS)) networks[id] = { ...d };
     const aliases: Record<string, string> = { ...BUILTIN_ALIASES };
@@ -39,19 +69,22 @@ export class ConfigLoader {
     let defaultNetwork: string | undefined = CONFIG_DEFAULTS.defaultNetwork;
     let defaultOutput: OutputMode = CONFIG_DEFAULTS.defaultOutput;
     let timeoutMs = CONFIG_DEFAULTS.timeoutMs;
+    let pluginRegistry = CONFIG_DEFAULTS.pluginRegistry;
     let price: Config["price"];
     let tronlinkSecretId: string | undefined;
     let tronlinkSecretKey: string | undefined;
     let tronlinkChannel: string | undefined;
-    let gasfreeApiKey: string | undefined;
-    let gasfreeApiSecret: string | undefined;
-    let baiApiKey: string | undefined;
+    const credentials = new Map<string, string>();
 
-    const path = ConfigLoader.configPath(env);
-    if (existsSync(path)) {
-      const raw = readConfigDocument(path);
+    if (raw !== undefined) {
+      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (isStoredPluginCredential(key, value)) credentials.set(key, value);
+      }
       if (
-        CREDENTIAL_CONFIG_KEYS.some((key) => typeof raw[key] === "string" && raw[key] !== "") ||
+        [...CREDENTIAL_CONFIG_KEYS, ...credentialKeys].some(
+          (key) => Object.hasOwn(raw, key) && typeof raw[key] === "string" && raw[key] !== "",
+        ) ||
+        credentials.size > 0 ||
         holdsNetworkApiKey(raw.networks)
       ) {
         assertSecretConfigPermissions(path);
@@ -62,6 +95,13 @@ export class ConfigLoader {
       // Invalid scalar values fall back to their defaults.
       if (isOutputMode(raw.defaultOutput)) defaultOutput = raw.defaultOutput;
       if (TIMEOUT_MS_RULE.accepts(raw.timeoutMs)) timeoutMs = raw.timeoutMs;
+      // An invalid registry is kept, not replaced by the default, so a package name meant for a
+      // private registry is never fetched from the public one; plugin commands refuse to use it.
+      if (REGISTRY_URL_RULE.accepts(raw.pluginRegistry)) {
+        pluginRegistry = normalizeRegistryUrl(raw.pluginRegistry);
+      } else if (raw.pluginRegistry !== undefined) {
+        pluginRegistry = String(raw.pluginRegistry);
+      }
       if (raw.price && typeof raw.price === "object") {
         const p = raw.price as Record<string, unknown>;
         const provider = p.provider === "none" ? "none" : "coingecko";
@@ -73,9 +113,6 @@ export class ConfigLoader {
       tronlinkSecretId = credential(raw.tronlinkSecretId);
       tronlinkSecretKey = credential(raw.tronlinkSecretKey);
       tronlinkChannel = credential(raw.tronlinkChannel);
-      gasfreeApiKey = credential(raw.gasfreeApiKey);
-      gasfreeApiSecret = credential(raw.gasfreeApiSecret);
-      baiApiKey = credential(raw.baiApiKey);
       // Load aliases before networks so alias-keyed network overrides resolve correctly.
       if (raw.aliases && typeof raw.aliases === "object" && !Array.isArray(raw.aliases)) {
         for (const [alias, target] of Object.entries(raw.aliases as Record<string, unknown>)) {
@@ -100,13 +137,20 @@ export class ConfigLoader {
           if (claimedBy !== undefined) {
             throw new UsageError(
               "invalid_value",
-              `config.yaml configures ${id} twice, under "${claimedBy}" and "${key}"; keep one`,
+              errorMessage`config.yaml configures ${id} twice, under "${claimedBy}" and "${key}"; keep one`,
             );
           }
           seen.set(id, key);
           const base = ownValue(networks, id) ?? {};
-          const own = { ...d, ...validConnectionFields(id, d) };
-          networks[id] = validNetwork(id, { ...base, ...own, ...mergedFeatureBlocks(base, d), id });
+          const written = isMapping(d) ? d : {};
+          const own = { ...coreFields(written), ...validConnectionFields(id, written) };
+          const extensions = extensionBlocks(written);
+          networks[id] = validNetwork(id, {
+            ...base,
+            ...own,
+            id,
+            ...(extensions ? { extensions } : {}),
+          });
         }
       }
     }
@@ -114,17 +158,38 @@ export class ConfigLoader {
       defaultNetwork,
       defaultOutput,
       timeoutMs,
+      pluginRegistry,
       networks,
       aliases,
       price,
       tronlinkSecretId,
       tronlinkSecretKey,
       tronlinkChannel,
-      gasfreeApiKey,
-      gasfreeApiSecret,
-      baiApiKey,
+      credentials,
     };
   }
+}
+
+// The credential values of the config.yaml whose load raised `error`, for masking its message.
+export function configLoadCredentials(error: unknown): readonly string[] {
+  return (typeof error === "object" && error !== null && LOAD_FAILURE_CREDENTIALS.get(error)) || [];
+}
+
+const LOAD_FAILURE_CREDENTIALS = new WeakMap<object, readonly string[]>();
+
+// Every credential value the document holds, read without validation.
+function credentialValuesOf(raw: unknown): string[] {
+  if (!isMapping(raw)) return [];
+  const values: unknown[] = CREDENTIAL_CONFIG_KEYS.map((key) => ownValue(raw, key));
+  for (const [key, value] of Object.entries(raw)) {
+    if (isStoredPluginCredential(key, value)) values.push(value);
+  }
+  if (isMapping(raw.networks)) {
+    for (const network of Object.values(raw.networks)) {
+      if (isMapping(network)) values.push(network[NETWORK_CREDENTIAL_FIELD]);
+    }
+  }
+  return values.filter((value): value is string => typeof value === "string" && value !== "");
 }
 
 // The fields `config set networks.<id>.<field>` writes; messages never echo the values.
@@ -144,7 +209,7 @@ function validConnectionFields(
     if (!rule.accepts(value)) {
       throw new UsageError(
         "invalid_value",
-        `network ${id} in config.yaml has an invalid ${field}: expected ${rule.description}`,
+        errorMessage`network ${id} in config.yaml has an invalid ${field}: expected ${rule.description}`,
       );
     }
     if (field === "apiKeyHeader") fields[field] = value.trim();
@@ -152,11 +217,15 @@ function validConnectionFields(
   return fields;
 }
 
+// Messages name a field, never its value: a load error prints before output is masked.
 function validNetwork(id: string, merged: Record<string, unknown>): NetworkDescriptor {
   const require = (field: string): unknown => {
     const value = merged[field];
     if (typeof value !== "string" || value === "") {
-      throw new UsageError("invalid_value", `network ${id} in config.yaml is missing ${field}`);
+      throw new UsageError(
+        "invalid_value",
+        errorMessage`network ${id} in config.yaml is missing ${field}`,
+      );
     }
     return value;
   };
@@ -166,93 +235,44 @@ function validNetwork(id: string, merged: Record<string, unknown>): NetworkDescr
   if (!CHAIN_FAMILIES.includes(family as ChainFamily)) {
     throw new UsageError(
       "invalid_value",
-      `network ${id} in config.yaml has an unsupported family: ${String(family)}`,
+      errorMessage`network ${id} in config.yaml has an unsupported family: expected ${CHAIN_FAMILIES.join(" or ")}`,
     );
   }
-  validSunSwapBlock(id, merged.sunswap);
-  validSunPumpBlock(id, merged.sunpump);
   return { capabilities: [], ...merged } as unknown as NetworkDescriptor;
 }
 
-// Merge feature fields so omitted settings retain their builtin values.
-function mergedFeatureBlocks(
-  base: Record<string, unknown>,
-  user: Record<string, unknown>,
-): Record<string, unknown> {
-  const merged: Record<string, unknown> = {};
-  for (const name of ["sunswap", "sunpump"]) {
-    const builtin = base[name];
-    const own = user[name];
-    if (isMapping(builtin) && isMapping(own)) merged[name] = { ...builtin, ...own };
-  }
-  return merged;
+const CORE_NETWORK_FIELDS: ReadonlySet<string> = new Set([
+  "id",
+  "chainId",
+  "nativeSymbol",
+  "testnet",
+  "feeModel",
+  "capabilities",
+  "apiKeyHeader",
+  "apiKey",
+  "family",
+  "httpEndpoint",
+  "tronlinkHttpEndpoint",
+]);
+
+function coreFields(network: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(network).filter(([key]) => CORE_NETWORK_FIELDS.has(key)),
+  );
+}
+
+// Every key that is not a core field, as written, for the plugin that owns the block.
+function extensionBlocks(
+  network: Record<string, unknown>,
+): Readonly<Record<string, JsonValue>> | undefined {
+  const blocks = Object.entries(network).filter(([key]) => !CORE_NETWORK_FIELDS.has(key));
+  return blocks.length === 0
+    ? undefined
+    : (Object.fromEntries(blocks) as Record<string, JsonValue>);
 }
 
 function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function validSunSwapBlock(id: string, block: unknown): void {
-  validServiceBlock(id, "sunswap", block, ["marketApiBaseUrl", "routerApiBaseUrl"], ["liquidity"], {
-    contracts: "contract addresses now come from the SDK; set sunswap.liquidity: true instead",
-  });
-}
-
-function validSunPumpBlock(id: string, block: unknown): void {
-  validServiceBlock(id, "sunpump", block, ["apiBaseUrl"], ["curve"], {
-    launchpad: "the launchpad address now comes from the SDK; set sunpump.curve: true instead",
-  });
-}
-
-function validServiceBlock(
-  id: string,
-  name: string,
-  block: unknown,
-  urls: readonly string[],
-  switches: readonly string[],
-  retired: Readonly<Record<string, string>>,
-): void {
-  if (block === undefined) return;
-  if (typeof block !== "object" || block === null || Array.isArray(block)) {
-    throw new UsageError("invalid_value", `network ${id} in config.yaml has an invalid ${name}`);
-  }
-  const fields = block as Record<string, unknown>;
-  for (const [field, hint] of Object.entries(retired)) {
-    if (fields[field] !== undefined) {
-      throw new UsageError(
-        "invalid_value",
-        `network ${id} in config.yaml has ${name}.${field}, which is no longer read: ${hint}`,
-      );
-    }
-  }
-  for (const field of urls) {
-    const value = fields[field];
-    if (value === undefined) continue;
-    if (typeof value !== "string" || !isHttpUrl(value)) {
-      throw new UsageError(
-        "invalid_value",
-        `network ${id} in config.yaml has an invalid ${name}.${field}: expected an http(s) URL`,
-      );
-    }
-  }
-  for (const field of switches) {
-    const value = fields[field];
-    if (value !== undefined && typeof value !== "boolean") {
-      throw new UsageError(
-        "invalid_value",
-        `network ${id} in config.yaml has an invalid ${name}.${field}: expected true or false`,
-      );
-    }
-  }
-}
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const protocol = new URL(value).protocol;
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 // Names come from argv and config.yaml, so inherited members such as `constructor` must not match.
@@ -266,14 +286,15 @@ function readConfigDocument(path: string) {
   try {
     text = readFileSync(path, "utf8");
   } catch {
-    throw new UsageError("invalid_config", `config.yaml cannot be read: ${path}`);
+    throw new UsageError("invalid_config", errorMessage`config.yaml cannot be read: ${path}`);
   }
   return parseConfigYaml(text, path);
 }
 
 // parseDocument records YAML warnings instead of emitting them; they are not shown because they quote the source line.
 export function parseConfigYaml(text: string, path: string) {
-  const invalid = () => new UsageError("invalid_config", `config.yaml is not valid YAML: ${path}`);
+  const invalid = () =>
+    new UsageError("invalid_config", errorMessage`config.yaml is not valid YAML: ${path}`);
   let document: ReturnType<typeof parseDocument>;
   try {
     document = parseDocument(text);
@@ -331,10 +352,7 @@ export class NetworkRegistry implements INetworkRegistry {
 
   resolve(id: string | undefined): NetworkDescriptor {
     if (!id || id.trim() === "") {
-      throw new UsageError(
-        "missing_network",
-        errorMessage`this command requires ${inputRef("network")} <id>`,
-      );
+      throw new UsageError("missing_network", errorMessage`this command requires --network <id>`);
     }
     const key = id.toLowerCase();
     // Resolve canonical ids before aliases so aliases cannot redirect a real network id.
@@ -343,13 +361,13 @@ export class NetworkRegistry implements INetworkRegistry {
 
     const target = ownValue(this.config.aliases, key);
     if (target === undefined) {
-      throw new UsageError("unsupported_network", `unknown network: ${id}`);
+      throw new UsageError("unsupported_network", errorMessage`unknown network: ${id}`);
     }
     const aliased = this.#byId.get(target.toLowerCase());
     if (!aliased) {
       throw new UsageError(
         "unsupported_network",
-        `alias "${id}" points at unknown network ${target}`,
+        errorMessage`alias "${id}" points at unknown network ${target}`,
       );
     }
     return { ...aliased };

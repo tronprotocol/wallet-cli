@@ -1,6 +1,6 @@
 import { parse as parseLosslessJson } from "lossless-json";
 import type { TronAsset } from "../../../../application/ports/chain/tron/tron-gateway.js";
-import { ChainError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError } from "../../../../domain/errors/index.js";
 import { normalizeAccountValue } from "./node-values.js";
 
 // Preserve int64 quantities and decode hex text, leaving owner addresses in hex.
@@ -53,12 +53,15 @@ export function assertUsableAsset(asset: TronAsset, requestedId?: string): TronA
   if (requestedId !== undefined && String(asset.id) !== requestedId) {
     throw new ChainError(
       "invalid_node_response",
-      `asked the node for TRC10 ${requestedId} and it answered with ${JSON.stringify(asset.id)}`,
+      errorMessage`asked the node for TRC10 ${requestedId} and it answered with ${JSON.stringify(asset.id)}`,
     );
   }
   const violation = assetViolation(asset);
   if (violation) {
-    throw new ChainError("invalid_node_response", `TRC10 ${String(asset.id)}: ${violation}`);
+    throw new ChainError(
+      "invalid_node_response",
+      errorMessage`TRC10 ${String(asset.id)}: ${violation}`,
+    );
   }
   return asset;
 }

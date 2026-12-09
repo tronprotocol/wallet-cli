@@ -9,7 +9,7 @@ import type {
   TronUnfreezing,
   TronVote,
 } from "../../../../application/ports/chain/tron/tron-gateway.js";
-import { ChainError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError } from "../../../../domain/errors/index.js";
 import { tronHexToBase58 } from "../../../../domain/address/index.js";
 import { addressCodec } from "../../../../domain/family/index.js";
 import {
@@ -135,11 +135,11 @@ function accountVote(vote: TronVoteAllocation): TronVote[] {
 function nodeAccountAddress(raw: unknown, field: string, expected?: string): string | undefined {
   if (raw === undefined || raw === null || raw === "") return undefined;
   if (typeof raw !== "string") {
-    throw new ChainError("provider_error", `TRON node returned a malformed ${field}`);
+    throw new ChainError("provider_error", errorMessage`TRON node returned a malformed ${field}`);
   }
   const address = tronHexToBase58(raw);
   if (!addressCodec("tron").validate(address)) {
-    throw new ChainError("provider_error", `TRON node returned an invalid ${field}`);
+    throw new ChainError("provider_error", errorMessage`TRON node returned an invalid ${field}`);
   }
   if (expected !== undefined && address !== expected) {
     throw new ChainError(
@@ -154,7 +154,7 @@ function nodeAccountAddress(raw: unknown, field: string, expected?: string): str
 function accountText(value: unknown, field: string): string | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   if (typeof value !== "string" || !/^(?:[0-9a-fA-F]{2})+$/.test(value)) {
-    throw new ChainError("provider_error", `TRON node returned malformed ${field}`);
+    throw new ChainError("provider_error", errorMessage`TRON node returned malformed ${field}`);
   }
   return Buffer.from(value, "hex").toString("utf8");
 }
@@ -167,7 +167,7 @@ function safePermissionName(value: unknown, fallback: string, field: string): st
     Buffer.byteLength(name, "utf8") > 32 ||
     /\p{Cc}/u.test(name)
   ) {
-    throw new ChainError("provider_error", `TRON node returned an invalid ${field}`);
+    throw new ChainError("provider_error", errorMessage`TRON node returned an invalid ${field}`);
   }
   return name;
 }
@@ -179,7 +179,10 @@ export function permissionGroupFromNode(
   constraints: { expectedId?: number; exactKeys?: number } = {},
 ): PermissionGroupView {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new ChainError("provider_error", `TRON node returned malformed ${kind} permission data`);
+    throw new ChainError(
+      "provider_error",
+      errorMessage`TRON node returned malformed ${kind} permission data`,
+    );
   }
   const raw = value as Record<string, unknown>;
   if (
@@ -188,22 +191,31 @@ export function permissionGroupFromNode(
     raw.keys.length > 5 ||
     (constraints.exactKeys !== undefined && raw.keys.length !== constraints.exactKeys)
   ) {
-    throw new ChainError("provider_error", `TRON node returned an invalid ${kind} key count`);
+    throw new ChainError(
+      "provider_error",
+      errorMessage`TRON node returned an invalid ${kind} key count`,
+    );
   }
   const threshold = safeNodeInteger(raw.threshold, `${kind}.threshold`);
   if (threshold === 0)
-    throw new ChainError("provider_error", `TRON node returned zero ${kind} threshold`);
+    throw new ChainError("provider_error", errorMessage`TRON node returned zero ${kind} threshold`);
   const seen = new Set<string>();
   let totalWeight = 0n;
   const keys = raw.keys.map((entry, index) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      throw new ChainError("provider_error", `TRON node returned malformed ${kind}.keys[${index}]`);
+      throw new ChainError(
+        "provider_error",
+        errorMessage`TRON node returned malformed ${kind}.keys[${index}]`,
+      );
     }
     const key = entry as Record<string, unknown>;
     const address = tronHexToBase58(key.address);
     const weight = safeNodeInteger(key.weight, `${kind}.keys[${index}].weight`);
     if (!addressCodec("tron").validate(address) || weight === 0 || seen.has(address)) {
-      throw new ChainError("provider_error", `TRON node returned invalid ${kind}.keys[${index}]`);
+      throw new ChainError(
+        "provider_error",
+        errorMessage`TRON node returned invalid ${kind}.keys[${index}]`,
+      );
     }
     seen.add(address);
     totalWeight += BigInt(weight);
@@ -212,12 +224,15 @@ export function permissionGroupFromNode(
   if (BigInt(threshold) > totalWeight) {
     throw new ChainError(
       "provider_error",
-      `TRON node returned ${kind} threshold above total key weight`,
+      errorMessage`TRON node returned ${kind} threshold above total key weight`,
     );
   }
   const id = raw.id === undefined ? fallbackId : safeNodeInteger(raw.id, `${kind}.id`);
   if (constraints.expectedId !== undefined && id !== constraints.expectedId) {
-    throw new ChainError("provider_error", `TRON node returned invalid ${kind} permission id`);
+    throw new ChainError(
+      "provider_error",
+      errorMessage`TRON node returned invalid ${kind} permission id`,
+    );
   }
   return {
     id,
@@ -232,14 +247,14 @@ export function activePermissionFromNode(value: unknown, index: number): ActiveP
   if (!isActivePermissionId(group.id)) {
     throw new ChainError(
       "provider_error",
-      `TRON node returned invalid active[${index}] permission id`,
+      errorMessage`TRON node returned invalid active[${index}] permission id`,
     );
   }
   const raw = value as Record<string, unknown>;
   if (typeof raw.operations !== "string") {
     throw new ChainError(
       "provider_error",
-      `TRON node returned active[${index}] without operations`,
+      errorMessage`TRON node returned active[${index}] without operations`,
     );
   }
   let operations: ReturnType<typeof decodeOperations>;
@@ -248,7 +263,7 @@ export function activePermissionFromNode(value: unknown, index: number): ActiveP
   } catch {
     throw new ChainError(
       "provider_error",
-      `TRON node returned malformed active[${index}] operations`,
+      errorMessage`TRON node returned malformed active[${index}] operations`,
     );
   }
   return {

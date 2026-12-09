@@ -9,7 +9,7 @@ import type {
   TronRawBlock,
   TronWitness,
 } from "../../../../application/ports/chain/tron/tron-gateway.js";
-import { ChainError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError } from "../../../../domain/errors/index.js";
 import { redactErrorMessage } from "../../../../domain/errors/redact.js";
 import { tronHexToBase58 } from "../../../../domain/address/index.js";
 import { normalizeTxHash } from "../../../../domain/family/index.js";
@@ -120,6 +120,7 @@ export function tronBlock(block: Types.Block): TronBlock | null {
   }
   // Protobuf JSON omits zero values; only the genesis block has height and timestamp 0.
   return {
+    hash: block.blockID,
     number: safeNodeInteger(header.number ?? 0, "block number"),
     timestampMs: safeNodeInteger(header.timestamp ?? 0, "block timestamp"),
     transactionCount: Array.isArray(block.transactions) ? block.transactions.length : 0,
@@ -140,7 +141,7 @@ export function parsePriceTimeline(raw: unknown, resource: string): TronPricePoi
   if (points.length === 0 || !valid) {
     throw new ChainError(
       "invalid_node_response",
-      `the node returned a malformed ${resource} price timeline`,
+      errorMessage`the node returned a malformed ${resource} price timeline`,
     );
   }
   return points;
@@ -208,15 +209,15 @@ export function broadcastResult(response: unknown, sentTxId: string | undefined)
     if (!known && isOutcomeUnknownBroadcastCode(nodeCode)) {
       throw new ChainError(
         "rpc_error",
-        `TRON broadcast outcome unknown (${nodeCode}): ${redactErrorMessage(reason)}`,
+        errorMessage`TRON broadcast outcome unknown (${nodeCode}): ${redactErrorMessage(reason)}`,
         { nodeCode, nodeMessage: redactErrorMessage(reason) },
       );
     }
     throw new ChainError(
       known?.code ?? "transaction_rejected",
       known?.message
-        ? `${known.message}: ${redactErrorMessage(reason)}`
-        : `TRON broadcast rejected: ${redactErrorMessage(reason)}`,
+        ? errorMessage`${known.message}: ${redactErrorMessage(reason)}`
+        : errorMessage`TRON broadcast rejected: ${redactErrorMessage(reason)}`,
       { nodeCode, nodeMessage: redactErrorMessage(reason) },
     );
   }

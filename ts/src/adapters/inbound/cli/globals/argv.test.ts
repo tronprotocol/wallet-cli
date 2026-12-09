@@ -6,6 +6,7 @@ import {
   invalidGlobalError,
   parseGlobals,
   stdinConflictError,
+  stdinExclusionError,
 } from "./argv.js";
 
 describe("hasCommand (bare invocation → root help)", () => {
@@ -72,8 +73,8 @@ describe("parseGlobals", () => {
     expect(secretPaths.password).toBeUndefined();
   });
 
-  it("maps --api-key-stdin to the B.AI configuration secret channel", () => {
-    const { secretPaths, stdinFlags } = parseGlobals(["config", "baiApiKey", "--api-key-stdin"]);
+  it("maps --api-key-stdin to the configuration secret channel", () => {
+    const { secretPaths, stdinFlags } = parseGlobals(["config", "demoApiKey", "--api-key-stdin"]);
     expect(secretPaths.apiKey).toBe("-");
     expect(stdinFlags).toEqual(["--api-key-stdin"]);
   });
@@ -177,7 +178,7 @@ describe("invalidGlobalError", () => {
 });
 
 describe("commandPathOf", () => {
-  const known = new Set(["tx", "tx.send", "x402.pay", "list"]);
+  const known = new Set(["tx", "tx.send", "demo.pay", "list"]);
   const isCommand = (path: string[]) => known.has(path.join("."));
 
   it("finds the longest registered path, skipping global flags and their values", () => {
@@ -187,8 +188,8 @@ describe("commandPathOf", () => {
         isCommand,
       ),
     ).toEqual(["tx", "send"]);
-    expect(commandPathOf(["-o=json", "x402", "pay", "https://x.test"], isCommand)).toEqual([
-      "x402",
+    expect(commandPathOf(["-o=json", "demo", "pay", "https://x.test"], isCommand)).toEqual([
+      "demo",
       "pay",
     ]);
   });
@@ -200,5 +201,43 @@ describe("commandPathOf", () => {
   it("is undefined when argv names no command", () => {
     expect(commandPathOf(["--password-stdin", "nope"], isCommand)).toBeUndefined();
     expect(commandPathOf([], isCommand)).toBeUndefined();
+  });
+});
+
+describe("stdinExclusionError", () => {
+  const flags = ["--unset"];
+  const stdin = ["--api-key-stdin"];
+
+  it("refuses an enabled excluded flag only together with a stdin flag", () => {
+    expect(stdinExclusionError(["config", "k", "--unset"], [], flags)).toBeUndefined();
+    expect(stdinExclusionError(["config", "k"], stdin, flags)).toBeUndefined();
+    expect(stdinExclusionError(["config", "--unset"], stdin, undefined)).toBeUndefined();
+    for (const token of ["--unset", "--unset=true"]) {
+      expect(stdinExclusionError(["config", "k", token], stdin, flags)).toMatchObject({
+        code: "invalid_option",
+        message: "--unset cannot be combined with --api-key-stdin",
+      });
+    }
+  });
+
+  it.each([["--unset=false"], ["--no-unset"], ["--unset", "false"]])(
+    "lets %j through, as the command reads it as off",
+    (...off) => {
+      expect(stdinExclusionError(["config", "k", ...off, "--api-key-stdin"], stdin, flags)).toBe(
+        undefined,
+      );
+    },
+  );
+});
+
+describe("commandPathOf with command flags skipped", () => {
+  const isConfig = (path: string[]) => path.join(" ") === "config";
+  it.each([
+    [["--unset=true", "config", "k"]],
+    [["--unset", "true", "config", "k"]],
+    [["--unset", "config", "k"]],
+  ])("finds config in %j", (tokens) => {
+    expect(commandPathOf(tokens, isConfig, true)).toEqual(["config"]);
+    expect(commandPathOf(tokens, isConfig)).toBeUndefined();
   });
 });

@@ -22,4 +22,13 @@ export function assertBroadcastAllowed(): void {
   );
 }
 
+// Plugin signing must call this before it resolves a signer: a barred section never signs.
+export function assertSigningAllowed(): void {
+  if (barred === undefined) return;
+  throw new ExecutionError(
+    "dry_run_violation",
+    `${barred} reached the signing path; nothing was signed. This is a bug in the plugin command, not in your input — please report it.`,
+  );
+}
+
 export const processBroadcastGuard: BroadcastGuard = { assertAllowed: assertBroadcastAllowed };

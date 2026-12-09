@@ -1,6 +1,6 @@
 // Plan separately to determine password needs before prompting.
 import { planMigrations, storedVersionOf } from "../../../domain/migration/index.js";
-import { ExecutionError } from "../../../domain/errors/index.js";
+import { errorMessage, ExecutionError } from "../../../domain/errors/index.js";
 import type { AtomicFileStore } from "./fs/index.js";
 import type {
   DataMigrationPlan,
@@ -81,8 +81,7 @@ export class MigrationRunner {
       if (found !== storedVersion) {
         throw new ExecutionError(
           "io_error",
-          `${step.path} changed from version ${storedVersion} to ${found} while this upgrade was ` +
-            "being confirmed; nothing was written — run the command again",
+          errorMessage`${step.path} changed from version ${storedVersion} to ${found} while this upgrade was being confirmed; nothing was written — run the command again`,
         );
       }
       writes.push(

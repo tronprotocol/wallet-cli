@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  ChainError,
-  errorMessage,
-  followUp,
-  inputRef,
-  UsageError,
-} from "../../../../domain/errors/index.js";
-import { cliMessage, errorEnvelope, exitCodeOf, flagFor, normalizeCliError } from "./errors.js";
+import { ChainError, errorMessage, UsageError } from "../../../../domain/errors/index.js";
+import { errorEnvelope, exitCodeOf, normalizeCliError } from "./errors.js";
 import { assertPositiveAmount } from "../../../../domain/amounts/index.js";
-import { resolveAgentId } from "../../../../domain/erc8004/index.js";
 import {
   normalizeTokenId,
   slippageFloor,
@@ -16,35 +9,19 @@ import {
 } from "../../../../domain/tron/exchange/index.js";
 import { planEvmFee } from "../../../../domain/evm/evm-gas.js";
 import { parseChainParameterAssignments } from "../../../../domain/tron/governance/chain-parameters.js";
-import { selectFloor, slippageToBips } from "../../../../domain/sunpump/curve.js";
-import { sunpumpSortParam } from "../../../../domain/sunpump/market.js";
-import { parseMinTvl } from "../../../../domain/sunswap/min-tvl.js";
-import {
-  offsetWindowToPage,
-  refuseBeyondMarketWindow,
-} from "../../../../domain/sunswap/pagination.js";
-import { normaliseProtocol } from "../../../../domain/sunswap/protocol.js";
-import { poolSortField } from "../../../../domain/sunswap/sort.js";
-import type { NetworkDescriptor } from "../../../../domain/types/index.js";
 
 describe("CLI error projection", () => {
-  it("spells input references as flags, including globals with their own names", () => {
-    expect(flagFor("permissionId")).toBe("--permission-id");
-    expect(flagFor("timeoutMs")).toBe("--timeout");
-    expect(flagFor("wait")).toBe("--wait");
-  });
-
-  it("renders references in the envelope and the text message", () => {
+  it("puts the raw message in the envelope and escapes values in the text message", () => {
     const error = new UsageError(
       "invalid_option",
-      errorMessage`${inputRef("tickSpacing")} is wrong for ${"a\nb"}; see ${followUp("gasfree-trace", "t1")}`,
+      errorMessage`--tick-spacing is wrong for ${"a\nb"}; see asset info t1`,
     );
     expect(errorEnvelope(error)).toEqual({
       code: "invalid_option",
-      message: "--tick-spacing is wrong for a\nb; see gasfree trace t1",
+      message: "--tick-spacing is wrong for a\nb; see asset info t1",
     });
-    expect(cliMessage(error.userMessage).textMessage).toBe(
-      "--tick-spacing is wrong for a\\nb; see gasfree trace t1",
+    expect(error.userMessage.textMessage).toBe(
+      "--tick-spacing is wrong for a\\nb; see asset info t1",
     );
   });
 
@@ -82,46 +59,19 @@ describe("CLI error projection", () => {
 });
 
 describe("CLI wording of inner-layer messages", () => {
+  // The JSON message; the text message must be the same for these option names.
   function cliText(action: () => unknown): string {
     try {
       action();
     } catch (error) {
-      return errorEnvelope(error as UsageError).message;
+      const { message } = errorEnvelope(error as UsageError);
+      expect((error as UsageError).textMessage).toBe(message);
+      return message;
     }
     throw new Error("expected a CLI error");
   }
 
-  const TRON = { id: "tron:728126428" } as NetworkDescriptor;
-
   it.each<[string, () => unknown, string]>([
-    [
-      "page alignment",
-      () => offsetWindowToPage({ offset: 5, limit: 4 }),
-      "--offset must be a multiple of --limit (4); this service pages by whole pages",
-    ],
-    [
-      "market window",
-      () => refuseBeyondMarketWindow({ offset: 1000, limit: 20 }),
-      "--offset + --limit may not exceed 1000; the data service exposes only the first 1000 rows of each ordering",
-    ],
-    ["protocol", () => normaliseProtocol("v9", ["V3", "V4"]), "--protocol must be one of V3, V4"],
-    [
-      "min TVL",
-      () => parseMinTvl("abc"),
-      '--min-tvl must be a non-negative decimal amount in USD, such as 100000 (got: "abc")',
-    ],
-    [
-      "pool order",
-      () => poolSortField("nope"),
-      "--order-by must be one of tvl, volume-24h, fees-24h, apr",
-    ],
-    ["sort", () => sunpumpSortParam("created", "up"), "--sort must be one of asc, desc"],
-    [
-      "competing floors",
-      () => selectFloor("0.05", "1"),
-      "choose at most one of --slippage and --min-out",
-    ],
-    ["slippage range", () => slippageToBips("0.9"), "--slippage must be between 0.0001 and 0.5"],
     [
       "exchange slippage",
       () => slippageFloor(1n, 0),
@@ -132,27 +82,18 @@ describe("CLI wording of inner-layer messages", () => {
       () => normalizeTokenId("abc"),
       '"abc" is not a token id — use TRX or a numeric TRC10 id (look one up with `asset info <name>`)',
     ],
-    ["pair", () => splitPair("x", inputRef("rawAmounts")), "--raw-amounts must be <a>:<b>"],
+    ["pair", () => splitPair("x", "--raw-amounts"), "--raw-amounts must be <a>:<b>"],
     [
       "parameter assignment",
       () => parseChainParameterAssignments(["x"], []),
       "invalid --set 'x'; expected <name|id>=<value>",
     ],
     [
-      "agent id",
-      () => resolveAgentId("tron:abc:1", TRON),
-      "Agent ID prefixes require a numeric chain ID (for example tron:3448148188:170); use --network for aliases",
-    ],
-    [
       "legacy fee overrides",
       () => planEvmFee({ gasPriceWei: "1", gasLimit: "21000", overrides: { maxFeeWei: "2" } }),
       "--max-fee and --priority-fee need an EIP-1559 chain; this network prices in gasPrice",
     ],
-    [
-      "amount",
-      () => assertPositiveAmount(0n, inputRef("amount")),
-      "--amount must be greater than zero",
-    ],
+    ["amount", () => assertPositiveAmount(0n, "--amount"), "--amount must be greater than zero"],
   ])("renders the %s message as before", (_name, action, text) => {
     expect(cliText(action)).toBe(text);
   });
@@ -165,7 +106,7 @@ describe("CLI wording of inner-layer messages", () => {
       gasLimit: "21000",
       overrides: { maxFeeWei: "500000" },
     });
-    expect(plan.warnings?.map((warning) => cliMessage(warning).message)).toEqual([
+    expect(plan.warnings?.map((warning) => warning.message)).toEqual([
       "--max-fee 500000 wei is below the node's suggested tip of 1000000 wei, so the tip was reduced to match it; a node rejects a tip above the fee cap",
       "--max-fee 500000 wei is below the current base fee of 1000000000 wei; this transaction cannot be included until the base fee falls",
     ]);

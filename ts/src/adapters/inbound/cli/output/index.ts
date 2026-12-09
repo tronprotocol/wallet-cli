@@ -1,16 +1,26 @@
 // Format results and progress; errors are written through the streams port.
 import type { NetworkDescriptor, OutputMode } from "../../../../domain/types/index.js";
 import type { ProgressEvent } from "../../../../application/contracts/index.js";
-import type { Pagination, QueryEcho, StreamManager, TextFormatter } from "../contracts/index.js";
-import type { CliError } from "../../../../domain/errors/index.js";
+import type {
+  FrameFormat,
+  Pagination,
+  PluginAttribution,
+  QueryEcho,
+  StreamManager,
+  TextFormatter,
+} from "../contracts/index.js";
+import { singleLineErrorValue, type CliError } from "../../../../domain/errors/index.js";
 import { OutputEnvelope, toJson } from "./envelope.js";
 import { renderErrorDetails, renderGenericText } from "../render/index.js";
 import { sanitizeText } from "../render/scalars.js";
-import { maskCredentials } from "./mask.js";
-import { cliMessage, errorEnvelope } from "./errors.js";
+import { errorEnvelope } from "./errors.js";
+import { artifactHex, artifactPaths } from "./artifacts.js";
 
 export interface OutputFormatter {
-  // Return the result frame for streams.result.
+  // The format of the frames `success` and `event` return.
+  readonly format: FrameFormat;
+  // Return the result frame, masked but for the artifact the user asked for, for
+  // streams.result(frame, format, true).
   success(
     command: string,
     net: NetworkDescriptor | undefined,
@@ -22,31 +32,50 @@ export interface OutputFormatter {
   error(err: CliError, ctx?: { commandId?: string; net?: NetworkDescriptor }): void;
   // Return a progress frame for streams.event; null suppresses it.
   event(e: ProgressEvent): string | null;
+  // Names the installed plugin in the meta of every later envelope.
+  attribute(plugin: PluginAttribution): void;
 }
 
 abstract class BaseOutputFormatter {
   constructor(
     protected readonly streams: StreamManager,
     protected readonly startedAt: number,
-    // External error text can echo the credentials a request used.
-    protected readonly credentials: readonly string[],
   ) {}
 
+  #plugin: PluginAttribution | undefined;
+
+  attribute(plugin: PluginAttribution): void {
+    this.#plugin = { name: plugin.name, version: plugin.version };
+  }
+
+  protected get pluginServed(): boolean {
+    return this.#plugin !== undefined;
+  }
+
   protected meta() {
-    return { durationMs: Date.now() - this.startedAt, warnings: this.streams.warnings() };
+    return {
+      durationMs: Date.now() - this.startedAt,
+      warnings: this.streams.warnings(),
+      ...(this.#plugin ? { plugin: this.#plugin } : {}),
+    };
   }
 }
 
 class JsonOutputFormatter extends BaseOutputFormatter implements OutputFormatter {
+  readonly format = "json";
+
   success(command: string, net: NetworkDescriptor | undefined, data: unknown): string {
-    const paged = extractPagination(stripView(data));
+    const paged = extractPagination(stripView(data, command === "config" && !this.pluginServed));
     const ordered = extractQuery(paged.data);
-    return toJson(
-      OutputEnvelope.success(command, net, ordered.data, {
-        ...this.meta(),
-        ...(paged.pagination ? { pagination: paged.pagination } : {}),
-        ...(ordered.query ? { query: ordered.query } : {}),
-      }),
+    const env = OutputEnvelope.success(command, net, ordered.data, {
+      ...this.meta(),
+      ...(paged.pagination ? { pagination: paged.pagination } : {}),
+      ...(ordered.query ? { query: ordered.query } : {}),
+    });
+    const exempt = this.pluginServed ? [] : artifactPaths(command, net?.family, data);
+    return this.streams.maskJson(
+      toJson(env),
+      exempt.map((path) => ["data", ...path]),
     );
   }
 
@@ -57,7 +86,7 @@ class JsonOutputFormatter extends BaseOutputFormatter implements OutputFormatter
       errorEnvelope(err),
       this.meta(),
     );
-    this.streams.result(maskCredentials(toJson(env), this.credentials));
+    this.streams.result(toJson(env), "json");
   }
 
   event(e: ProgressEvent): string {
@@ -78,9 +107,10 @@ function extractQuery(data: unknown): { data: unknown; query?: QueryEcho } {
   return { data: rest, query: { orderBy, sort } };
 }
 
-// The reserved view key holds text-only data and must not appear in JSON.
-function stripView(data: unknown): unknown {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+// The reserved view key holds text-only data and must not appear in JSON. The core config overview
+// is the exception: there `view` is a plugin credential's masked value.
+function stripView(data: unknown, keepView: boolean): unknown {
+  if (keepView || !data || typeof data !== "object" || Array.isArray(data)) return data;
   if (!("view" in (data as Record<string, unknown>))) return data;
   const { view: _view, ...rest } = data as Record<string, unknown>;
   return rest;
@@ -113,6 +143,16 @@ function extractPagination(data: unknown): { data: unknown; pagination?: Paginat
 }
 
 class HumanOutputFormatter extends BaseOutputFormatter implements OutputFormatter {
+  readonly format = "text";
+
+  constructor(
+    streams: StreamManager,
+    startedAt: number,
+    private readonly stdoutIsTerminal: boolean,
+  ) {
+    super(streams, startedAt);
+  }
+
   // Sanitize text frames against terminal injection; JSON retains raw values.
   success(
     command: string,
@@ -122,15 +162,25 @@ class HumanOutputFormatter extends BaseOutputFormatter implements OutputFormatte
     accountLabel?: string,
   ): string {
     const env = OutputEnvelope.success(command, net, data, this.meta());
-    const custom = formatText?.(env.data, { command: env.command, net, accountLabel });
-    return sanitizeText(custom ?? renderGenericText(env.command, net, env.data));
+    // Redirected build-only and sign-only output of core commands is the bare hex, so `> tx.hex` writes a usable file.
+    const hex =
+      this.stdoutIsTerminal || this.pluginServed
+        ? undefined
+        : artifactHex(env.command, net?.family, env.data);
+    if (hex !== undefined) return sanitizeText(hex);
+    // Renderers branch on the real values; the text they return is masked as text.
+    const values = singleLineStrings(env.data);
+    const custom = formatText?.(values, { command: env.command, net, accountLabel });
+    return this.streams.maskText(
+      sanitizeText(custom ?? renderGenericText(env.command, net, values)),
+    );
   }
 
   error(err: CliError): void {
-    const line = `error [${err.code}]: ${cliMessage(err.userMessage).textMessage}`;
+    const line = `error [${err.code}]: ${err.textMessage}`;
     const candidates = renderErrorDetails(err.details);
     const text = candidates ? `${line}\n${candidates}` : line;
-    this.streams.errorLine(sanitizeText(maskCredentials(text, this.credentials)));
+    this.streams.errorLine(sanitizeText(text));
   }
 
   event(e: ProgressEvent): string {
@@ -142,17 +192,29 @@ export function createOutputFormatter(
   output: OutputMode,
   streams: StreamManager,
   startedAt: number,
-  credentials: readonly string[] = [],
+  stdoutIsTerminal = false,
 ): OutputFormatter {
   return output === "json"
-    ? new JsonOutputFormatter(streams, startedAt, credentials)
-    : new HumanOutputFormatter(streams, startedAt, credentials);
+    ? new JsonOutputFormatter(streams, startedAt)
+    : new HumanOutputFormatter(streams, startedAt, stdoutIsTerminal);
+}
+
+// Layout line breaks come from renderers; a line break inside a value would forge an output line.
+function singleLineStrings(value: unknown): unknown {
+  if (typeof value === "string") return singleLineErrorValue(value);
+  if (Array.isArray(value)) return value.map(singleLineStrings);
+  if (value === null || typeof value !== "object") return value;
+  const proto = Object.getPrototypeOf(value) as unknown;
+  if (proto !== Object.prototype && proto !== null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, singleLineStrings(entry)]),
+  );
 }
 
 function renderEvent(e: ProgressEvent): string {
   switch (e.type) {
     case "activity":
-      return `⏳ ${e.message}`;
+      return `⏳ ${singleLineErrorValue(e.message)}`;
     case "awaiting_device":
       switch (e.reason) {
         case "sign":

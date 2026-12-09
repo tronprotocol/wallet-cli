@@ -438,7 +438,8 @@ export function registerWalletCommands(
       }
       return {
         ...descriptor,
-        receiveQr: qr,
+        // Lines, so the text output's single-line rule for values leaves the code intact.
+        receiveQr: qr.split("\n"),
         receiveAddress: address,
       };
     },
@@ -639,8 +640,14 @@ export function registerWalletCommands(
     skipGapFill: (argv) => (argv.records ? ["account", "out"] : []),
     commandIdFor: (input) => (input.records ? "backup.records" : "backup"),
     examples: [
-      { cmd: "wallet-cli backup main --out ~/main-backup.json --password-stdin" },
-      { cmd: "wallet-cli backup main --keystore --password-stdin" },
+      {
+        cmd: "wallet-cli backup main --out ~/main-backup.json --password-stdin",
+        note: "pipe the password in; at a terminal, omit --password-stdin and enter it at the prompt",
+      },
+      {
+        cmd: "wallet-cli backup main --keystore --password-stdin",
+        note: "pipe the password in, or omit --password-stdin at a terminal",
+      },
       { cmd: "wallet-cli backup --records --limit 20" },
       { cmd: "wallet-cli backup --records --account main --from 2026-08-01" },
     ],

@@ -1,6 +1,6 @@
 // Tolerate malformed optional fields; keep the node's JSON verbatim as the raw display value.
 import { z } from "zod";
-import { ChainError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError } from "../../../../domain/errors/index.js";
 import { sunAmount, type Sun } from "../../../../domain/amounts/index.js";
 import type {
   TronExecution,
@@ -28,7 +28,7 @@ function safeInteger(value: unknown, field: string): number | undefined {
   else if (typeof value === "string" && /^\d+$/.test(value)) parsed = Number(value);
   if (parsed === undefined || parsed < 0) return undefined;
   if (!Number.isSafeInteger(parsed)) {
-    throw new ChainError("provider_error", `TRON node returned an imprecise ${field}`);
+    throw new ChainError("provider_error", errorMessage`TRON node returned an imprecise ${field}`);
   }
   return parsed;
 }

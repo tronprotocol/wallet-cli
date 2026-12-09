@@ -32,6 +32,7 @@ wallet-cli token info --contract TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf --network ni
 ```
 
 ```console
+Contract  TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf
 Name      Tether USD
 Symbol    USDT
 Decimals  6

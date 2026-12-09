@@ -38,6 +38,17 @@ describe("CryptoEnvelope", () => {
     );
   });
 
+  it("refuses scrypt work beyond the supported ceiling before deriving a key", () => {
+    const blob = CryptoEnvelope.encrypt(secret, "right", "vlt_5", "bip39-seed");
+    const tampered = structuredClone(blob);
+    tampered.crypto.kdfparams = { ...tampered.crypto.kdfparams, n: 1024, r: 1, p: 2 ** 20 };
+    const started = performance.now();
+    expect(() => CryptoEnvelope.decrypt(tampered, "right")).toThrowError(
+      expect.objectContaining({ code: "encoding_error" }),
+    );
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("uses a fresh salt+iv per encryption", () => {
     const a = CryptoEnvelope.encrypt(secret, "pw", "id", "bip39-seed");
     const b = CryptoEnvelope.encrypt(secret, "pw", "id", "bip39-seed");

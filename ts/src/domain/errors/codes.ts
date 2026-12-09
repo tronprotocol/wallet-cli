@@ -71,7 +71,6 @@ export const ERROR_CODES = {
   token_already_listed: { exit: 2, retry: "never", meaning: "that token is already in the local address book" },
   token_is_official: { exit: 2, retry: "never", meaning: "the entry is a built-in and cannot be edited or removed" },
   token_metadata_unavailable: { exit: 1, retry: "never", meaning: "the token's on-chain metadata could not be read" },
-  unsupported_token: { exit: 2, retry: "never", meaning: "the token standard is not one this command handles" },
   ambiguous_token_symbol: { exit: 2, retry: "never", meaning: "the symbol matches more than one token; address it by contract" },
   ambiguous_asset_name: { exit: 1, retry: "never", meaning: "the TRC10 name matches more than one asset; address it by id" },
   ambiguous_account: { exit: 2, retry: "never", meaning: "the address matches more than one account; address it by accountId" },
@@ -83,10 +82,8 @@ export const ERROR_CODES = {
   tx_integrity: { exit: 1, retry: "never", meaning: "the transaction re-encoded differently than it arrived — it was altered in flight" },
   chain_id_mismatch: { exit: 1, retry: "never", meaning: "a transaction or typed data names a different chain than the selected network" },
   signing_rejected: { exit: 1, retry: "never", meaning: "the signature was declined on the device" },
-  payer_mismatch: { exit: 1, retry: "never", meaning: "the payload names a payer other than the signing account" },
-  fee_cap_exceeded: { exit: 1, retry: "never", meaning: "the payload's fee exceeds the ceiling the caller set" },
   signed_payload_mismatch: { exit: 1, retry: "never", meaning: "the signature is not for the struct that was requested" },
-  dry_run_violation: { exit: 1, retry: "never", meaning: "a dry-run path attempted to broadcast; the attempt was barred" },
+  dry_run_violation: { exit: 1, retry: "never", meaning: "a dry-run or build-only path attempted to sign or broadcast; the attempt was barred" },
   invalid_permission: { exit: 2, retry: "never", meaning: "no such permission group on the account, or it cannot be used here" },
   not_authorized: { exit: 1, retry: "never", meaning: "the account is not permitted to perform this operation" },
   already_signed: { exit: 1, retry: "never", meaning: "this account has already signed the transaction" },
@@ -111,28 +108,12 @@ export const ERROR_CODES = {
   invalid_node_response: { exit: 1, retry: "same", meaning: "the node's answer was not in the shape the API defines" },
   provider_error: { exit: 1, retry: "same", meaning: "an external service failed" },
   provider_rate_limited: { exit: 1, retry: "later", meaning: "an external service is rate-limiting this client" },
-  gasfree_insufficient_balance: { exit: 1, retry: "changed", meaning: "the GasFree token balance cannot cover payment and maximum fee" },
-  gasfree_asset_unsupported: { exit: 1, retry: "changed", meaning: "the selected token contract is unavailable in the GasFree account; check the asset and relay" },
-  gasfree_not_activated: { exit: 1, retry: "changed", meaning: "the GasFree account is not activated" },
-  permit2_allowance_required: { exit: 1, retry: "changed", meaning: "the token allowance for Permit2 is insufficient" },
-  approval_reset_required: { exit: 1, retry: "changed", meaning: "the token requires zero allowance before a new approval" },
-  invalid_x402_response: { exit: 1, retry: "same", meaning: "an x402 response could not be decoded" },
-  invalid_settlement: { exit: 1, retry: "never", meaning: "the paid response carried an invalid settlement receipt" },
-  no_matching_requirement: { exit: 1, retry: "never", meaning: "no offered x402 payment route matched the requested filters" },
-  amount_exceeds_limit: { exit: 1, retry: "never", meaning: "the requested x402 payment exceeds its configured limit" },
   response_too_large: { exit: 1, retry: "changed", meaning: "the remote response exceeded the CLI safety limit" },
   timeout: { exit: 1, retry: "same", meaning: "the command ran out of time, or a node, service or device did not answer in time" },
   aborted: { exit: "either", retry: "never", meaning: "the operation was stopped before it finished" },
   cancelled: { exit: 1, retry: "never", meaning: "the operation was cancelled before it reached the device" },
   history_not_supported: { exit: 1, retry: "never", meaning: "the selected network exposes no transaction history endpoint" },
   chain_parameter_unavailable: { exit: 1, retry: "never", meaning: "the node does not report that chain parameter" },
-  gasfree_auth_failed: { exit: 1, retry: "never", meaning: "the GasFree service rejected the request's credentials" },
-  gasfree_credentials_missing: { exit: 2, retry: "never", meaning: "no GasFree credentials are configured" },
-  gasfree_integrity: { exit: 1, retry: "never", meaning: "the GasFree service's answer failed its integrity check" },
-  gasfree_rejected: { exit: 1, retry: "never", meaning: "the GasFree service refused the transfer" },
-  bai_rejected: { exit: 1, retry: "changed", meaning: "the B.AI service rejected an operation with a recognized business reason" },
-  bai_auth_failed: { exit: 1, retry: "never", meaning: "the B.AI service rejected the configured API key" },
-  bai_credentials_missing: { exit: 2, retry: "never", meaning: "no B.AI API key is configured" },
   tronlink_credentials_missing: { exit: 2, retry: "never", meaning: "no TronLink multi-sig service credentials are configured" },
 
   device_not_found: { exit: 1, retry: "never", meaning: "no Ledger device answered" },
@@ -175,25 +156,49 @@ export const ERROR_CODES = {
   token_not_in_exchange: { exit: 1, retry: "never", meaning: "that token is not one of the pair's two sides" },
   same_token: { exit: 1, retry: "never", meaning: "both sides of the pair would be the same token" },
   insufficient_reserve: { exit: 1, retry: "never", meaning: "the pair's reserve cannot support the requested amount" },
-  pool_not_found: { exit: 1, retry: "never", meaning: "no liquidity pool exists for that pair" },
-  pool_already_exists: { exit: 1, retry: "never", meaning: "a liquidity pool already exists for that pool key, so it cannot be created" },
-  position_not_found: { exit: 1, retry: "never", meaning: "no liquidity position with that id under that protocol" },
-  no_matching_route: { exit: 1, retry: "same", meaning: "the route service found no path for that pair" },
-  launchpad_token_not_found: { exit: 1, retry: "never", meaning: "that address is not a SunPump token on this network" },
-  launchpad_trading_closed: { exit: 1, retry: "never", meaning: "the token's bonding curve is closed: it is awaiting launch, or has already launched" },
-  launch_outcome_unknown: { exit: 1, retry: "never", meaning: "a token launch may have created a token, but no token came back to say so" },
-  permit_mismatch: { exit: 1, retry: "never", meaning: "a Permit2 authorization did not match the swap it was planned for, so it was not signed" },
-  router_call_mismatch: { exit: 1, retry: "never", meaning: "the encoded Universal Router call did not match the swap that was quoted, so it was not sent" },
   self_participation: { exit: 1, retry: "never", meaning: "the account cannot take both sides of this operation" },
   slippage_exceeded: { exit: 1, retry: "never", meaning: "the trade would have returned less than the floor set for it" },
   contract_not_found: { exit: 1, retry: "never", meaning: "no contract at that address" },
   not_contract_deployer: { exit: 1, retry: "never", meaning: "the account did not deploy this contract" },
 
-  port_in_use: { exit: 1, retry: "never", meaning: "the requested server port is already in use" },
-  agent_not_found: { exit: 1, retry: "never", meaning: "the agent token does not exist" },
-  provider_not_found: { exit: 1, retry: "never", meaning: "the requested provider does not exist" },
-  catalog_schema_unsupported: { exit: 1, retry: "never", meaning: "the provider catalog schema version is unsupported" },
+  plugin_conflict: { exit: 2, retry: "never", meaning: "a plugin of that name is already installed, a command group belongs to wallet-cli or another installed plugin, or the plugin changed while it was being updated" },
+  plugin_not_installed: { exit: 2, retry: "never", meaning: "no installed plugin by that name" },
+  plugin_invalid: { exit: 1, retry: "never", meaning: "the plugin package is malformed, incomplete, or holds an unsafe archive entry" },
+  plugin_incompatible: { exit: 1, retry: "never", meaning: "the plugin SDK version of this wallet-cli is outside the range the plugin declares" },
+  plugin_integrity: { exit: 1, retry: "same", meaning: "the downloaded plugin package does not match the registry's integrity value" },
+  plugin_load_failed: { exit: 1, retry: "never", meaning: "an installed plugin could not be loaded or registered" },
   internal_error: { exit: 1, retry: "never", meaning: "an unexpected internal failure; the message is redacted on purpose" },
 } as const satisfies Record<string, ErrorCodeEntry>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
+
+export function errorCodeEntry(code: string): ErrorCodeEntry | undefined {
+  return Object.hasOwn(ERROR_CODES, code)
+    ? (ERROR_CODES as Record<string, ErrorCodeEntry>)[code]
+    : undefined;
+}
+
+export function errorCodeTable(): Readonly<Record<string, ErrorCodeEntry>> {
+  return { ...ERROR_CODES };
+}
+
+// The core codes plus the codes the plugins of one runtime declared.
+export class ErrorCodeTable {
+  readonly #declared = new Map<string, ErrorCodeEntry>();
+
+  entry(code: string): ErrorCodeEntry | undefined {
+    return errorCodeEntry(code) ?? this.#declared.get(code);
+  }
+
+  // A code that already has an entry keeps it.
+  declare(codes: Readonly<Record<string, ErrorCodeEntry>>): void {
+    for (const [code, entry] of Object.entries(codes)) {
+      if (this.entry(code) === undefined) this.#declared.set(code, entry);
+    }
+  }
+
+  // Core codes in their published order, then declared codes in declaration order.
+  table(): Readonly<Record<string, ErrorCodeEntry>> {
+    return { ...ERROR_CODES, ...Object.fromEntries(this.#declared) };
+  }
+}

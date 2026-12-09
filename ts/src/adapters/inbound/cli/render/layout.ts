@@ -20,6 +20,12 @@ export function receipt(marker: string, summary: string, pairs: Pair[]): string 
   return body ? `${marker} ${summary}\n${body}` : `${marker} ${summary}`;
 }
 
+// Places `details` between a receipt and its last row, so that row stays the last line.
+export function lastRowAfter(rendered: string, details: (head: string) => string): string {
+  const cut = rendered.lastIndexOf("\n");
+  return `${details(rendered.slice(0, cut))}\n${rendered.slice(cut + 1)}`;
+}
+
 // Plain title precedes fields indented two spaces.
 export function titled(title: string, pairs: Pair[]): string {
   const body = kv(pairs, "  ");
@@ -55,7 +61,7 @@ export function pending(): string {
   return "⏳";
 }
 export function warn(): string {
-  return "⚠️";
+  return "⚠";
 }
 export function unknown(): string {
   return "❓";

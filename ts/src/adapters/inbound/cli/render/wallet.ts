@@ -33,7 +33,7 @@ export const WalletFormatters = {
       addressPairs(d),
     );
     return d.receiveQr
-      ? `${identity}\n\n${String(d.receiveQr)}\nReceive address  ${String(d.receiveAddress ?? "")}`
+      ? `${identity}\n\n${(d.receiveQr as string[]).join("\n")}\nReceive address  ${String(d.receiveAddress ?? "")}`
       : identity;
   }) satisfies TextFormatter,
   walletRename: ((data) => {

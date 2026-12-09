@@ -32,6 +32,7 @@ subject. Production modules never import test files or test helpers. Sections 2 
 | `adapters/inbound` | What drives the app: parse argv, prompt, render output, the envelope | `application`, `domain` |
 | `adapters/outbound` | What the app calls: implement ports, translate external data into port types, I/O, locks, encryption at rest | `application/ports`, `application/contracts`, `domain` |
 | `bootstrap` | Composition root and process lifecycle; assembly only, no decisions | everything |
+| `plugin-sdk` | The contract between the core and a plugin: types a plugin implements, host service interfaces, curated re-exports | `domain`, `application`, and the adapter helper modules it re-exports |
 
 1.1 Dependencies point inward, as the table shows. **depcruise**.
 
@@ -45,8 +46,8 @@ use case. Logic that use cases share goes into a helper module in the same direc
 **depcruise**.
 
 1.5 Outside packages (Node and npm) follow an allowlist; 1.1 covers the project's own modules.
-- `domain` and `application` import only pure computation libraries (`@noble/*`, `@scure/*`) and `node:crypto`:
-  no I/O module and no SDK.
+- `domain` and `application` import only pure computation libraries (`@noble/*`, `@scure/*`, `semver`) and
+  `node:crypto`: no I/O module and no SDK.
 - Chain, device, and protocol SDKs (such as `tronweb` or `@ledgerhq/*`) and HTTP clients are imported only in
   `adapters/outbound`. The full package lists are in `ts/.dependency-cruiser.cjs`.
 
@@ -58,8 +59,8 @@ use case. Logic that use cases share goes into a helper module in the same direc
 asserts the rule reports it. **test**.
 
 1.8 An outbound integration is a directory under `adapters/outbound/`, such as `chain/tron` or `ledger`. A chain
-node integration lives in `chain/<family>/`; a protocol or service integration has its own directory, whatever
-families it serves.
+node integration lives in `chain/<family>/`; a service integration has its own directory, whatever families it
+serves. A protocol built on a chain is a plugin (section 9).
 - SDKs are imported only inside integrations.
 - Integrations do not import each other. One that needs another's capability receives it through a port wired
   in `bootstrap`.
@@ -187,16 +188,16 @@ decision. **test**.
 
 5.1 Chain facts are defined once, in `domain`: address format, address encoding conversion, transaction hash
 format, units, and the zero address. No module writes them by hand.
-- Other code gets them through `domain/family`. Code in a `tron/` or `evm/` directory, or in a protocol's
-  directory, may use its own family's codec (for example `domain/address`) directly.
+- Other code gets them through `domain/family`. Code in a `tron/` or `evm/` directory, or in a plugin that
+  serves one family, may use its own family's codec (for example `domain/address`) directly.
 - Addresses are compared and stored in the canonical form that `domain/family` defines.
 - A `tron/` or `evm/` directory holds only that chain's own protocol. Code for a protocol built on a chain is
   not placed there.
 
 **review**.
 
-5.2 When a feature behaves differently per family (for example x402 schemes, or which use case a command runs),
-the feature module holds one table from family to behavior. It does not branch on the family in several places.
+5.2 When a feature behaves differently per family (for example which use case a command runs), the feature
+module holds one table from family to behavior. It does not branch on the family in several places.
 **review**.
 
 5.3 `application` owns one capability predicate per capability. The predicate decides over the network, the
@@ -215,8 +216,7 @@ origin. Call sites do not skip a step that applies to their mode.
 - Dry-run and build-only never sign or submit. Sign-only never submits.
 - Broadcasting an imported signed transaction never resolves a local signer or rewrites the signed body.
 - Confirmation follows the documented `--wait` policy; a contract call requires its execution result.
-- A write signed by a service (for example `sunpump launch`) follows its documented lifecycle with the same
-  side-effect guarantees.
+- A write signed by a service follows its documented lifecycle with the same side-effect guarantees.
 
 **type** for the mode-specific API, **test** for expiry, signer gates, early exits, and confirmation.
 
@@ -256,13 +256,14 @@ stdout only when the user passes the command's explicit option (`address generat
 
 6.6 Credentials that `config` stores for external services are not 6.5 secrets. They are read only from stdin,
 never from argv or environment variables, are stored in a file with mode 0600, and are masked in every output.
-**test**.
+JSON output is masked inside string values only, so it keeps its types; text output is masked as text. Exception
+(CEO, 12-07): a core command's requested artifact is written as is: in JSON, the protocol fields declared per
+command, mode and family; in text, only the bare hex written to a redirected stdout. **test**.
 
 ## 7. Language boundary
 
-7.1 `application`, `domain`, and `adapters/outbound` do not name CLI flags or commands. Errors and warnings name
-inputs and next steps through structured references and fields; inbound decides how to describe them to the user.
-**review**.
+7.1 A message names commands and options as the text the user reads, in every layer. The CLI prints a message as
+it was written and escapes external values in text output. **test**.
 
 7.2 `domain` owns the error code registry: each code's meaning, retry class, and exit class, as published in the
 contract. `adapters/inbound` owns the envelope shape and the fallback for unknown and `either` codes. **test** for
@@ -273,3 +274,64 @@ the registry against the contract.
 8.1 Comments follow [comments.md](comments.md).
 
 8.2 Design decisions that must survive are recorded in this directory, not in code comments.
+
+## 9. Plugins
+
+A protocol feature (SunSwap, x402, GasFree, ...) is a plugin. The core owns wallets, accounts, credentials,
+configuration, signing, the transaction lifecycle and chain-native commands, and does not know a plugin's
+commands, options, error codes or settings. A plugin is built in its own repository against the plugin SDK and
+loaded from the wallet-cli home directory; the core's source names no plugin.
+
+9.1 The core imports no plugin code and loads plugins only from the wallet-cli home directory, through the
+plugin loader. A plugin reaches the core only through the plugin SDK (`plugin-sdk`). A built plugin imports the
+SDK entries `domain`, `application`, `cli` and `http` by name, and the core answers those imports with its own
+objects, so a plugin holds no second copy of the core's errors, schemas or services. The SDK root holds
+types only. A plugin's manifest is its one description: the core takes its name, version, SDK version range,
+groups and credentials from the installed manifest, and its entry module exports one function, `register`.
+Plugins do not
+depend on each other: each plugin installs and works with no other plugin installed. Plugins of one
+repository may share source that each bundles, and a message may name another plugin's command. **test** for the answered imports, **review**.
+
+9.2 A plugin has the layout `index.ts`, `domain/`, `application/`, `adapters/inbound/`, `adapters/outbound/`.
+Rules 1.1 to 1.6, 1.8 and 1.9 hold inside it for those directories, with `index.ts` in the role of
+`bootstrap`: it builds the plugin's services from the host services and registers its commands. Each layer
+imports only its entry of `plugin-sdk`:
+
+| Plugin layer | `plugin-sdk` entries |
+|---|---|
+| `domain` | `domain` |
+| `application` | `domain`, `application` |
+| `adapters/inbound` | `domain`, `application`, `cli` |
+| `adapters/outbound` | `domain`, `application`, `http` |
+| `index.ts` | all |
+
+Checked by the dependency rules of the plugin's repository.
+
+9.3 A plugin declares and the core acts. A plugin registers commands (one Zod schema each, rule 2.3), error
+codes and capability predicates through the SDK's `Host`. Its commands return typed results and supply a text
+formatter; the core prints. A plugin does not write to stdout or stderr. A plugin declares the
+credential keys it reads, and the core reads, stores and masks them under 6.6 as it does its own. **review**.
+
+9.4 A plugin never receives a signer, the keystore, the secret resolver or the master password. It signs
+through the `signing` host service, which resolves the signer in the core and passes through the signing entry
+of 6.4. It submits to a chain only through the host services that run the lifecycle of 6.2, and its submits to
+its own service check the dry-run guard of 6.1. The context and the services the host hands over expose only
+their listed methods. **test** for the members of the context and of each service, **review**.
+
+9.5 A plugin's registrations are published together or not at all. A plugin that cannot be loaded or
+registered affects no core command and no other plugin. **test**.
+
+9.6 The plugin store publishes an install or an update by replacing one active manifest that points to a
+complete, immutable version directory (3.5). **test**.
+
+9.7 Every export of `plugin-sdk` is part of the contract. Removing or changing one raises the major of the
+SDK version; adding one raises its minor. The SDK version is the version of the `plugin-sdk` package, which
+the SDK build checks against the core's constant. A plugin declares the SDK versions it works with as a semver
+range in `sdkVersion`, and the core loads it when its own SDK version satisfies that range (npm's `semver`, default
+options); the core adds no rule of its own. **test**: a snapshot of the export names.
+
+9.8 Sections 2 to 8 apply to plugin code as written. Inside a plugin, its `domain` owns its
+error codes (7.2) and its `application` owns its capability predicates (5.3); both reach the core's registries
+through the SDK's `Host`. The closed-type rule (3.1) covers a plugin's ports and contracts. No plugin reads a
+secret; a plugin's `index.ts` may read non-secret environment variables. **review**, plus the checks each
+section names.

@@ -255,12 +255,12 @@ describe("EvmContractService.send — approve", () => {
     await expect(send(service, "1000000")).resolves.toMatchObject({ allowance: "1000000" });
   });
 
-  it("reports ERC-721 approval semantics without querying ERC-20 metadata", async () => {
+  it("adds no allowance rows for an ERC-721 approval, without querying ERC-20 metadata", async () => {
     const { service, gateway } = approveHarness(6);
 
-    await expect(send(service, "42", "erc721")).resolves.toMatchObject({
-      identity: { operator: SPENDER, agentId: "42" },
-    });
+    const out = await send(service, "42", "erc721");
+    expect(out).not.toHaveProperty("spender");
+    expect(out).not.toHaveProperty("allowance");
     expect(gateway.getErc20Metadata).not.toHaveBeenCalled();
   });
 

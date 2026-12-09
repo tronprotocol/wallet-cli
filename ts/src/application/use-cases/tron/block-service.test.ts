@@ -26,10 +26,12 @@ describe("TronBlockService.get", () => {
       number: 1,
       timestampMs: 1722925264000,
       transactionCount: 2,
+      hash: "normalized-hash",
       raw: RAW,
     })).get(NO_DEADLINE, net, "1");
     expect(out).toEqual({
       block: RAW,
+      hash: "normalized-hash",
       number: 1,
       timestampMs: 1722925264000,
       transactionCount: 2,
