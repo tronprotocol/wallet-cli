@@ -13,7 +13,7 @@ check() { # name expected_exit pattern args...
     echo "[FAIL] $name (exit $code, want $want) output: ${out:0:200}"; ((fail++))
   fi
 }
-check "--version"        0 "wallet-cli *v?4\.13\.0" --version
+check "--version"        0 "wallet-cli *v?[0-9]+\.[0-9]+\.[0-9]+" --version
 check "--help"           0 "interactive wallet shell" --help
 check "unknown-flag"     2 "standard cli has been removed" --output json
 check "removed-command"  2 "standard cli has been removed" getbalance

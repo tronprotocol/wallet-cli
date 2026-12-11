@@ -70,7 +70,7 @@ wallet-cli account portfolio --network sepolia -o json
 | `holdings[].id` / `name` / `source` | string | Token rows only: contract address (or TRC10 id), name, and whether the entry came from the built-in list (`official`) or was user-added (`user`) |
 | `holdings[].rawBalance` | string\|null | Base units; `null` when the balance could not be read |
 | `holdings[].balance` | string\|null | Human units; `null` when the balance could not be read |
-| `holdings[].balanceUnavailable` / `reason` | boolean / string | Present only on a row whose balance could not be read |
+| `holdings[].balanceUnavailable` / `reason` | boolean / string | Present only on a row whose balance could not be read. `reason` is the error code that stopped the read, such as `provider_rate_limited` for an HTTP 429, or `rpc_error` when the failure has no code |
 | `holdings[].priceUsd` / `valueUsd` | number\|null | **Best-effort estimate**; `0` on a test network, `null` when unknown |
 | `totalValueUsd` | number\|null | Sum of the holdings that could be valued, `null` if none could |
 

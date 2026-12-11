@@ -4,7 +4,7 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { Transaction, TypedDataEncoder, hashMessage, type TransactionLike } from "ethers";
 import type { TypedDataPayload, TypedDataSignature } from "../../../../domain/types/index.js";
 import type { SignStrategy } from "../../../../domain/types/index.js";
-import { ChainError, UsageError } from "../../../../domain/errors/index.js";
+import { errorMessage, ChainError, UsageError } from "../../../../domain/errors/index.js";
 
 const strip0x = (hex: string): string => (hex.startsWith("0x") ? hex.slice(2) : hex);
 
@@ -27,14 +27,17 @@ export const evmSignStrategy: SignStrategy = {
     } catch (e) {
       throw new UsageError(
         "invalid_payload",
-        `EVM transaction could not be encoded: ${(e as Error).message}`,
+        errorMessage`EVM transaction could not be encoded: ${(e as Error).message}`,
       );
     }
     try {
       transaction.signature = signDigest(pkHex, transaction.unsignedHash);
       return { raw: transaction.serialized, hash: transaction.hash! };
     } catch (e) {
-      throw new ChainError("signing_rejected", `EVM sign failed: ${(e as Error).message}`);
+      throw new ChainError(
+        "signing_rejected",
+        errorMessage`EVM sign failed: ${(e as Error).message}`,
+      );
     }
   },
 
@@ -42,7 +45,10 @@ export const evmSignStrategy: SignStrategy = {
     try {
       return signDigest(pkHex, hashMessage(message));
     } catch (e) {
-      throw new ChainError("signing_rejected", `EVM message sign failed: ${(e as Error).message}`);
+      throw new ChainError(
+        "signing_rejected",
+        errorMessage`EVM message sign failed: ${(e as Error).message}`,
+      );
     }
   },
 
@@ -62,7 +68,7 @@ export const evmSignStrategy: SignStrategy = {
     } catch (e) {
       throw new ChainError(
         "signing_rejected",
-        `EVM typed-data sign failed: ${(e as Error).message}`,
+        errorMessage`EVM typed-data sign failed: ${(e as Error).message}`,
       );
     }
   },

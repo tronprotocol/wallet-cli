@@ -62,14 +62,26 @@ function renderContractInfo(d: Obj): string {
   ]);
 }
 
+// A read is exactly { key, value }, a write { key, value, input } and an unset { key, removed }; the
+// overview holds the core keys, so a plugin credential named key, input or view stays an overview entry.
+function hasExactly(d: Obj, keys: readonly string[]): boolean {
+  const own = Object.keys(d);
+  return own.length === keys.length && keys.every((k) => own.includes(k));
+}
+
 function renderConfig(d: Obj): string {
-  if ("input" in d) {
+  if (hasExactly(d, ["key", "value", "input"])) {
     return receipt(ok(), "Set config", [
       ["Key", String(d.key)],
       ["Value", configValue(d.value)],
     ]);
   }
-  if ("key" in d) {
+  if (hasExactly(d, ["key", "removed"])) {
+    return d.removed === true
+      ? receipt(ok(), "Unset config", [["Key", String(d.key)]])
+      : kv([[String(d.key), "Not configured"]], "");
+  }
+  if (hasExactly(d, ["key", "value"])) {
     if (d.value === undefined || d.value === null || d.value === "")
       return kv([[String(d.key), "Not configured"]], "");
     return isMap(d.value)

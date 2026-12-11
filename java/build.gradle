@@ -1,10 +1,8 @@
 buildscript {
     repositories {
         mavenLocal()
-        maven {
-            url "https://cdn.lfrs.sl/repository.liferay.com/nexus/content/groups/public"
-        }
         mavenCentral()
+        gradlePluginPortal()
     }
 
     dependencies {
@@ -19,7 +17,7 @@ plugins {
 }
 
 group 'Tron'
-version '4.16.0'
+version '5.0.0'
 
 apply plugin: 'java'
 apply plugin: 'com.google.protobuf'

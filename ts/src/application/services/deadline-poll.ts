@@ -1,9 +1,13 @@
 import { classifyError } from "../../domain/errors/index.js";
-import { ERROR_CODES, type ErrorCodeEntry } from "../../domain/errors/codes.js";
+import { errorCodeEntry } from "../../domain/errors/codes.js";
 import type { ExecutionDeadline } from "../contracts/deadline.js";
-import { endedByDeadline, untilDeadline } from "./command-deadline.js";
+import { endedByDeadline, untilDeadline, type MonotonicClock } from "./command-deadline.js";
 
 const POLL_INTERVAL_MS = 1500;
+// Shortest step after a step cut to the deadline's remaining time when that time did not shrink (a paused
+// deadline), so it cannot cause a run of sub-millisecond wakeups.
+const MIN_STEP_AFTER_CUT_MS = 25;
+const MONOTONIC_CLOCK: MonotonicClock = { now: () => performance.now() };
 
 // Polls until `attempt` yields a value; undefined once the deadline expires. No attempt starts after
 // expiry, and without a limit it polls indefinitely. An error whose retry class lets the same request
@@ -24,28 +28,42 @@ export async function pollUntilDeadline<T>(
 }
 
 function retriesUnchanged(error: unknown): boolean {
-  const retry = (ERROR_CODES as Record<string, ErrorCodeEntry | undefined>)[
-    classifyError(error).code
-  ]?.retry;
+  const retry = errorCodeEntry(classifyError(error).code)?.retry;
   return retry === "same" || retry === "later";
 }
 
-// False when the deadline expired before the interval ended; expiry ends the sleep at once.
+// True only after the whole interval passed within the deadline; false as soon as the deadline expires.
+// The interval is measured on a monotonic clock, not by adding up timer delays.
 export function sleepWithin(deadline: ExecutionDeadline, ms: number): Promise<boolean> {
   if (deadline.expired()) return Promise.resolve(false);
+  const clock = MONOTONIC_CLOCK;
+  const end = clock.now() + ms;
   return new Promise((resolve) => {
     const signal = deadline.signal;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onAbort = () => {
       clearTimeout(timer);
       resolve(false);
     };
-    const timer = setTimeout(
-      () => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(!deadline.expired());
-      },
-      Math.min(ms, deadline.remainingMs()),
-    );
+    const settle = (value: boolean) => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(value);
+    };
+    // `cutAt` is the remaining time the previous step was cut to, if it was cut.
+    const arm = (cutAt?: number) => {
+      const left = end - clock.now();
+      const remaining = deadline.remainingMs();
+      let step = Math.min(left, remaining);
+      if (cutAt !== undefined && remaining >= cutAt) {
+        step = Math.max(step, Math.min(left, MIN_STEP_AFTER_CUT_MS));
+      }
+      timer = setTimeout(() => {
+        if (deadline.expired()) return settle(false);
+        if (end - clock.now() <= 0) return settle(true);
+        arm(remaining < left ? remaining : undefined);
+      }, step);
+    };
     signal.addEventListener("abort", onAbort, { once: true });
+    arm();
   });
 }

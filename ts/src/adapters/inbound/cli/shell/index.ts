@@ -19,7 +19,7 @@ import type {
   SessionRef,
   StreamManager,
 } from "../contracts/index.js";
-import { CommandRegistry } from "../registry/index.js";
+import { CommandRegistry, unknownCommand } from "../registry/index.js";
 import { CapabilityRegistry } from "../../../../application/services/capability/index.js";
 import { barBroadcasts } from "../../../../application/services/broadcast-guard.js";
 import { buildExecutionContext, type RuntimeDeps } from "../context/index.js";
@@ -33,7 +33,7 @@ import {
   isAccountRef,
 } from "../arity/index.js";
 import { UsageError } from "../../../../domain/errors/index.js";
-import { ERROR_CODES, type ErrorCodeEntry } from "../../../../domain/errors/codes.js";
+import { errorCodeEntry } from "../../../../domain/errors/codes.js";
 import { commandId } from "../command-id.js";
 import { GLOBAL_FLAG_SPECS, globalYargsOptions } from "../globals/index.js";
 import { exclusiveRefine } from "../schemas/exclusive.js";
@@ -156,9 +156,7 @@ export function buildCli(opts: ShellOptions): Argv {
     (y) => y,
     (argv) => {
       const positionals = (argv._ as (string | number)[]).map(String).filter(Boolean);
-      if (positionals.length > 0) {
-        throw new UsageError("unknown_command", `unknown command: ${positionals.join(" ")}`);
-      }
+      if (positionals.length > 0) throw unknownCommand(opts.registry, positionals);
     },
   );
   return cli;
@@ -257,9 +255,11 @@ async function executeChainCommand(
 
   const ctx = buildExecutionContext(globals, deps);
   if (spec.wallet !== "none") void ctx.activeAccount;
-  const data = await barredDuringDryRun(spec, input, () => binding.run(ctx, net, input));
+  const data = await barredDuringDryRunOrBuildOnly(spec, input, () => binding.run(ctx, net, input));
   streams.result(
     formatter.success(id, net, data, spec.formatText, activeAccountLabel(spec, ctx, deps)),
+    formatter.format,
+    true,
   );
 }
 
@@ -314,23 +314,25 @@ async function executeCommand(
   const ctx = buildExecutionContext(globals, deps);
   if (cmd.wallet !== "none") void ctx.activeAccount; // Resolve the account before running the command.
 
-  const data = await barredDuringDryRun(cmd, input, () => cmd.run(ctx, net, input));
+  const data = await barredDuringDryRunOrBuildOnly(cmd, input, () => cmd.run(ctx, net, input));
   const resultId = cmd.commandIdFor?.(input) ?? commandId(cmd);
   session.current = { commandId: resultId, net };
   streams.result(
     formatter.success(resultId, net, data, cmd.formatText, activeAccountLabel(cmd, ctx, deps)),
+    formatter.format,
+    true,
   );
 }
 
-// Bar broadcasts during dry-run even if a use case ignores the flag.
-function barredDuringDryRun<T>(
+// Bar broadcasts and plugin signing during dry-run and build-only even if a use case ignores the flag.
+function barredDuringDryRunOrBuildOnly<T>(
   cmd: Pick<CommandExecutionSpec, "path">,
   input: unknown,
   run: () => Promise<T>,
 ): Promise<T> {
-  return (input as { dryRun?: unknown }).dryRun === true
-    ? barBroadcasts(`${cmd.path.join(" ")} --dry-run`, run)
-    : run();
+  const { dryRun, buildOnly } = input as { dryRun?: unknown; buildOnly?: unknown };
+  const flag = dryRun === true ? "--dry-run" : buildOnly === true ? "--build-only" : undefined;
+  return flag === undefined ? run() : barBroadcasts(`${cmd.path.join(" ")} ${flag}`, run);
 }
 
 function requireResolvedNetwork(
@@ -467,6 +469,7 @@ function assertKnownFlags(
     | "positionals"
     | "broadcasts"
     | "rejectsAccount"
+    | "rejectsGlobals"
     | "rejectsWait"
     | "rejectsWaitWith"
   >,
@@ -480,16 +483,9 @@ function assertKnownFlags(
     );
   }
   if (argv.wait !== undefined) assertWaitIntentApplies(cmd, argv);
-  if (cmd.path[0] === "x402" && cmd.path[1]?.startsWith("provider-")) {
-    if (
-      argv.account !== undefined ||
-      (cmd.path[1] !== "provider-list" && argv.network !== undefined)
-    ) {
-      throw new UsageError(
-        "invalid_option",
-        "provider commands do not accept --account; --network is only a provider-list filter",
-      );
-    }
+  const refused = cmd.rejectsGlobals;
+  if (refused?.options.some((option) => argv[option] !== undefined)) {
+    throw new UsageError("invalid_option", refused.message);
   }
   const allowed = new Set<string>(["_", "$0", ...YARGS_TAIL_KEYS]);
   const add = (name: string) => {
@@ -598,8 +594,7 @@ export function parseInputSchema(
   // Refines may select only registered usage-error codes; other codes fall back to invalid_value.
   const declared = (issue as { params?: { errorCode?: unknown } }).params?.errorCode;
   const declaredCode = typeof declared === "string" ? declared : undefined;
-  const table = ERROR_CODES as Record<string, ErrorCodeEntry | undefined>;
-  const entry = declaredCode ? table[declaredCode] : undefined;
+  const entry = declaredCode ? errorCodeEntry(declaredCode) : undefined;
   const code =
     declaredCode && entry && (entry.exit === 2 || entry.exit === "either")
       ? declaredCode

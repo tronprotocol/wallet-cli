@@ -2,6 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 import { SecretResolver } from "./index.js";
 import { Prompter, type PromptBackend, type KeyEvent } from "../prompt/index.js";
 import { StreamManager } from "../../stream/index.js";
+import { exitCodeOf, normalizeCliError } from "../../output/errors.js";
+
+const tty = vi.hoisted(() => ({ stdin: false }));
+vi.mock("node:tty", () => ({ isatty: (fd: number) => fd === 0 && tty.stdin }));
 
 const SIGNAL = new AbortController().signal;
 
@@ -160,5 +164,40 @@ describe("SecretResolver --api-key-stdin", () => {
     const sm = streams("ignored");
     await new SecretResolver(sm, {}).loadStdin(SIGNAL);
     expect(sm.readStdinOnce).not.toHaveBeenCalled();
+  });
+});
+
+describe("SecretResolver --password-stdin on a terminal", () => {
+  it("fails with invalid_option before reading stdin", async () => {
+    tty.stdin = true;
+    try {
+      const sm = streams(PW);
+      const r = new SecretResolver(sm, { password: "-" });
+      const error = await r.loadStdin(SIGNAL).catch((e: unknown) => e);
+      expect(error).toMatchObject({ code: "invalid_option" });
+      expect((error as Error).message).toContain("stdin is a terminal");
+      expect(exitCodeOf(normalizeCliError(error))).toBe(2);
+      expect(sm.readStdinOnce).not.toHaveBeenCalled();
+    } finally {
+      tty.stdin = false;
+    }
+  });
+
+  it("keeps reading the API key from a terminal", async () => {
+    tty.stdin = true;
+    try {
+      const sm = streams("sk-test\n");
+      const r = new SecretResolver(sm, { apiKey: "-" });
+      await r.loadStdin(SIGNAL);
+      expect(r.read("apiKey")).toBe("sk-test");
+    } finally {
+      tty.stdin = false;
+    }
+  });
+
+  it("reads a piped password", async () => {
+    const r = new SecretResolver(streams(PW + "\n"), { password: "-" });
+    await r.loadStdin(SIGNAL);
+    expect(r.masterPassword()).toBe(PW);
   });
 });

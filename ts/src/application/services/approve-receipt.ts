@@ -9,7 +9,7 @@ function normalizeSignature(signature?: string): string {
 export interface ApproveContext {
   method?: string;
   params?: Array<{ value?: unknown }>;
-  // Distinguishes token allowances from NFT token IDs.
+  // Distinguishes token allowances from ERC-721 token ids.
   approvalKind?: ApprovalKind;
   // Metadata failure falls back to base units.
   metadata: () => Promise<{ decimals?: number; symbol?: string }>;
@@ -20,6 +20,8 @@ export interface ApproveContext {
 }
 
 export async function approveRows(ctx: ApproveContext): Promise<Record<string, unknown>> {
+  // An ERC-721 approve names a token id, not an allowance: it has no allowance rows.
+  if (ctx.approvalKind === "erc721") return {};
   if (normalizeSignature(ctx.method) !== "approve(address,uint256)") return {};
   const spenderRaw = ctx.params?.[0]?.value;
   const raw = ctx.params?.[1]?.value;
@@ -31,9 +33,6 @@ export async function approveRows(ctx: ApproveContext): Promise<Record<string, u
     return {};
   }
   const spender = (ctx.displayAddress ?? ((v: string) => v))(spenderRaw);
-  if (ctx.approvalKind === "erc721") {
-    return { identity: { operator: spender, agentId: amount.toString(10) } };
-  }
   if (isUnlimitedAllowance(amount)) return { spender, allowance: "unlimited" };
 
   const meta = await ctx.metadata().catch(() => ({}) as { decimals?: number; symbol?: string });

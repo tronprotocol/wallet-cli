@@ -142,7 +142,7 @@ On EVM the result is the single-signature shape instead — `kind: "sign"`, `mod
 | `mode` | string | `"sign-only"` |
 | `address` | string | Address that produced the signature |
 | `txId` | string | Transaction id |
-| `signed` | object | The signed TRON transaction object — exactly what TRON [`tx broadcast`](broadcast.md) accepts through `--transaction` / `--tx-stdin` |
+| `signed` | object | The signed TRON transaction object — what TRON [`tx broadcast`](broadcast.md) accepts through `--transaction` / `--tx-stdin`. With a configured credential (see [`config`](../config.md)), its members other than `txID`, `raw_data_hex` and `signature` are masked like any other output, so the object can stop encoding; for an artifact you can always replay, sign the hex with `--hex` / `--file`, or build it with `--sign-only` |
 
 No `fee` is reported for `--transaction`: nothing was estimated, because the transaction was not built here.
 

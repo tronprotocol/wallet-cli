@@ -252,4 +252,24 @@ describe("broadcastResult", () => {
       expect(error).toMatchObject({ details: { nodeMessage } });
     }
   });
+
+  it.each([
+    ["an unclassified", "CONTRACT_VALIDATE_ERROR", "TRON broadcast rejected: "],
+    [
+      "a classified",
+      "TRANSACTION_EXPIRATION_ERROR",
+      "transaction expired; rebuild and sign it again: ",
+    ],
+  ])("keeps %s multiline rejection reason on one text line", (_name, code, prefix) => {
+    let error: unknown;
+    try {
+      broadcastResult({ code, message: hex("line one\nline two") }, TX_ID);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toMatchObject({
+      message: `${prefix}line one\nline two`,
+      textMessage: `${prefix}line one\\nline two`,
+    });
+  });
 });

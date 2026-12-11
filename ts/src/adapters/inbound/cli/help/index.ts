@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { ChainFamily, ExitCode } from "../../../../domain/types/index.js";
 import { acceptsWaitFlags, isChainCommand } from "../contracts/index.js";
 import type {
@@ -8,10 +7,12 @@ import type {
   StoredCommand,
   StreamManager,
 } from "../contracts/index.js";
-import { CommandRegistry } from "../registry/index.js";
+import { CommandRegistry, unknownCommand } from "../registry/index.js";
 import { CONFIG_DEFAULTS } from "../../../../application/contracts/config-defaults.js";
 import { MAX_TIMEOUT_MS } from "../../../../domain/config/index.js";
 import { UsageError } from "../../../../domain/errors/index.js";
+import type { ErrorCodeTable } from "../../../../domain/errors/codes.js";
+import { PLUGIN_TRUST_NOTICE } from "../../../../application/use-cases/plugin-service.js";
 import { introspectFields, type FieldInfo } from "../arity/index.js";
 import {
   GLOBAL_FLAGS,
@@ -19,6 +20,8 @@ import {
   type GlobalFlag,
   inputFlagsFor,
   buildCatalog,
+  commandUsage,
+  inputJsonSchema,
   mergedFields,
 } from "./catalog.js";
 
@@ -34,6 +37,7 @@ export class HelpService {
     private readonly streams: StreamManager,
     private readonly version: string,
     private readonly capabilities?: CapabilitySupportSource,
+    private readonly errorCodes?: Pick<ErrorCodeTable, "table">,
   ) {}
 
   handleMeta(tokens: string[]): ExitCode {
@@ -48,11 +52,11 @@ export class HelpService {
     if (tokens.includes("--json-schema")) {
       if (concrete) {
         const input = isChainCommand(concrete) ? mergedFields(concrete, family) : concrete.input;
-        this.streams.result(JSON.stringify(z.toJSONSchema(input)));
+        this.streams.result(JSON.stringify(inputJsonSchema(input)), "json");
         return 0;
       }
       this.#assertResolvable(family, path);
-      this.streams.result(this.#catalog(family));
+      this.streams.result(this.#catalog(family), "json");
       return 0;
     }
 
@@ -77,7 +81,7 @@ export class HelpService {
     if (family && this.registry.resolveChain(path)) {
       throw new UsageError("family_mismatch", `${path.join(" ")} has no ${family} implementation`);
     }
-    throw new UsageError("unknown_command", `unknown command: ${path.join(" ")}`);
+    throw unknownCommand(this.registry, path);
   }
 
   #split(positionals: string[]): { family?: ChainFamily; path: string[] } {
@@ -114,18 +118,14 @@ export class HelpService {
       ["import", "Import a wallet", ""],
       ["list", "List wallets / accounts", ""],
     ] as const;
+    const plugins = this.registry
+      .groups()
+      .map((g) => [g.name, g.summary, groupRowTag(g.families)] as const);
     const management = [
       ["account", "Query on-chain account state", ""],
       ["permission", "View / update account permissions (multi-sig)", "tron"],
       ["token", "Manage the token address book and query tokens", ""],
       ["tx", "Build, send, broadcast, and inspect transactions", ""],
-      ["gasfree", "Gas-free token transfers via the GasFree service", "tron"],
-      [
-        "sunswap",
-        "Swap, manage liquidity, and look up pools, positions and prices on SunSwap",
-        "tron",
-      ],
-      ["sunpump", "Create and trade tokens on the SunPump bonding curve", "tron"],
       ["contract", "Call, deploy, govern, and inspect smart contracts", ""],
       ["proposal", "Create / vote on governance proposals", "tron"],
       ["witness", "Register / operate a super representative", "tron"],
@@ -138,9 +138,6 @@ export class HelpService {
       ["message", "Sign arbitrary messages", ""],
       ["typed-data", "Sign EIP-712 / TIP-712 structured data", ""],
       ["block", "Get a block (latest if omitted)", ""],
-      ["x402", "Pay and inspect x402 service providers", ""],
-      ["bai", "Query and recharge a B.AI account", ""],
-      ["8004", "Read and manage ERC-8004 Agent identities", ""],
     ] as const;
     const commands = [
       ["use", "Set the active account", ""],
@@ -155,16 +152,23 @@ export class HelpService {
       ["encoding", "Convert / validate addresses & encodings", ""],
       ["address", "Generate a random keypair (local, not stored)", ""],
       ["contact", "Manage the recipient address book", ""],
+      ["plugin", "Install and manage plugins", ""],
     ] as const;
-    const sections = [common, management, commands] as const;
-    const nameWidth = Math.max(...sections.flat().map(([name]) => name.length)) + 2;
-    const tagCol = Math.max(...sections.flat().map(([, desc]) => desc.length)) + 2;
-    const commandRow = (name: string, desc: string, tag: string): string => {
-      const body = `  ${name.padEnd(nameWidth)}${dim(desc)}`;
-      return tag
-        ? `${body}${" ".repeat(Math.max(2, tagCol - desc.length))}(${tag.toUpperCase()} only)`
-        : body.trimEnd();
-    };
+    type Row = readonly [name: string, desc: string, tag: string];
+    const core: readonly (readonly Row[])[] = [common, management, commands];
+    // One name column for every section; the core tag column ignores plugin summaries.
+    const nameWidth = Math.max(...[...core, plugins].flat().map(([name]) => name.length)) + 2;
+    const tagColOf = (rows: readonly Row[]): number =>
+      Math.max(...rows.map(([, desc]) => desc.length)) + 2;
+    const coreTagCol = tagColOf(core.flat());
+    const commandRow =
+      (tagCol: number) =>
+      ([name, desc, tag]: Row): string => {
+        const body = `  ${name.padEnd(nameWidth)}${dim(desc)}`;
+        return tag
+          ? `${body}${" ".repeat(Math.max(2, tagCol - desc.length))}(${tag.toUpperCase()} only)`
+          : body.trimEnd();
+      };
     const row =
       (width: number) =>
       (name: string, desc: string): string =>
@@ -199,13 +203,18 @@ export class HelpService {
       "",
       bold("Common Commands:"),
     ];
-    for (const [name, desc, tag] of common) lines.push(commandRow(name, desc, tag));
+    lines.push(...common.map(commandRow(coreTagCol)));
 
     lines.push("", bold("Management Commands:"));
-    for (const [name, desc, tag] of management) lines.push(commandRow(name, desc, tag));
+    lines.push(...management.map(commandRow(coreTagCol)));
+
+    if (plugins.length > 0) {
+      lines.push("", bold("Plugin Commands:"));
+      lines.push(...plugins.map(commandRow(tagColOf(plugins))));
+    }
 
     lines.push("", bold("Commands:"));
-    for (const [name, desc, tag] of commands) lines.push(commandRow(name, desc, tag));
+    lines.push(...commands.map(commandRow(coreTagCol)));
 
     lines.push("", bold("Global Options:"));
     for (const [name, desc] of optionRows) lines.push(optionRow(name, desc));
@@ -240,7 +249,7 @@ export class HelpService {
     const width = Math.max(0, ...rows.map(([verb]) => verb.length)) + 2;
     const tagCol = Math.max(0, ...rows.map(([, summary]) => summary.length)) + 2;
     const lines = [`${bold("Usage:")}  wallet-cli ${group} COMMAND`, ""];
-    const desc = GROUP_DESCRIPTIONS[group];
+    const desc = GROUP_DESCRIPTIONS[group] ?? this.registry.group(group)?.description;
     if (desc) lines.push(desc, "");
     lines.push(bold("Commands:"));
     for (const [verb, summary, tag] of rows) {
@@ -323,14 +332,9 @@ export class HelpService {
   }): string {
     const positionals = (c.positionals ?? []).map((p) => {
       const field = c.fields.find((f) => f.name === p.field);
-      const name = p.placeholder ?? p.field;
-      const required = field ? !field.optional && !field.hasDefault : false;
-      return { name, required, description: field?.description ?? "" };
+      return { name: p.placeholder ?? p.field, description: field?.description ?? "" };
     });
-    const usagePositional = positionals
-      .map((p) => (p.required ? ` <${p.name}>` : ` [<${p.name}>]`))
-      .join("");
-    const lines = ["Usage:", `  wallet-cli ${c.path.join(" ")}${usagePositional} [options]`];
+    const lines = ["Usage:", `  ${commandUsage(c.path, c.positionals, c.fields)}`];
     const description = c.description ?? c.summary;
     if (description) lines.push("", description);
 
@@ -485,7 +489,13 @@ export class HelpService {
   }
 
   #catalog(familyFilter?: ChainFamily): string {
-    return buildCatalog(this.registry, this.version, familyFilter, this.capabilities);
+    return buildCatalog(
+      this.registry,
+      this.version,
+      familyFilter,
+      this.capabilities,
+      this.errorCodes,
+    );
   }
 }
 
@@ -588,11 +598,6 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
   contract: "Call, deploy, govern, and inspect smart contracts.",
   proposal: "Create, approve, delete, and query on-chain governance proposals.",
   witness: "Register and operate a super representative candidacy.",
-  gasfree:
-    "Gas-free token transfers via the GasFree service (open.gasfree.io).\nFees are charged in the transferred token — a per-transfer service fee, plus a one-time\nactivation fee on the first transfer from an inactive GasFree address — so no TRX is needed.\nRequires API credentials (config gasfreeApiKey / gasfreeApiSecret).",
-  sunswap:
-    "Add, remove and collect fees on SunSwap liquidity, and look up pools, positions and prices.",
-  sunpump: "Buy and sell SunPump tokens on their bonding curve, before they launch onto SunSwap.",
   stake: "Stake / delegate resources & query state (TRON Stake 2.0).",
   vote: "Vote for super representatives (SR).\nVoting accrues rewards — query and claim them with 'wallet-cli reward'.",
   reward: "Query and withdraw voting/block rewards.",
@@ -608,9 +613,7 @@ const GROUP_DESCRIPTIONS: Record<string, string> = {
   encoding: "Convert and validate addresses and encodings across formats.",
   address: "Generate a random secp256k1 keypair locally without storing it in the wallet.",
   contact: "Manage the recipient address book.",
-  bai: "Query B.AI account credits, usage records, and recharge orders.",
-  "8004": "Read and manage ERC-8004 Agent identities on supported networks.",
-  x402: "Pay x402 endpoints and inspect the provider catalog.",
+  plugin: `Install, list, update and uninstall plugins.\n${PLUGIN_TRUST_NOTICE}`,
 };
 
 function globalFlagHead(g: GlobalFlag): string {

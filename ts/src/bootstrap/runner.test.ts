@@ -1,6 +1,6 @@
 import { CommandDeadline, requestDispatchCheck } from "../application/services/command-deadline.js";
 import { describe, it, expect, vi } from "vitest";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Readable } from "node:stream";
@@ -135,7 +135,7 @@ describe("bootstrap error boundary", () => {
   }
 
   const BROKEN = [
-    'gasfreeApiSecret: "SUPERSECRET123"',
+    'tronlinkSecretKey: "SUPERSECRET123"',
     'defaultNetwork: "unterminated',
     "  bad: [1,2",
     "",
@@ -164,6 +164,55 @@ describe("bootstrap error boundary", () => {
 
     expect(code).toBe(2);
     expect(stderr).toMatch(/invalid_config/);
+  });
+});
+
+describe("plugin list with a plugin that cannot load", () => {
+  async function run(tokens: string[]) {
+    const root = mkdtempSync(join(tmpdir(), "wcli-plugin-list-"));
+    mkdirSync(join(root, "plugins", "demo"), { recursive: true });
+    writeFileSync(join(root, "plugins", "demo", "active.json"), JSON.stringify({ schema: 1 }));
+    const previous = process.env.WALLET_CLI_HOME;
+    process.env.WALLET_CLI_HOME = root;
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    const outSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      stdout.push(String(chunk));
+      return true;
+    });
+    const errSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      stderr.push(String(chunk));
+      return true;
+    });
+    try {
+      const code = await main(["node", "wallet-cli", ...tokens]);
+      return { code, stdout: stdout.join(""), stderr: stderr.join("") };
+    } finally {
+      outSpy.mockRestore();
+      errSpy.mockRestore();
+      if (previous === undefined) delete process.env.WALLET_CLI_HOME;
+      else process.env.WALLET_CLI_HOME = previous;
+    }
+  }
+
+  it("reports the state in its output and repeats no load warning", async () => {
+    const text = await run(["plugin", "list"]);
+    expect(text.code).toBe(0);
+    expect(text.stdout).toMatch(/demo: /);
+    expect(text.stderr).not.toContain("warning");
+
+    const json = await run(["plugin", "list", "-o", "json"]);
+    const envelope = JSON.parse(json.stdout);
+    expect(json.stderr).not.toContain("warning");
+    expect(envelope.meta.warnings).toEqual([]);
+    expect(envelope.data).toEqual([
+      expect.objectContaining({ name: "demo", state: "broken", reason: expect.any(String) }),
+    ]);
+  });
+
+  it("still warns in --json-schema, whose catalog misses the plugin", async () => {
+    const { stderr } = await run(["--json-schema"]);
+    expect(stderr).toContain("warning: plugin demo is broken");
   });
 });
 
@@ -253,4 +302,83 @@ await runProcess(["node", "wallet-cli", "--version"]);
     expect(code).toBe(0);
     expect(JSON.parse(result!).data).toHaveLength(2 * 1024 * 1024);
   }, 20_000);
+});
+
+describe("an installed plugin whose code outlasts --timeout", () => {
+  // A plugin `late` whose module or register runs synchronously past the command's time limit,
+  // then fails, returns, throws, or declares a command the host refuses.
+  function install(where: "module" | "register" | "throw" | "refusal"): string {
+    const root = mkdtempSync(join(tmpdir(), "wcli-plugin-late-"));
+    const version = join(root, "plugins", "late", "versions", "1.0.0-aaaaaaaaaaaa");
+    mkdirSync(version, { recursive: true });
+    const busy = "const until = Date.now() + 400; while (Date.now() < until) {}";
+    writeFileSync(
+      join(version, "index.mjs"),
+      `const sdk = globalThis[Symbol.for("wallet-cli.plugin-sdk")];
+      ${where === "module" ? `${busy}; throw new Error("late failure");` : ""}
+      export function register(host) {
+        ${where === "module" ? "" : busy}
+        ${where === "throw" ? `throw new Error("late failure");` : ""}
+        host.command({ path: ["late", ${where === "refusal" ? `"Bad verb"` : `"run"`}], network: "none", wallet: "none", auth: "none",
+          fields: sdk.cli.z.object({}), examples: [],
+          run: async () => { globalThis.lateHandlerRan = true; return { ran: true }; } });
+      }`,
+    );
+    writeFileSync(
+      join(root, "plugins", "late", "active.json"),
+      JSON.stringify({
+        schema: 2,
+        name: "late",
+        version: "1.0.0",
+        sdkVersion: "^1.0.0",
+        groups: [{ name: "late", summary: "late", families: [] }],
+        entry: "versions/1.0.0-aaaaaaaaaaaa/index.mjs",
+        source: { type: "registry", spec: "late@1.0.0", registry: "https://registry.npmjs.org" },
+        entrySha256: "",
+        installedAt: "2026-12-07T00:00:00.000Z",
+      }),
+    );
+    return root;
+  }
+
+  async function run(root: string, tokens: string[]) {
+    const previous = process.env.WALLET_CLI_HOME;
+    process.env.WALLET_CLI_HOME = root;
+    const stdout: string[] = [];
+    const outSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      stdout.push(String(chunk));
+      return true;
+    });
+    const errSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      const code = await main(["node", "wallet-cli", "--timeout", "150", ...tokens, "-o", "json"]);
+      return { code, stdout: stdout.join("") };
+    } finally {
+      outSpy.mockRestore();
+      errSpy.mockRestore();
+      if (previous === undefined) delete process.env.WALLET_CLI_HOME;
+      else process.env.WALLET_CLI_HOME = previous;
+    }
+  }
+
+  it.each([
+    ["module", ["late", "run"]],
+    ["module", ["--json-schema"]],
+    ["module", ["plugin", "list"]],
+    ["register", ["late", "run"]],
+    ["register", ["--json-schema"]],
+    ["register", ["plugin", "list"]],
+    ["throw", ["late", "run"]],
+    ["throw", ["--json-schema"]],
+    ["throw", ["plugin", "list"]],
+    ["refusal", ["late", "run"]],
+    ["refusal", ["--json-schema"]],
+    ["refusal", ["plugin", "list"]],
+  ] as const)("fails with timeout when its %s runs late, for %j", async (where, tokens) => {
+    const { code, stdout } = await run(install(where), [...tokens]);
+    expect(code).toBe(1);
+    expect(stdout.trim().split("\n")).toHaveLength(1);
+    expect(JSON.parse(stdout)).toMatchObject({ success: false, error: { code: "timeout" } });
+    expect((globalThis as { lateHandlerRan?: boolean }).lateHandlerRan).toBeUndefined();
+  });
 });

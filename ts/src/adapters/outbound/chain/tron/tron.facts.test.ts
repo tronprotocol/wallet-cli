@@ -158,6 +158,7 @@ describe("TronRpcClient blocks", () => {
     const { client } = node({ "/wallet/getblockbynum": block });
 
     await expect(client.getBlock("84120345")).resolves.toEqual({
+      hash: "00ab",
       number: 84120345,
       timestampMs: 1722925264000,
       transactionCount: 2,

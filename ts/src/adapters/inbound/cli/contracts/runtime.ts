@@ -3,13 +3,20 @@ import type { WarningItem } from "./envelope.js";
 
 export type DiagnosticLevel = "info" | "debug" | "warn";
 
+// How a frame is masked: a JSON frame inside its string values, so it keeps its structure.
+export type FrameFormat = "json" | "text";
+
 export interface StreamManager {
-  result(text: string): void;
+  // `masked`: maskText or maskJson already masked the frame; it is written as is.
+  result(text: string, format?: FrameFormat, masked?: boolean): void;
+  maskText(text: string): string;
+  // Masks inside string values only, except under the `exempt` paths.
+  maskJson(text: string, exempt?: readonly (readonly string[])[]): string;
   diagnostic(level: DiagnosticLevel, msg: WarningItem): void;
   // Always writes to stderr.
   errorLine(msg: string): void;
   // Progress on stderr; null is skipped.
-  event(frame: string | null): void;
+  event(frame: string | null, format?: FrameFormat): void;
   // Reads stdin to its end; the signal stops the read and rejects with its reason.
   readStdinOnce(signal: AbortSignal): Promise<string>;
   // Shares the single-consumption guard with readStdinOnce.

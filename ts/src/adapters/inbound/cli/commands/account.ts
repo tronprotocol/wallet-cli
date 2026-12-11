@@ -139,14 +139,16 @@ export const accountHistorySpec: ChainSpec = {
       .describe("maximum records to return, in records; range: 1-200"),
     only: ciEnum(["native", "token"])
       .optional()
-      .describe("filter history by transfer type; omit to show all transfer types"),
+      .describe(
+        "Choose native for TRX transfers only or token for TRC20 history. Omit for general transaction history.",
+      ),
   }),
   examples: [{ cmd: "wallet-cli account history --limit 10" }],
   formatText: TextFormatters.accountHistory,
 };
 
 export const accountHistoryTronBinding = (svc: TronAccountService): FamilyBinding => ({
-  run: async (ctx, net, input) => svc.historyFor(ctx, net, input),
+  run: async (ctx, net, input) => svc.historyFor(ctx, net, input, (message) => ctx.warn(message)),
 });
 
 export const accountPortfolioSpec: ChainSpec = {

@@ -56,22 +56,32 @@ function producedCodes(): Set<string> {
   return codes;
 }
 
+const CODES: Readonly<Record<string, ErrorCodeEntry>> = ERROR_CODES;
+
 describe("the error-code index", () => {
   it("has an entry for every code the source can throw", () => {
-    const undocumented = [...producedCodes()].filter((code) => !(code in ERROR_CODES)).sort();
+    const undocumented = [...producedCodes()].filter((code) => !(code in CODES)).sort();
     expect(undocumented).toEqual([]);
   });
 
   it("has no entry for a code nothing throws", () => {
     const produced = producedCodes();
-    const stale = Object.keys(ERROR_CODES)
+    const stale = Object.keys(CODES)
       .filter((code) => !produced.has(code))
       .sort();
     expect(stale).toEqual([]);
   });
 
+  it("keeps the codes the core throws in the core table", () => {
+    const outside = thrownSites()
+      .filter(({ code }) => !(code in ERROR_CODES))
+      .map(({ code, where }) => `${code} in ${where}`)
+      .sort();
+    expect(outside).toEqual([]);
+  });
+
   it("gives every code an exit class, a retry answer, and a one-line meaning", () => {
-    for (const [code, entry] of Object.entries(ERROR_CODES)) {
+    for (const [code, entry] of Object.entries(CODES)) {
       expect([1, 2, "either"], code).toContain(entry.exit);
       expect(["same", "changed", "later", "never"], code).toContain(entry.retry);
       expect(entry.meaning, code).toMatch(/^[a-z(]/);
@@ -80,7 +90,7 @@ describe("the error-code index", () => {
   });
 
   it("never claims a usage error is retryable", () => {
-    const contradictory = Object.entries(ERROR_CODES)
+    const contradictory = Object.entries(CODES)
       .filter(([, e]) => e.exit === 2 && e.retry !== "never")
       .map(([code]) => code)
       .sort();
@@ -90,7 +100,7 @@ describe("the error-code index", () => {
   it("throws every code at the exit class its entry declares", () => {
     const wrong = thrownSites()
       .filter(({ code, exit }) => {
-        const entry = (ERROR_CODES as Record<string, ErrorCodeEntry | undefined>)[code];
+        const entry = (CODES as Record<string, ErrorCodeEntry | undefined>)[code];
         return entry !== undefined && entry.exit !== "either" && entry.exit !== exit;
       })
       .map(({ code, exit, where }) => `${code} thrown at exit ${exit} in ${where}`)
@@ -101,9 +111,7 @@ describe("the error-code index", () => {
   it("declares every node-rejection code at exit 1, since they are always thrown via ChainError", () => {
     const rejectionCodes = new Set([...EVM_REJECTION_CODES, ...TRON_REJECTION_CODES]);
     const wrong = [...rejectionCodes]
-      .filter(
-        (code) => (ERROR_CODES as Record<string, ErrorCodeEntry | undefined>)[code]?.exit !== 1,
-      )
+      .filter((code) => (CODES as Record<string, ErrorCodeEntry | undefined>)[code]?.exit !== 1)
       .sort();
     expect(wrong).toEqual([]);
   });

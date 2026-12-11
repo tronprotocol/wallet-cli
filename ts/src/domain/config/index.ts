@@ -27,16 +27,28 @@ export function isOutputMode(value: unknown): value is OutputMode {
   return OUTPUT_MODES.includes(value as OutputMode);
 }
 
-// Service credentials, read only from stdin and stored with mode 0600; networks.<id>.apiKey is the sixth.
-export const CREDENTIAL_CONFIG_KEYS = [
-  "tronlinkSecretId",
-  "tronlinkSecretKey",
-  "gasfreeApiKey",
-  "gasfreeApiSecret",
-  "baiApiKey",
-] as const;
+// The core's service credentials, read only from stdin and stored with mode 0600; networks.<id>.apiKey
+// is the third. Plugins declare their own credential keys, which the core handles the same way.
+export const CREDENTIAL_CONFIG_KEYS = ["tronlinkSecretId", "tronlinkSecretKey"] as const;
 export type CredentialConfigKey = (typeof CREDENTIAL_CONFIG_KEYS)[number];
 export const NETWORK_CREDENTIAL_FIELD = "apiKey";
+
+// Every top-level key the core reads from config.yaml; a plugin may not declare one as a credential.
+export const CORE_CONFIG_KEYS: ReadonlySet<string> = new Set([
+  "defaultNetwork",
+  "defaultOutput",
+  "timeoutMs",
+  "pluginRegistry",
+  "networks",
+  "aliases",
+  "price",
+  "tronlinkSecretId",
+  "tronlinkSecretKey",
+  "tronlinkChannel",
+]);
+
+// A plugin credential key: one word of letters and digits that starts with a lower-case letter.
+export const PLUGIN_CREDENTIAL_KEY = /^[a-z][A-Za-z0-9]{0,63}$/;
 
 export function isCredentialConfigKey(key: string): key is CredentialConfigKey {
   return (CREDENTIAL_CONFIG_KEYS as readonly string[]).includes(key);
@@ -52,12 +64,27 @@ export const CREDENTIAL_VALUE_RULE: ValueRule<string> = {
   description: "1 to 256 characters without control characters",
 };
 
+// A top-level config.yaml entry that a plugin credential write can have made. It is protected and
+// masked whether or not a plugin that declares the key is installed or readable now.
+export function isStoredPluginCredential(key: string, value: unknown): value is string {
+  return (
+    PLUGIN_CREDENTIAL_KEY.test(key) &&
+    !CORE_CONFIG_KEYS.has(key) &&
+    CREDENTIAL_VALUE_RULE.accepts(value)
+  );
+}
+
 // HTTP token syntax excludes separators and control characters that permit header injection.
 export const HEADER_NAME_RULE: ValueRule<string> = {
   accepts: (value): value is string =>
     typeof value === "string" && /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/.test(value.trim()),
   description: "an HTTP header name: 1 to 64 characters, no spaces, colons or control characters",
 };
+
+// Without a trailing slash, so `<registry>/<package>` is one join.
+export function normalizeRegistryUrl(value: string): string {
+  return new URL(value.trim()).toString().replace(/\/+$/, "");
+}
 
 export const HTTP_URL_RULE: ValueRule<string> = {
   accepts: (value): value is string => {
@@ -70,6 +97,25 @@ export const HTTP_URL_RULE: ValueRule<string> = {
     }
   },
   description: "an absolute http(s) URL",
+};
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+
+// Plugin code runs in the wallet process and its integrity comes from the same response as the
+// package, so only TLS or a loopback host keeps a network attacker from swapping both.
+export const REGISTRY_URL_RULE: ValueRule<string> = {
+  accepts: (value): value is string => {
+    if (typeof value !== "string") return false;
+    try {
+      const url = new URL(value.trim());
+      return (
+        url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))
+      );
+    } catch {
+      return false;
+    }
+  },
+  description: "an absolute https URL, or http for 127.0.0.1, [::1] or localhost",
 };
 
 /**

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TIMEOUT_MS, TIMEOUT_MS_RULE, timeoutMsFromText, withNetworkField } from "./index.js";
+import {
+  MAX_TIMEOUT_MS,
+  REGISTRY_URL_RULE,
+  TIMEOUT_MS_RULE,
+  timeoutMsFromText,
+  withNetworkField,
+} from "./index.js";
 
 const NILE = "tron:3448148188";
 const sameAsNile = (key: string) => key === NILE || key === "nile";
@@ -50,5 +56,32 @@ describe("timeoutMsFromText", () => {
     for (const text of ["", " 5", "1e3", "0x10", "-1", "1.0"]) {
       expect(timeoutMsFromText(text)).toBeNaN();
     }
+  });
+});
+
+describe("REGISTRY_URL_RULE", () => {
+  it.each([
+    "https://registry.npmjs.org",
+    "https://registry.example.com:8443/npm/",
+    "http://127.0.0.1:4873",
+    "http://[::1]:4873/",
+    "http://localhost:4873",
+    "http://LOCALHOST",
+  ])("accepts %s", (value) => {
+    expect(REGISTRY_URL_RULE.accepts(value)).toBe(true);
+  });
+
+  it.each([
+    "http://registry.example.com",
+    "http://10.0.0.5:4873",
+    "http://127.0.0.2",
+    "http://localhost.example.com",
+    "http://127.0.0.1@evil.example",
+    "ftp://127.0.0.1",
+    "registry.npmjs.org",
+    "",
+    5,
+  ])("rejects %s", (value) => {
+    expect(REGISTRY_URL_RULE.accepts(value)).toBe(false);
   });
 });

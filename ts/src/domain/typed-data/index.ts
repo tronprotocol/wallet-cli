@@ -82,19 +82,6 @@ function typeClosure(
   return Object.fromEntries(Object.entries(types).filter(([name]) => seen.has(name)));
 }
 
-function rootTypes(types: Record<string, TypedDataField[]>): string[] {
-  return Object.keys(types).filter((name) => !isReferencedType(types, name));
-}
-
-// Returns the declared or unique root; callers requiring a signing guard must reject undefined.
-export function resolvePrimaryType(
-  payload: Pick<TypedDataPayload, "types" | "primaryType">,
-): string | undefined {
-  if (payload.primaryType !== undefined) return payload.primaryType;
-  const roots = rootTypes(payload.types);
-  return roots.length === 1 ? roots[0] : undefined;
-}
-
 // Drops EIP712Domain for encoder compatibility; accepts value as an alias for message.
 export function normalizeTypedData(raw: unknown): TypedDataPayload {
   if (!isObject(raw)) throw new UsageError("invalid_payload", "typed data must be a JSON object");
@@ -112,7 +99,7 @@ export function normalizeTypedData(raw: unknown): TypedDataPayload {
       "typed data `message` must be an object of JSON values",
     );
 
-  const structs: Record<string, TypedDataField[]> = {};
+  const entries: [string, TypedDataField[]][] = [];
   for (const [name, fields] of Object.entries(types)) {
     if (name === "EIP712Domain") continue;
     if (!Array.isArray(fields)) {
@@ -129,8 +116,10 @@ export function normalizeTypedData(raw: unknown): TypedDataPayload {
         );
       }
     }
-    structs[name] = fields as TypedDataField[];
+    entries.push([name, fields as TypedDataField[]]);
   }
+  // fromEntries defines own properties, so a struct named `__proto__` is kept as a type.
+  const structs: Record<string, TypedDataField[]> = Object.fromEntries(entries);
   if (Object.keys(structs).length === 0) {
     throw new UsageError(
       "invalid_payload",

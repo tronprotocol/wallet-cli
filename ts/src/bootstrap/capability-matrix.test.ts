@@ -2,46 +2,14 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { z } from "zod";
 import { composeCliRuntime } from "./composition.js";
+import { CapabilityRegistry } from "../application/services/capability/index.js";
+import { CommandRegistry } from "../adapters/inbound/cli/registry/index.js";
+import { buildCatalog } from "../adapters/inbound/cli/help/catalog.js";
 import type { NetworkDescriptor } from "../domain/types/index.js";
-import { SdkAgentRegistry } from "../adapters/outbound/erc8004/sdk-registry.js";
-import { X402FacilitatorClient } from "../adapters/outbound/x402/facilitator-client.js";
-import { paywallTerms } from "../application/use-cases/x402-paywall.js";
-import { sunpumpApiBaseUrl } from "../adapters/outbound/sunpump/api-transport.js";
-import { SunPumpLaunchpadContracts } from "../adapters/outbound/sunpump/launchpad-contracts.js";
-import { requireBaiChain } from "../application/use-cases/bai-wallet-binding.js";
 
-// Every builtin network × capability: the shell gate follows the predicate, and an adapter gate never refuses
-// a network the predicate supports.
-
-const PAY_TO = { tron: "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb", evm: `0x${"0".repeat(39)}1` };
-const ASSET = { tron: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t", evm: `0x${"0".repeat(39)}2` };
-
-type Probe = (network: NetworkDescriptor, explicitInputs: boolean) => void;
-
-// Execution checks past the shell that can refuse a network without any I/O.
-const ADAPTER_GATES: Record<string, Probe> = {
-  "erc8004.identity.read": (n) => new SdkAgentRegistry({} as never, {} as never).registry(n),
-  "erc8004.identity.write": (n) => new SdkAgentRegistry({} as never, {} as never).registry(n),
-  "bai.recharge": (n) => requireBaiChain(n),
-  "sunpump.market": (n) => sunpumpApiBaseUrl(n),
-  "sunpump.launch": (n) => sunpumpApiBaseUrl(n),
-  "sunpump.curve": (n) => new SunPumpLaunchpadContracts({} as never).launchpadAddress(n),
-  "x402.serve": (n, explicit) => {
-    paywallTerms(
-      n,
-      {
-        payTo: PAY_TO[n.family],
-        scheme: "exact",
-        host: "127.0.0.1",
-        port: 4020,
-        facilitatorUrl: "https://facilitator.example",
-        ...(explicit ? { asset: ASSET[n.family], decimals: 6 } : {}),
-      },
-      new X402FacilitatorClient(),
-    );
-  },
-};
+// Every builtin network × capability: the shell gate follows the predicate.
 
 let previousHome: string | undefined;
 
@@ -89,14 +57,9 @@ function outcome(run: () => void): string {
 }
 
 describe("capability predicate and execution gates agree on every builtin network", () => {
-  it("covers every builtin network and the conditional capabilities", () => {
+  it("covers every builtin network", () => {
     const { rows } = matrix();
     expect(new Set(rows.map((r) => r.network.id)).size).toBe(9);
-    for (const key of Object.keys(ADAPTER_GATES))
-      expect(
-        rows.some((r) => r.key === key),
-        key,
-      ).toBe(true);
   });
 
   it("supported and unsupported", () => {
@@ -104,44 +67,55 @@ describe("capability predicate and execution gates agree on every builtin networ
     for (const { network, key } of rows) {
       const supported = caps.supports(network.id, key);
       const gate = outcome(() => caps.check({ capability: key, path: ["x"] }, network));
-      const adapter = ADAPTER_GATES[key] ? outcome(() => ADAPTER_GATES[key]!(network, true)) : gate;
       const label = `${key} on ${network.id}`;
       if (supported) {
         expect(gate, label).toBe("pass");
-        expect(adapter, label).toBe("pass");
       } else {
         expect(gate, label).toBe("unsupported_network_capability");
       }
     }
   });
+});
 
-  it("needs-inputs: passes the gate, and the adapter needs the explicit inputs", () => {
-    const { caps, rows } = matrix();
-    const conditional = rows.filter((r) => caps.support(r.network.id, r.key) === "needs-inputs");
-    expect(conditional.length).toBeGreaterThan(0);
-    for (const { network, key } of conditional) {
-      const label = `${key} on ${network.id}`;
-      expect(
-        outcome(() => caps.check({ capability: key, path: ["x"] }, network)),
-        label,
-      ).toBe("pass");
-      expect(
-        outcome(() => ADAPTER_GATES[key]!(network, false)),
-        label,
-      ).not.toBe("pass");
-      expect(
-        outcome(() => ADAPTER_GATES[key]!(network, true)),
-        label,
-      ).toBe("pass");
-    }
-    for (const { network, key } of rows.filter(
-      (r) => caps.support(r.network.id, r.key) === "supported",
-    )) {
-      if (ADAPTER_GATES[key])
-        expect(
-          outcome(() => ADAPTER_GATES[key]!(network, false)),
-          `${key} on ${network.id}`,
-        ).toBe("pass");
-    }
+describe("a capability that needs inputs on a network", () => {
+  const NILE = "tron:3448148188";
+  const nile = { id: NILE, family: "tron", capabilities: [] } as unknown as NetworkDescriptor;
+
+  function fixture() {
+    const caps = new CapabilityRegistry();
+    caps.addPredicates({ "demo.inputs": () => "needs-inputs" });
+    caps.register(nile, ["demo.inputs"]);
+    return caps;
+  }
+
+  it("is supported and passes the execution gate", () => {
+    const caps = fixture();
+    expect(caps.supports(NILE, "demo.inputs")).toBe(true);
+    expect(() =>
+      caps.check({ capability: "demo.inputs", path: ["demo", "read"] }, nile),
+    ).not.toThrow();
+  });
+
+  it("is listed as needs-inputs in the catalog", () => {
+    const registry = new CommandRegistry();
+    registry.addChain(
+      {
+        path: ["demo", "read"],
+        network: "optional",
+        wallet: "none",
+        auth: "none",
+        capability: "demo.inputs",
+        examples: [],
+        baseFields: z.object({}),
+      },
+      "tron",
+      { run: async () => ({}) },
+    );
+    const catalog = JSON.parse(buildCatalog(registry, "0.0.0", undefined, fixture())) as {
+      commands: { id: string; support?: Record<string, string> }[];
+    };
+    expect(catalog.commands.find((c) => c.id === "demo.read")?.support).toEqual({
+      [NILE]: "needs-inputs",
+    });
   });
 });

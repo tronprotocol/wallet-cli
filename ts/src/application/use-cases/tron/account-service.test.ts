@@ -83,12 +83,14 @@ describe("TronAccountService.portfolio per-token best-effort (issue #9)", () => 
     source: "user",
   };
 
-  function serviceWithFailingToken() {
+  function serviceWithFailingToken(
+    error: Error = new Error("TRON trc20 balanceOf failed: HTTP 500"),
+  ) {
     const gateway = {
       getNativeBalance: async () => "1000000",
       getTrc10Balance: async () => "0",
       getTrc20Balance: async () => {
-        throw new Error("TRON trc20 balanceOf failed: HTTP 500");
+        throw error;
       },
     };
     const gateways = {
@@ -122,6 +124,20 @@ describe("TronAccountService.portfolio per-token best-effort (issue #9)", () => 
     expect(token.reason).toBe("rpc_error");
     expect(JSON.stringify(token)).not.toContain("HTTP 500");
     expect(result.totalValueUsd).toBe(0.1);
+  });
+
+  it("reports the code of a classified token read error as the row's reason", async () => {
+    const limited = new ChainError(
+      "provider_rate_limited",
+      "TRON trc20 balanceOf rate limit exceeded",
+      {
+        httpStatus: 429,
+      },
+    );
+    const result = await serviceWithFailingToken(limited).portfolio(scope, net);
+    const token = result.holdings.find((h) => h.symbol === "USDT")!;
+    expect(token).toMatchObject({ balanceUnavailable: true, reason: "provider_rate_limited" });
+    expect(JSON.stringify(token)).not.toContain("rate limit exceeded");
   });
 
   it("a failing price source degrades to a stable reason without leaking the raw error (I-06)", async () => {
@@ -592,5 +608,23 @@ describe("TronAccountService account lifecycle writes", () => {
 
       expect(gateway.buildAccountUpdate).toHaveBeenCalledWith(OWNER, "Acme Treasury");
     });
+  });
+});
+
+describe("TronAccountService.historyFor", () => {
+  it("warns once when the native scan hits its page cap and omits the scan count from the result", async () => {
+    const result = { address: "TXaddress", only: "native", count: 0, records: [] } as const;
+    const service = new TronAccountService(
+      {} as never,
+      { get: async () => ({ ...result, records: [], scanLimitReachedAt: 600 }) },
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const warn = vi.fn();
+    await expect(
+      service.historyFor(scope, net, { only: "native", limit: 3 }, warn),
+    ).resolves.toEqual(result);
+    expect(warn.mock.calls).toEqual([["Only the most recent 600 transactions were scanned."]]);
   });
 });

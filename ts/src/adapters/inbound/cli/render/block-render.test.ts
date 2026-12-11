@@ -10,6 +10,7 @@ const ctxFor = (family: "tron" | "evm") => ({
 const TRON_RESULT = {
   block: { blockID: "0000000000abcdef", block_header: { raw_data: { number: 1 } } },
   number: 1234567,
+  hash: "0000000000fedcba",
   timestampMs: 1722925264000,
   transactionCount: 2,
 };
@@ -74,13 +75,15 @@ describe("block renderer", () => {
     expect(out).not.toContain("Base fee");
   });
 
-  it("leaves the TRON block rows unchanged", () => {
+  it("shows the normalized TRON hash after the number", () => {
     const out = TextFormatters.block!(TRON_RESULT, ctxFor("tron"))!;
 
     expect(out).not.toContain("Base fee");
     expect(out).not.toContain("Gas used");
+    expect(out).toMatch(/Hash\s+0000000000fedcba/);
     expect(out.split("\n").map((line) => line.split("  ")[0])).toEqual([
       "Number",
+      "Hash",
       "Time",
       "Transactions",
     ]);

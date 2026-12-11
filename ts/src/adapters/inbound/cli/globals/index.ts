@@ -81,7 +81,7 @@ export const GLOBAL_FLAG_SPECS: readonly GlobalFlagSpec[] = [
     description: "show extra diagnostic output",
     defaultValue: false,
   },
-  // Wording must also cover provider-submitted transactions, such as GasFree.
+  // Wording must also cover provider-submitted transactions, such as a plugin service.
   {
     name: "wait",
     kind: "boolean",
@@ -117,7 +117,7 @@ export const GLOBAL_FLAG_SPECS: readonly GlobalFlagSpec[] = [
     secretKey: "apiKey",
     commandScoped: true,
     description:
-      "read a credential value from stdin (fd 0); accepted only by config <credential key>, e.g. config baiApiKey --api-key-stdin",
+      "read a credential value from stdin (fd 0); accepted only by config <credential key>, e.g. config tronlinkSecretId --api-key-stdin",
   },
 ];
 

@@ -4,7 +4,7 @@ import {
   DeadlineExpiredError,
   type DispatchCheck,
 } from "../../../application/contracts/deadline.js";
-import { TransportError } from "../../../domain/errors/index.js";
+import { errorMessage, TransportError } from "../../../domain/errors/index.js";
 
 // The dispatch check of one port call, visible to the transports and queues it reaches.
 export interface DispatchContext {
@@ -31,7 +31,7 @@ export function dispatchNow(context: DispatchContext | undefined): void {
 
 // The error for a call stopped by its signal: nothing was sent, or the reply is unknown.
 export function stoppedBySignal(context: DispatchContext | undefined, label: string): Error {
-  if (context?.dispatched) return new TransportError("timeout", `${label} timed out`);
+  if (context?.dispatched) return new TransportError("timeout", errorMessage`${label} timed out`);
   const reason: unknown = context?.check.signal.reason;
   return reason instanceof Error ? reason : new DeadlineExpiredError();
 }

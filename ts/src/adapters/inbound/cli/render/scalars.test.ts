@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { formatAmount, formatSun, formatUsd, formatUsdPrice, formatWei } from "./scalars.js";
+import {
+  formatAmount,
+  formatSun,
+  formatUsd,
+  formatUsdPrice,
+  formatWei,
+  sanitizeText,
+} from "./scalars.js";
 
 describe("formatAmount", () => {
   it.each([
@@ -86,5 +93,21 @@ describe("USD formatting", () => {
   it("falls back for a value that is not a plain decimal", () => {
     expect(formatUsdPrice("n/a")).toBe("n/a");
     expect(formatUsdPrice("0.0000001")).toBe("0.0000001000");
+  });
+});
+
+describe("sanitizeText", () => {
+  it.each(
+    [
+      0xad, 0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x180e, 0x3164, 0xfe00, 0xfe0f, 0xe0000, 0xe0001,
+      0xe0055, 0xe007f,
+    ].map((point) => point.toString(16).toUpperCase().padStart(4, "0")),
+  )("marks invisible U+%s so a token cannot pose as USDT", (code) => {
+    const char = String.fromCodePoint(parseInt(code, 16));
+    expect(sanitizeText(`USD${char}T`)).toBe(`USD<U+${code}>T`);
+  });
+
+  it("leaves visible text alone", () => {
+    expect(sanitizeText("USDT Tether 泰达币 é")).toBe("USDT Tether 泰达币 é");
   });
 });

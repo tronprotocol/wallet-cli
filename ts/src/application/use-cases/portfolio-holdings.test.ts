@@ -31,7 +31,7 @@ describe("holding", () => {
 
 describe("unavailableHolding", () => {
   it("keeps the row's identity and nulls only the numbers", () => {
-    expect(unavailableHolding("erc20", "USDT", 6, { id: "0xdAC1" })).toMatchObject({
+    expect(unavailableHolding("erc20", "USDT", 6, "rpc_error", { id: "0xdAC1" })).toMatchObject({
       kind: "erc20",
       symbol: "USDT",
       decimals: 6,
@@ -46,7 +46,7 @@ describe("unavailableHolding", () => {
 
   it("shares its field names with a readable holding", () => {
     const ok = Object.keys(holding("erc20", "USDT", 6, "1", 1));
-    const bad = Object.keys(unavailableHolding("erc20", "USDT", 6));
+    const bad = Object.keys(unavailableHolding("erc20", "USDT", 6, "rpc_error"));
 
     expect(ok.every((key) => bad.includes(key))).toBe(true);
   });

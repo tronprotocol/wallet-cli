@@ -113,13 +113,55 @@ describe("proposal text rendering", () => {
   });
 });
 
-describe("governance build-only / sign-only emit the transaction artifact", () => {
+describe("governance build-only / sign-only receipts end with the transaction hex", () => {
   const HEX = "0a83010a02c1112208bd2a9a677fccd7dc";
 
   it.each([
-    ["build-only", { kind: "witness-update", mode: "build-only", hex: HEX }],
-    ["sign-only", { kind: "witness-update", mode: "sign-only", hex: HEX, txId: "abc", signed: {} }],
-  ])("`%s` prints the hex and nothing else, exactly like `tx send`", (_label, data) => {
-    expect(GovernanceFormatters.governanceReceipt(data, ctx)).toBe(HEX);
+    ["build-only", { kind: "witness-update", mode: "build-only", hex: HEX }, "✅ Built unsigned"],
+    [
+      "sign-only",
+      { kind: "witness-update", mode: "sign-only", hex: HEX, txId: "abc", signed: {} },
+      "✅ Signed",
+    ],
+  ])("`%s` prints a titled receipt", (mode, data, title) => {
+    const lines = GovernanceFormatters.governanceReceipt(data, ctx).split("\n");
+    expect(lines[0]).toMatch(new RegExp(`^${title} `));
+    expect(lines.some((line) => /^ {2}TxID +abc$/.test(line))).toBe(mode === "sign-only");
+    expect(lines).toContainEqual(expect.stringMatching(/^ {2}Fee +bandwidth only$/));
+    expect(lines.at(-1)).toMatch(new RegExp(`^ {2}Hex +${HEX}$`));
+  });
+});
+
+describe("proposal create build-only / sign-only show the parameter changes before the hex", () => {
+  const HEX = "0a83010a02c1112208bd2a9a677fccd7dc";
+  const changes = [
+    {
+      id: 2,
+      name: "getCreateAccountFee",
+      currentValue: 100_000,
+      proposedValue: 200_000,
+      unit: "sun",
+    },
+    { id: 3, name: "getTransactionFee", currentValue: 10, proposedValue: 15, unit: "sun/byte" },
+  ];
+
+  it.each([
+    ["build-only", "✅ Built unsigned proposal create"],
+    ["sign-only", "✅ Signed proposal create"],
+  ])("%s", (mode, title) => {
+    const out = GovernanceFormatters.governanceReceipt(
+      { kind: "proposal-create", mode, hex: HEX, txId: "abc", signed: {}, changes },
+      ctx,
+    );
+    const lines = out.split("\n").filter((line) => line.trim() !== "");
+    expect(lines[0]).toBe(title);
+    expect(out).toContain(
+      [
+        "  Parameter changes (2)",
+        "    getCreateAccountFee   100000 → 200000   sun",
+        "    getTransactionFee         10 →     15   sun/byte",
+      ].join("\n"),
+    );
+    expect(lines.at(-1)).toMatch(new RegExp(`^ {2}Hex +${HEX}$`));
   });
 });

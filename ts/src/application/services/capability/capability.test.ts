@@ -17,7 +17,7 @@ const network = (id: string): NetworkDescriptor =>
 
 // A capability without a predicate is supported wherever it is registered.
 const market = ["demo.market"];
-const poolList = { capability: "demo.market", path: ["sunswap", "pool-list"] };
+const poolList = { capability: "demo.market", path: ["demo", "pool-list"] };
 
 describe("CapabilityRegistry.check", () => {
   it("passes when the network supports the capability", () => {
@@ -37,7 +37,7 @@ describe("CapabilityRegistry.check", () => {
     caps.register(network(MAINNET), market);
     caps.register(network(NILE), []);
     expect(() => caps.check(poolList, network(NILE))).toThrow(
-      "sunswap pool-list is available on tron only",
+      "demo pool-list is available on tron only",
     );
   });
 
@@ -47,7 +47,7 @@ describe("CapabilityRegistry.check", () => {
     caps.register(network(NILE), market);
     caps.register(network("tron:2494104990"), []);
     expect(() => caps.check(poolList, network("tron:2494104990"))).toThrow(
-      "sunswap pool-list is available on tron and nile only",
+      "demo pool-list is available on tron and nile only",
     );
   });
 
@@ -58,7 +58,7 @@ describe("CapabilityRegistry.check", () => {
     caps.register(network("tron:2494104990"), market);
     caps.register(network("eip155:1"), []);
     expect(() => caps.check(poolList, network("eip155:1"))).toThrow(
-      "sunswap pool-list is available on tron, nile and shasta only",
+      "demo pool-list is available on tron, nile and shasta only",
     );
   });
 
@@ -66,7 +66,7 @@ describe("CapabilityRegistry.check", () => {
     const caps = new CapabilityRegistry({});
     caps.register(network(MAINNET), market);
     expect(() => caps.check(poolList, network(NILE))).toThrow(
-      `sunswap pool-list is available on ${MAINNET} only`,
+      `demo pool-list is available on ${MAINNET} only`,
     );
   });
 
@@ -90,11 +90,11 @@ describe("CapabilityRegistry.check", () => {
 describe("CapabilityRegistry.register", () => {
   it("records the predicate result once per key", () => {
     const caps = new CapabilityRegistry(ALIASES);
-    caps.register(network(MAINNET), ["demo.market", "gasfree.info"]);
+    caps.register(network(MAINNET), ["demo.market", "tx.multisig.tronlink"]);
     caps.register(network(MAINNET), ["demo.market"]);
     expect(caps.support(MAINNET, "demo.market")).toBe("supported");
-    // The bare descriptor has no GasFree service configured.
-    expect(caps.support(MAINNET, "gasfree.info")).toBe("unsupported");
+    // The bare descriptor has no TronLink service configured.
+    expect(caps.support(MAINNET, "tx.multisig.tronlink")).toBe("unsupported");
     expect(caps.support(NILE, "demo.market")).toBe("unsupported");
   });
 
@@ -106,5 +106,48 @@ describe("CapabilityRegistry.register", () => {
       { network: MAINNET, family: "tron", support: "supported" },
       { network: NILE, family: "tron", support: "unsupported" },
     ]);
+  });
+});
+
+describe("CapabilityRegistry.addPredicates", () => {
+  it("records a registered predicate's result and keeps the first predicate of a key", () => {
+    const caps = new CapabilityRegistry(ALIASES);
+    caps.addPredicates({ "demo.read": () => "unsupported" });
+    caps.addPredicates({
+      "demo.read": () => "supported",
+      "tx.multisig.tronlink": () => "supported",
+    });
+    caps.register(network(MAINNET), ["demo.read", "tx.multisig.tronlink"]);
+    expect(caps.support(MAINNET, "demo.read")).toBe("unsupported");
+    expect(caps.support(MAINNET, "tx.multisig.tronlink")).toBe("unsupported");
+    expect(caps.hasPredicate("demo.read")).toBe(true);
+    expect(caps.hasPredicate("other.read")).toBe(false);
+  });
+
+  it("decides a key registered before its predicate existed by the predicate, in gate and discovery", () => {
+    const caps = new CapabilityRegistry(ALIASES);
+    const nile = { ...network(NILE), capabilities: ["demo.trade"] } as NetworkDescriptor;
+    // The first pass: the network configuration lists the key, and no plugin predicate is loaded.
+    caps.register(nile, nile.capabilities);
+    expect(caps.support(NILE, "demo.trade")).toBe("supported");
+    caps.addPredicates({ "demo.trade": () => "unsupported" });
+    caps.register(nile, nile.capabilities);
+    expect(caps.support(NILE, "demo.trade")).toBe("unsupported");
+    expect(caps.supportByNetwork("demo.trade")).toEqual([
+      { network: NILE, family: "tron", support: "unsupported" },
+    ]);
+    expect(() => caps.check({ capability: "demo.trade", path: ["demo", "trade"] }, nile)).toThrow(
+      expect.objectContaining({ code: "unsupported_network_capability" }),
+    );
+  });
+
+  it("keeps the first result of a key whose predicate was known when it was recorded", () => {
+    const caps = new CapabilityRegistry(ALIASES);
+    let answer: "supported" | "unsupported" = "supported";
+    caps.addPredicates({ "demo.trade": () => answer });
+    caps.register(network(NILE), ["demo.trade"]);
+    answer = "unsupported";
+    caps.register(network(NILE), ["demo.trade"]);
+    expect(caps.support(NILE, "demo.trade")).toBe("supported");
   });
 });

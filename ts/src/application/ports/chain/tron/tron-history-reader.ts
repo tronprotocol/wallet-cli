@@ -30,6 +30,7 @@ export interface TronHistoryResult {
   only: "all" | "native" | "token";
   count: number;
   records: TronHistoryRecord[];
+  scanLimitReachedAt?: number;
 }
 
 export interface TronHistoryReader {

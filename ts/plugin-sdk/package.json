@@ -1,0 +1,73 @@
+{
+  "name": "@tron-walletcli/plugin-sdk",
+  "version": "1.0.0",
+  "description": "Types and host bindings for building wallet-cli plugins",
+  "type": "module",
+  "license": "LGPL-3.0-or-later",
+  "keywords": [
+    "wallet-cli",
+    "plugin",
+    "sdk",
+    "tron",
+    "evm"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tronprotocol/wallet-cli.git",
+    "directory": "ts/plugin-sdk"
+  },
+  "homepage": "https://github.com/tronprotocol/wallet-cli/tree/master/ts/plugin-sdk#readme",
+  "bugs": "https://github.com/tronprotocol/wallet-cli/issues",
+  "author": {
+    "name": "Tron Protocol",
+    "url": "https://github.com/tronprotocol"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts"
+    },
+    "./domain": {
+      "types": "./dist/domain.d.ts",
+      "import": "./dist/domain.mjs"
+    },
+    "./application": {
+      "types": "./dist/application.d.ts",
+      "import": "./dist/application.mjs"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "import": "./dist/cli.mjs"
+    },
+    "./http": {
+      "types": "./dist/http.d.ts",
+      "import": "./dist/http.mjs"
+    },
+    "./testing": {
+      "wallet-cli-testing": {
+        "types": "./dist/testing.d.ts",
+        "import": "./dist/testing.mjs"
+      },
+      "types": "./dist/testing.d.ts"
+    }
+  },
+  "bin": {
+    "wallet-cli-plugin-stamp": "bin/stamp.mjs"
+  },
+  "scripts": {
+    "prepublishOnly": "npm --prefix .. run build:plugin-sdk"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=24.22.1 <25 || >=26.12.1"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "zod": "^4.6.6"
+  }
+}

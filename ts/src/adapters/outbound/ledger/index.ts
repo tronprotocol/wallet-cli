@@ -15,7 +15,13 @@ export interface AppConfig {
   version: string;
   ready: boolean;
 }
-import { ChainError, CliError, ExecutionError, WalletError } from "../../../domain/errors/index.js";
+import {
+  errorMessage,
+  ChainError,
+  CliError,
+  ExecutionError,
+  WalletError,
+} from "../../../domain/errors/index.js";
 import { ChainFamily, FAMILIES } from "../../../domain/family/index.js";
 
 export interface GetAddressOpts {
@@ -226,7 +232,10 @@ export class Ledger {
 
   private assertWired(family: ChainFamily): void {
     if (!FAMILIES[family].ledger) {
-      throw new ExecutionError("auth_required", `Ledger ${family} app is not wired yet`);
+      throw new ExecutionError(
+        "auth_required",
+        errorMessage`Ledger ${family} app is not wired yet`,
+      );
     }
   }
 
@@ -427,7 +436,7 @@ export class Ledger {
     } catch (e) {
       throw new ChainError(
         "invalid_transaction",
-        `typed data could not be hashed: ${errMessage(e)}`,
+        errorMessage`typed data could not be hashed: ${errMessage(e)}`,
       );
     }
     try {
@@ -461,7 +470,7 @@ export class Ledger {
     } catch (e) {
       throw new ChainError(
         "invalid_transaction",
-        `EVM transaction could not be encoded for Ledger signing: ${errMessage(e)}`,
+        errorMessage`EVM transaction could not be encoded for Ledger signing: ${errMessage(e)}`,
       );
     }
     const unsignedHex = transaction.unsignedSerialized.replace(/^0x/, "");
@@ -506,7 +515,7 @@ export class Ledger {
     } catch (e) {
       throw new ChainError(
         "invalid_transaction",
-        `typed data could not be hashed: ${errMessage(e)}`,
+        errorMessage`typed data could not be hashed: ${errMessage(e)}`,
       );
     }
     try {

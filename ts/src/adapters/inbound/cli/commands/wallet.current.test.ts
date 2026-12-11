@@ -63,7 +63,7 @@ describe("current --qr", () => {
     expect(fixture.walletService.current).toHaveBeenCalledWith("wlt_selected");
     expect(fixture.qr.encode).toHaveBeenCalledWith(ADDRESS, expect.anything());
     expect(result).toMatchObject({
-      receiveQr: "QR",
+      receiveQr: ["QR"],
       receiveAddress: ADDRESS,
     });
   });

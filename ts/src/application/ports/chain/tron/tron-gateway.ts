@@ -297,6 +297,7 @@ export interface TronHeadBlock {
 }
 
 export interface TronBlock extends TronHeadBlock {
+  hash: string;
   transactionCount: number;
   raw: TronRawBlock;
 }

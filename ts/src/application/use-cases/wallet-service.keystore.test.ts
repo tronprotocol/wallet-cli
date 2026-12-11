@@ -18,7 +18,6 @@ import { KeystoreV3 } from "../../domain/keystore/index.js";
 import { tronHexAddress } from "../../domain/address/index.js";
 import { derivePrivAddresses } from "../../domain/wallet/index.js";
 import { WalletService } from "./wallet-service.js";
-import { cliMessage } from "../../adapters/inbound/cli/output/errors.js";
 
 const MNEMONIC = "test test test test test test test test test test test junk";
 const PW = "masterpw123A!";
@@ -211,7 +210,7 @@ describe("WalletService derive selection", () => {
     });
 
     expect(() => h.service.derive({ account: accountId })).toThrowError(
-      /account is not HD; select an account belonging to an HD wallet or pass seedId/,
+      /account is not HD; select an account belonging to an HD wallet or pass --seed-id/,
     );
   });
 
@@ -220,7 +219,7 @@ describe("WalletService derive selection", () => {
     const { accountId } = h.keystore.import({ secret: RAW_KEY, type: "privateKey" });
 
     expect(() => h.service.derive({ seedId: accountId })).toThrowError(
-      /wallet is not HD; seedId must name an HD seed wallet/,
+      /wallet is not HD; --seed-id must name an HD seed wallet/,
     );
   });
 
@@ -710,18 +709,32 @@ describe("native backup warns about accounts the default recovery flow will not 
     const h = legacyHarness();
     const warnings: unknown[] = [];
 
-    h.service.backup(`${h.seedId}.0`, undefined, (m) => warnings.push(cliMessage(m).message));
+    h.service.backup(`${h.seedId}.0`, undefined, (m) => warnings.push(m.message));
 
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(
-      `  wallet-cli backup ${h.seedId}.1 --keystore --network tron:728126428 --password-stdin\n`,
+      `  wallet-cli backup ${h.seedId}.1 --keystore --network tron:728126428\n`,
     );
+    // A terminal refuses --password-stdin; the pasted command must reach the password prompt.
+    expect(warnings[0]).not.toContain("--password-stdin");
     expect(warnings[0]).toContain(`${h.seedId}.1`);
     expect(warnings[0]).toContain("m/44'/195'/1'/0/0");
     expect(warnings[0]).toContain("default mnemonic recovery will NOT recreate");
     expect(warnings[0]).toContain("recovery phrase can still derive that key");
     expect(warnings[0]).not.toContain("recovery phrase does NOT back up");
     expect(warnings[0]).toMatch(/--keystore/);
+  });
+
+  it("names an account whose keystore export holds the listed legacy TRON key", () => {
+    const h = legacyHarness();
+    const warnings: string[] = [];
+    h.service.backup(`${h.seedId}.0`, undefined, (m) => warnings.push(m.message));
+    const named = /wallet-cli backup (\S+) --keystore --network tron:728126428/.exec(warnings[0]!)!;
+
+    h.service.backupKeystore(named[1]!, undefined, PW, "tron");
+
+    const file = h.writer.writes.at(-1)!.payload as { address: string };
+    expect(file.address).toBe(tronHexAddress(TRON_LEGACY_1));
   });
 
   it("warns no matter which account of the wallet was named", () => {

@@ -1,6 +1,6 @@
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { ExecutionError, UsageError } from "../../../domain/errors/index.js";
+import { errorMessage, ExecutionError, UsageError } from "../../../domain/errors/index.js";
 import type {
   BackupFormat,
   BackupWriter,
@@ -24,14 +24,20 @@ export class SecureBackupWriter implements BackupWriter {
     try {
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     } catch {
-      throw new ExecutionError("io_error", `could not create backup directory: ${dirname(path)}`);
+      throw new ExecutionError(
+        "io_error",
+        errorMessage`could not create backup directory: ${dirname(path)}`,
+      );
     }
     // Exclusive creation prevents concurrent backups from overwriting the same file.
     try {
       writeFileSync(path, content, { flag: "wx", mode: 0o600 });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === "EEXIST") {
-        throw new UsageError("output_exists", `refusing to overwrite existing file: ${path}`);
+        throw new UsageError(
+          "output_exists",
+          errorMessage`refusing to overwrite existing file: ${path}`,
+        );
       }
       // Remove a partial output after a failed write.
       try {
@@ -39,7 +45,7 @@ export class SecureBackupWriter implements BackupWriter {
       } catch {
         // Preserve the original write failure.
       }
-      throw new ExecutionError("io_error", `could not write backup file: ${path}`);
+      throw new ExecutionError("io_error", errorMessage`could not write backup file: ${path}`);
     }
     return { out: path, fileMode: "0600", bytes: Buffer.byteLength(content) };
   }

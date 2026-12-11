@@ -14,7 +14,9 @@ wallet-cli account history [--limit <n>] [--only <native|token>] [options]
 
 Lists recent activity touching the account, newest first. History is served by **TronGrid**, not plain node RPC — on networks/endpoints without TronGrid this command fails while `balance`/`info` still work.
 
-`--only token` selects TronGrid's TRC20 transfer endpoint. `--only native` selects the general transactions endpoint and does not post-filter its records, so it can include non-native contract activity, such as TRC10 transfers (reported in the asset's own units, never as TRX); omitting `--only` queries that same endpoint. Do not read `only: "native"` in the JSON as proof that every record is a TRX transfer.
+`--only native` returns only TRX transfers. It searches up to three TronGrid pages of 200 transactions each for matches, stopping at `--limit` or the end of the history. If more pages are available when the cap is reached and fewer than `--limit` matches were found, `meta.warnings` reports how many recent transactions were scanned.
+
+`--only token` queries TronGrid's TRC20 endpoint. Omitting `--only` queries one page of general transaction history, which can include contract calls and TRC10 transfers.
 
 ## Options
 
@@ -22,7 +24,7 @@ Lists recent activity touching the account, newest first. History is served by *
 |---|---|
 | `--limit <number>` | Max records, 1–200 (default 20) |
 | `--only token` | Query TRC20 transfer history |
-| `--only native` | Select the general transaction endpoint; not a strict native-transfer filter |
+| `--only native` | Return only TRX transfers |
 
 Plus the [global options](../index.md#global-options-every-command).
 

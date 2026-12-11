@@ -1,26 +1,9 @@
 import { processBroadcastGuard } from "../../application/services/broadcast-guard.js";
-import type { AgentService } from "../../application/use-cases/agent-service.js";
-import {
-  showSpec,
-  showTronBinding,
-  registerSpec,
-  registerTronBinding,
-  updateSpec,
-  updateTronBinding,
-  transferSpec,
-  transferTronBinding,
-  approveSpec,
-  approveTronBinding,
-  operatorAddSpec,
-  operatorAddTronBinding,
-  operatorRemoveSpec,
-  operatorRemoveTronBinding,
-  operatorCheckSpec,
-  operatorCheckTronBinding,
-} from "../../adapters/inbound/cli/commands/erc8004.js";
 import { FAMILIES } from "../../domain/family/index.js";
 import { tronSignStrategy } from "../../adapters/outbound/chain/tron/signing-strategy.js";
-import { TronRpcClient } from "../../adapters/outbound/chain/tron/tron.js";
+import { TronRpcClient, tronRequestPacer } from "../../adapters/outbound/chain/tron/tron.js";
+import type { RequestPacer } from "../../adapters/outbound/http/request-pacer.js";
+import type { NetworkDescriptor } from "../../domain/types/index.js";
 import { TronGridHistoryReader } from "../../adapters/outbound/chain/tron/history-reader.js";
 import { blockSpec, blockTronBinding } from "../../adapters/inbound/cli/commands/block.js";
 import {
@@ -171,112 +154,24 @@ import type { AccountStore } from "../../application/ports/account-store.js";
 import { SecureTransactionArtifactWriter } from "../../adapters/outbound/persistence/transaction-artifact-writer.js";
 import type { FamilyPlugin } from "./types.js";
 import type { TronLinkCollaborationPort } from "../../application/ports/tronlink-collaboration.js";
-import type { GasFreeProvider } from "../../application/ports/gasfree-provider.js";
-import type { MarketDataPort } from "../../application/ports/sunswap/market-data.js";
-import type { LiquidityPort } from "../../application/ports/sunswap/liquidity.js";
-import type { LaunchpadPort } from "../../application/ports/sunpump/launchpad.js";
-import type { SunPumpMarketDataPort } from "../../application/ports/sunpump/market-data.js";
-import type { SunPumpTokenLaunchPort } from "../../application/ports/sunpump/token-launch.js";
-import type { RouterPort } from "../../application/ports/sunswap/router.js";
-import type { RouterExecutionPort } from "../../application/ports/sunswap/router-execution.js";
-import type { Permit2Port } from "../../application/ports/sunswap/permit2.js";
 import type { RecipientResolver } from "../../application/services/recipient-resolver.js";
-import { GasFreeService } from "../../application/use-cases/gasfree/gasfree-service.js";
-import { SunSwapMarketQueryService } from "../../application/use-cases/sunswap/market-query-service.js";
-import { SunSwapLiquidityService } from "../../application/use-cases/sunswap/liquidity-service.js";
-import { SunSwapRemoveLiquidityService } from "../../application/use-cases/sunswap/remove-liquidity-service.js";
-import { SunSwapCollectFeesService } from "../../application/use-cases/sunswap/collect-fees-service.js";
-import { SunSwapPositionInfoService } from "../../application/use-cases/sunswap/position-info-service.js";
-import { SunPumpCurveTradeService } from "../../application/use-cases/sunpump/curve-trade-service.js";
-import { SunPumpMarketQueryService } from "../../application/use-cases/sunpump/market-query-service.js";
-import { SunPumpTokenLaunchService } from "../../application/use-cases/sunpump/token-launch-service.js";
-import { SunSwapSwapService } from "../../application/use-cases/sunswap/swap-service.js";
-import {
-  sunswapSwapSpec,
-  sunswapSwapTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/swap.js";
-import {
-  sunpumpBuySpec,
-  sunpumpBuyTronBinding,
-} from "../../adapters/inbound/cli/commands/sunpump/buy.js";
-import {
-  sunpumpSellSpec,
-  sunpumpSellTronBinding,
-} from "../../adapters/inbound/cli/commands/sunpump/sell.js";
-import {
-  sunpumpTokenListSpec,
-  sunpumpTokenListTronBinding,
-} from "../../adapters/inbound/cli/commands/sunpump/token-list.js";
-import {
-  sunpumpTokenInfoSpec,
-  sunpumpTokenInfoTronBinding,
-} from "../../adapters/inbound/cli/commands/sunpump/token-info.js";
-import {
-  sunpumpTokenSearchSpec,
-  sunpumpTokenSearchTronBinding,
-} from "../../adapters/inbound/cli/commands/sunpump/token-search.js";
-import {
-  sunpumpLaunchSpec,
-  sunpumpLaunchTronBinding,
-} from "../../adapters/inbound/cli/commands/sunpump/launch.js";
-import { SunSwapTokenResolver } from "../../application/services/sunswap/sunswap-token-resolver.js";
-import {
-  sunswapPriceSpec,
-  sunswapPriceTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/price.js";
-import {
-  sunswapAddLiquiditySpec,
-  sunswapAddLiquidityTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/add-liquidity.js";
-import {
-  sunswapRemoveLiquiditySpec,
-  sunswapRemoveLiquidityTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/remove-liquidity.js";
-import {
-  sunswapCollectFeesSpec,
-  sunswapCollectFeesTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/collect-fees.js";
-import {
-  sunswapPositionListSpec,
-  sunswapPositionListTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/position-list.js";
-import {
-  sunswapPositionInfoSpec,
-  sunswapPositionInfoTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/position-info.js";
-import {
-  sunswapPoolListSpec,
-  sunswapPoolListTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/pool-list.js";
-import {
-  sunswapPoolSearchSpec,
-  sunswapPoolSearchTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/pool-search.js";
-import {
-  sunswapTokenListSpec,
-  sunswapTokenListTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/token-list.js";
-import {
-  sunswapTokenSearchSpec,
-  sunswapTokenSearchTronBinding,
-} from "../../adapters/inbound/cli/commands/sunswap/token-search.js";
-import {
-  gasFreeInfoSpec,
-  gasFreeInfoTronBinding,
-  gasFreeTraceSpec,
-  gasFreeTraceTronBinding,
-  gasFreeTransferSpec,
-  gasFreeTransferTronBinding,
-} from "../../adapters/inbound/cli/commands/gasfree.js";
+
+// The node client and the history reader of one network share one pacer per process.
+const tronPacers = new Map<string, RequestPacer>();
+function tronPacer(network: NetworkDescriptor): RequestPacer {
+  const pacer = tronPacers.get(network.id) ?? tronRequestPacer();
+  tronPacers.set(network.id, pacer);
+  return pacer;
+}
 
 export const tronFamily: FamilyPlugin<"tron"> = {
   meta: FAMILIES.tron,
   signStrategy: tronSignStrategy,
-  createGateway: (network) => new TronRpcClient(network, undefined, processBroadcastGuard),
+  createGateway: (network) =>
+    new TronRpcClient(network, undefined, processBroadcastGuard, tronPacer(network)),
 };
 
 export interface TronChainCommandDependencies {
-  agents: AgentService;
   gateways: ChainGatewayProvider;
   tokens: TokenRepository;
   prices: PriceProvider;
@@ -285,16 +180,6 @@ export interface TronChainCommandDependencies {
   transactions: TxPipeline;
   accounts: AccountStore;
   tronlink: TronLinkCollaborationPort;
-  gasfree: GasFreeProvider;
-  sunswapMarket: MarketDataPort;
-  sunswapLiquidity: LiquidityPort;
-  sunpumpLaunchpad: LaunchpadPort;
-  sunpumpMarket: SunPumpMarketDataPort;
-  sunpumpLaunch: SunPumpTokenLaunchPort;
-  sunswapRouter: RouterPort;
-  sunswapRouterPlanner: RouterExecutionPort;
-  sunswapPermits: Permit2Port;
-  aliases: Record<string, string>;
   recipients: RecipientResolver;
   balances: AccountBalanceService;
   tokenBook: TokenBookService;
@@ -305,18 +190,9 @@ export function registerTronChainCommands(
   reg: CommandRegistry,
   deps: TronChainCommandDependencies,
 ): void {
-  reg.addChain(showSpec, "tron", showTronBinding(deps.agents));
-  reg.addChain(registerSpec, "tron", registerTronBinding(deps.agents));
-  reg.addChain(updateSpec, "tron", updateTronBinding(deps.agents));
-  reg.addChain(transferSpec, "tron", transferTronBinding(deps.agents));
-  reg.addChain(approveSpec, "tron", approveTronBinding(deps.agents));
-  reg.addChain(operatorAddSpec, "tron", operatorAddTronBinding(deps.agents));
-  reg.addChain(operatorRemoveSpec, "tron", operatorRemoveTronBinding(deps.agents));
-  reg.addChain(operatorCheckSpec, "tron", operatorCheckTronBinding(deps.agents));
-
   const account = new TronAccountService(
     deps.gateways,
-    new TronGridHistoryReader(),
+    new TronGridHistoryReader(tronPacer),
     deps.tokens,
     deps.prices,
     deps.transactions,
@@ -345,70 +221,6 @@ export function registerTronChainCommands(
     deps.tronlink,
     deps.gateways,
     multisig,
-    deps.clock,
-  );
-  const gasfree = new GasFreeService(
-    deps.gasfree,
-    deps.gateways,
-    deps.signers,
-    deps.signing,
-    deps.recipients,
-    deps.clock,
-  );
-  const sunswapTokens = new SunSwapTokenResolver(deps.tokens, deps.aliases);
-  const sunswap = new SunSwapMarketQueryService(
-    deps.sunswapMarket,
-    deps.tokens,
-    deps.aliases,
-    sunswapTokens,
-  );
-  const sunswapLiquidity = new SunSwapLiquidityService(
-    deps.sunswapLiquidity,
-    deps.gateways,
-    deps.transactions,
-    sunswapTokens,
-    deps.sunswapPermits,
-    deps.signers,
-    deps.signing,
-    deps.clock,
-  );
-  const sunpumpMarket = new SunPumpMarketQueryService(deps.sunpumpMarket);
-  const sunpumpLaunch = new SunPumpTokenLaunchService(deps.sunpumpLaunch);
-  const sunpumpCurve = new SunPumpCurveTradeService(
-    deps.sunpumpLaunchpad,
-    deps.gateways,
-    deps.transactions,
-    deps.clock,
-  );
-  const sunswapSwap = new SunSwapSwapService(
-    deps.sunpumpLaunchpad,
-    deps.gateways,
-    deps.transactions,
-    sunswapTokens,
-    deps.sunswapRouter,
-    deps.sunswapLiquidity,
-    deps.sunswapRouterPlanner,
-    deps.sunswapPermits,
-    deps.signers,
-    deps.signing,
-    deps.clock,
-  );
-  const sunswapCollectFees = new SunSwapCollectFeesService(
-    deps.sunswapLiquidity,
-    deps.gateways,
-    deps.transactions,
-    sunswapTokens,
-    deps.clock,
-  );
-  const sunswapPositionInfo = new SunSwapPositionInfoService(
-    deps.sunswapLiquidity,
-    deps.sunswapMarket,
-  );
-  const sunswapRemoveLiquidity = new SunSwapRemoveLiquidityService(
-    deps.sunswapLiquidity,
-    deps.gateways,
-    deps.transactions,
-    sunswapTokens,
     deps.clock,
   );
   const permission = new TronPermissionService(
@@ -449,34 +261,6 @@ export function registerTronChainCommands(
   reg.addChain(txInfoSpec, "tron", txInfoTronBinding(transaction));
   reg.addChain(txApprovalsSpec, "tron", txApprovalsTronBinding(multisig));
   reg.addChain(txTronLinkMultisigSpec, "tron", txTronLinkMultisigBinding(multisigCollaboration));
-  reg.addChain(gasFreeInfoSpec, "tron", gasFreeInfoTronBinding(gasfree));
-  reg.addChain(gasFreeTransferSpec, "tron", gasFreeTransferTronBinding(gasfree));
-  reg.addChain(gasFreeTraceSpec, "tron", gasFreeTraceTronBinding(gasfree));
-  reg.addChain(sunswapAddLiquiditySpec, "tron", sunswapAddLiquidityTronBinding(sunswapLiquidity));
-  reg.addChain(
-    sunswapRemoveLiquiditySpec,
-    "tron",
-    sunswapRemoveLiquidityTronBinding(sunswapRemoveLiquidity),
-  );
-  reg.addChain(sunswapCollectFeesSpec, "tron", sunswapCollectFeesTronBinding(sunswapCollectFees));
-  reg.addChain(sunswapSwapSpec, "tron", sunswapSwapTronBinding(sunswapSwap));
-  reg.addChain(sunpumpBuySpec, "tron", sunpumpBuyTronBinding(sunpumpCurve));
-  reg.addChain(sunpumpTokenListSpec, "tron", sunpumpTokenListTronBinding(sunpumpMarket));
-  reg.addChain(sunpumpTokenInfoSpec, "tron", sunpumpTokenInfoTronBinding(sunpumpMarket));
-  reg.addChain(sunpumpTokenSearchSpec, "tron", sunpumpTokenSearchTronBinding(sunpumpMarket));
-  reg.addChain(sunpumpSellSpec, "tron", sunpumpSellTronBinding(sunpumpCurve));
-  reg.addChain(sunpumpLaunchSpec, "tron", sunpumpLaunchTronBinding(sunpumpLaunch));
-  reg.addChain(sunswapPositionListSpec, "tron", sunswapPositionListTronBinding(sunswap));
-  reg.addChain(
-    sunswapPositionInfoSpec,
-    "tron",
-    sunswapPositionInfoTronBinding(sunswapPositionInfo),
-  );
-  reg.addChain(sunswapPoolListSpec, "tron", sunswapPoolListTronBinding(sunswap));
-  reg.addChain(sunswapPoolSearchSpec, "tron", sunswapPoolSearchTronBinding(sunswap));
-  reg.addChain(sunswapTokenListSpec, "tron", sunswapTokenListTronBinding(sunswap));
-  reg.addChain(sunswapTokenSearchSpec, "tron", sunswapTokenSearchTronBinding(sunswap));
-  reg.addChain(sunswapPriceSpec, "tron", sunswapPriceTronBinding(sunswap));
   reg.addChain(permissionShowSpec, "tron", permissionShowTronBinding(permission));
   reg.addChain(permissionUpdateSpec, "tron", permissionUpdateTronBinding(permission));
   for (const definition of stakeDefinitions(stake)) {
