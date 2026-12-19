@@ -43,7 +43,7 @@ wallet-cli contract call --contract TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf --method 
 {"schema":"wallet-cli.result.v1","success":true,"command":"contract.call","data":{"contract":"TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf","method":"balanceOf(address)","result":["0000000000000000000000000000000000000000000000000000000000000000"]},"meta":{"durationMs":15,"warnings":[]},"chain":{"family":"tron","network":"tron:3448148188","chainId":"3448148188"}}
 ```
 
-The same call on an EVM network. Note the shape of `result`: the TRON node returns the return data split into 32-byte words, the EVM node returns it as one `0x` blob:
+On TRON, `data.result` contains the node's `constant_result` array. A single element can span multiple 32-byte ABI words. For the same `balanceOf(address)` call on an EVM network, `data.result` is a single `0x`-prefixed string.
 
 ```bash
 wallet-cli contract call --contract 0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238 --method "balanceOf(address)" --params '[{"type":"address","value":"0x541B10b92b45C08513e67bb8209f035D810212B6"}]' --network sepolia
