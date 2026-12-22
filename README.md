@@ -74,3 +74,35 @@ Start at **[ts/README.md](ts/README.md)**, then:
 - **Scripting, CI, or building an AI agent?** → the [TypeScript version](ts/README.md) — the JSON envelope and deterministic exit codes exist for exactly this.
 - **Working interactively** — one long-running session at a `>` prompt, with the wallet unlocked once for the whole session? → the [Java version](java/README.md).
 - **Just sending TRX/tokens or staking from your own machine?** → either works; the TypeScript CLI is the lighter install (`npm install -g`, no build step).
+
+## Integrity Check
+
+Starting with wallet-cli-4.7.0, files attached to the [GitHub releases](https://github.com/tronprotocol/wallet-cli/releases) are signed with a GPG key pair, and each file has a `.sig` signature file next to it. Verify the signature with the public key for the release. In each key below, the `sub` key signs the release files and the `pub` key is the primary key that certifies it:
+
+- wallet-cli-4.7.0 up to and including wallet-cli-5.0.0:
+  ```
+  pub: 07B2 3298 AEA4 E006 BD9A 42DE 785F B96D 2C7C 3CA5
+  sub: 1254 F859 D2B1 BD9F 66E7 107D F859 BCB4 4A28 290B
+  uid: build@tron.network
+  ```
+- After wallet-cli-5.0.0:
+  ```
+  pub: EF0D EC5E 3371 0887 3D7F 6CD8 F250 6255 6682 1CF5
+  sub: A00C 68FF 75A2 E766 F17F 4E89 5537 B049 7A79 1BAA
+  uid: build@tron.network
+  ```
+
+The new key is confirmed by a [migration statement](./gpg-transition.asc) signed with the old key. To verify it, download the file and run:
+
+```
+gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys 1254F859D2B1BD9F66E7107DF859BCB44A28290B
+gpg --verify gpg-transition.asc
+```
+
+The output should contain `Good signature` and `using RSA key 1254F859D2B1BD9F66E7107DF859BCB44A28290B`, the old signing subkey, and the new keys named in the statement should match the fingerprints above. From January 3, 2027, gpg also prints `Note: This key has expired!`. This is expected, as the statement was signed before the old signing subkey expired.
+
+To verify release files signed with the new key, fetch it with:
+
+```
+gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys EF0DEC5E337108873D7F6CD8F250625566821CF5
+```
