@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   renameSync,
   rmSync,
   unlinkSync,
@@ -14,11 +15,13 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
+import semver from "semver";
 
-const nodeMajor = Number.parseInt(process.versions.node.split(".", 1)[0], 10);
-if (nodeMajor < 26) {
+// The executable embeds this Node, so it must be a version the package supports.
+const { engines } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+if (semver.major(process.version) < 26 || !semver.satisfies(process.version, engines.node)) {
   console.error(
-    `scripts/build-standalone.mjs needs Node 26 or later (node --build-sea); this is Node ${process.version}`,
+    `scripts/build-standalone.mjs needs Node 26 or later (node --build-sea) within "${engines.node}"; this is Node ${process.version}`,
   );
   process.exit(1);
 }
