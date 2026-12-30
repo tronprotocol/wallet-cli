@@ -258,6 +258,79 @@ describe("readPackageTarball", () => {
     );
   });
 
+  // tar 7 reads the prefix only when the ustar version is "00".
+  it("refuses a prefix in a ustar header of another version", () => {
+    const version = { magic: "ustar\0  " };
+    const read = (prefix: string) =>
+      readPackageTarball(
+        gzipSync(
+          Buffer.concat([
+            raw("package/package.json", "{}"),
+            raw("package/index.mjs", "", { ...version, prefix }),
+            ZERO,
+            ZERO,
+          ]),
+        ),
+      );
+    expect(() => read("package/sub")).toThrow(
+      expect.objectContaining({
+        code: "plugin_invalid",
+        message: expect.stringContaining("read in two ways"),
+      }),
+    );
+    expect([...read("").keys()]).toEqual(["package.json", "index.mjs"]);
+  });
+
+  // npm's tar 7 refuses both headers, so it does not show the entry.
+  it.each([
+    ["is the sum of the bytes as signed numbers", 0xff, (sum: number) => sum - 256],
+    ["fills all eight bytes of its field", 0, (sum: number) => sum],
+  ])("refuses a header whose checksum %s", (_, uname, checksum) => {
+    const block = header("package/index.mjs", 0);
+    block[265] = uname;
+    block.fill(0x20, 148, 156);
+    const sum = checksum(block.reduce((total, byte) => total + byte, 0));
+    block.write(sum.toString(8).padStart(uname ? 6 : 8, "0"), 148, "ascii");
+    if (uname) block[154] = 0;
+    const archive = gzipSync(Buffer.concat([raw("package/package.json", "{}"), block, ZERO, ZERO]));
+    expect(() => readPackageTarball(archive)).toThrow(
+      expect.objectContaining({ code: "plugin_invalid" }),
+    );
+  });
+
+  // tar 7 refuses the long-name header and then reads its body as the header of index.mjs.
+  it("refuses a signed checksum on a metadata header after the last entry", () => {
+    const block = header("meta", 512, { type: "L" });
+    block[265] = 0xff;
+    block.fill(0x20, 148, 156);
+    const sum = block.reduce((total, byte) => total + byte, 0) - 256;
+    block.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "ascii");
+    const hidden = header("package/index.mjs", 0);
+    const archive = gzipSync(
+      Buffer.concat([raw("package/package.json", "{}"), block, hidden, ZERO, ZERO]),
+    );
+    expect(() => readPackageTarball(archive)).toThrow(
+      expect.objectContaining({
+        code: "plugin_invalid",
+        message: expect.stringContaining("read in two ways"),
+      }),
+    );
+  });
+
+  it.each([
+    ["with", [ZERO, ZERO]],
+    ["without", []],
+  ])("accepts metadata after the last entry %s end blocks", (_, end) => {
+    const archive = gzipSync(
+      Buffer.concat([
+        raw("package/package.json", "{}"),
+        raw("meta", "package/long.mjs", { type: "L" }),
+        ...end,
+      ]),
+    );
+    expect([...readPackageTarball(archive).keys()]).toEqual(["package.json"]);
+  });
+
   it("refuses a non-ASCII name", () => {
     const archive = tarball([
       { name: "package/package.json", body: "{}" },

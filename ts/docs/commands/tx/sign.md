@@ -132,7 +132,7 @@ The two input modes return different shapes.
 
 For TRON `--hex` / `--file` results, `transaction` is always present in both online and offline modes, so a consumer can read it unconditionally; test `checked` before reaching for `approval`. EVM results contain neither `transaction` nor `checked`.
 
-On EVM the result is the single-signature shape instead — `kind: "sign"`, `mode: "sign-only"`, `signed` (`{raw, hash}`), `address`, `txId` — the shape `tx send --sign-only` emits, since one signature completes the transaction. There is no top-level `hex`: the raw signed transaction is `signed.raw`, and `--out` writes exactly that string to the file while leaving it in the result.
+On EVM one signature completes the transaction, and `tx sign` returns `kind: "sign"`, `mode: "sign-only"`, `signed` (`{raw, hash}`), `address`, and `txId`. There is no top-level `hex`: the raw signed transaction is `signed.raw`, and `--out` writes exactly that string to the file while leaving it in the result.
 
 `--transaction` is the TRON-only direct JSON path, and returns the same shape TRON `tx send --sign-only` emits:
 

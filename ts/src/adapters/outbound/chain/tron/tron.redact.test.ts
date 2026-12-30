@@ -9,7 +9,7 @@ import { withTronWeb } from "./__test-support__/tronweb.js";
 
 const NO_CHECK = requestDispatchCheck(new CommandDeadline(0));
 
-const SIGNED = { txID: "abc", signature: ["sig"] } as never;
+const SIGNED = { txID: "abc", signature: ["sig"], raw_data: { contract: [{}] } } as never;
 const SECRET_URL = "https://rpc.provider.com/v1/APIKEY_SECRET123/jsonrpc?token=zzz";
 
 describe("TronRpcClient error redaction (I-03)", () => {
@@ -17,12 +17,12 @@ describe("TronRpcClient error redaction (I-03)", () => {
     const { client, tronweb } = withTronWeb(
       () => new TronRpcClient("http://localhost:1", undefined, processBroadcastGuard),
     );
-    tronweb.trx.sendRawTransaction = (() => {
+    tronweb.fullNode.instance.request = (async () => {
       throw new Error(`fetch failed: request to ${SECRET_URL} timed out`);
     }) as never;
 
-    await expect(client.broadcast(SIGNED, NO_CHECK)).rejects.toMatchObject({ code: "rpc_error" });
     const err = (await client.broadcast(SIGNED, NO_CHECK).catch((e) => e)) as Error;
+    expect(err).toMatchObject({ code: "rpc_error" });
     expect(err.message).toContain("TRON broadcast failed:");
     expect(err.message).toContain("https://rpc.provider.com");
     expect(err.message).not.toContain("APIKEY_SECRET123");

@@ -50,6 +50,7 @@ import type {
 import {
   errorMessage,
   ChainError,
+  CliError,
   TransportError,
   UsageError,
 } from "../../../../domain/errors/index.js";
@@ -296,7 +297,7 @@ export class TronRpcClient implements TronGateway, Broadcaster {
         untilAborted(
           this.#rateLimited(
             "broadcast",
-            () => this.#tw.trx.sendRawTransaction(signed as unknown as Types.SignedTransaction),
+            () => this.#sendRaw(signed as unknown as Types.SignedTransaction),
             "txID" in signed ? { txId: signed.txID } : {},
           ),
           "TRON broadcast",
@@ -316,6 +317,21 @@ export class TronRpcClient implements TronGateway, Broadcaster {
       );
     }
     return broadcastResult(res, "txID" in signed ? signed.txID : undefined);
+  }
+  // TronWeb validates locally before it sends; reporting that refusal as rpc_error would mark a
+  // transaction that never left as possibly submitted.
+  async #sendRaw(
+    signed: Types.SignedTransaction,
+  ): Promise<Types.BroadcastReturn<Types.SignedTransaction>> {
+    try {
+      return await this.#tw.trx.sendRawTransaction(signed);
+    } catch (e) {
+      if (e instanceof CliError || activeDispatch()?.dispatched !== false) throw e;
+      throw new ChainError(
+        "invalid_transaction",
+        errorMessage`TRON transaction refused before sending: ${redactErrorMessage((e as Error).message ?? "")}`,
+      );
+    }
   }
 
   prepareTransaction(

@@ -63,13 +63,29 @@ function fieldReadsOneWay(field: Buffer): boolean {
   return text.every(printable) && (nul === -1 || field.subarray(nul).every((byte) => byte === 0));
 }
 
-// The name and linkname fields, and the ustar prefix; a GNU header keeps other data in that place.
+// tar 8 also accepts a sum of signed bytes and a checksum that fills its field; tar 7 skips such a header.
+function checksumReadsOneWay(header: Buffer): boolean {
+  const digits = /^ *([0-7]+)[ \0]/.exec(header.toString("latin1", 148, 156));
+  if (!digits) return false;
+  // The checksum counts its own eight bytes as spaces.
+  let sum = 8 * 0x20;
+  for (const byte of header) sum += byte;
+  for (const byte of header.subarray(148, 156)) sum -= byte;
+  return parseInt(digits[1]!, 8) === sum;
+}
+
+// The checksum, the name and linkname fields, and the ustar prefix; a GNU header keeps other data in
+// the place of the prefix. tar 7 ignores the prefix unless the ustar version is "00".
 function headerReadsOneWay(tar: Buffer, at: number): boolean {
   const ustar = tar.toString("latin1", at + 257, at + 263) === "ustar\0";
+  const version = tar.toString("latin1", at + 263, at + 265);
   return (
+    checksumReadsOneWay(tar.subarray(at, at + 512)) &&
     fieldReadsOneWay(tar.subarray(at, at + 100)) &&
     fieldReadsOneWay(tar.subarray(at + 157, at + 257)) &&
-    (!ustar || fieldReadsOneWay(tar.subarray(at + 345, at + 500)))
+    (!ustar ||
+      (fieldReadsOneWay(tar.subarray(at + 345, at + 500)) &&
+        (version === "00" || tar[at + 345] === 0)))
   );
 }
 
@@ -81,7 +97,7 @@ function paxReadsOneWay(body: Buffer): boolean {
     const end = body.indexOf(0x0a, at);
     if (end === -1) return body.subarray(at).every((byte) => byte === 0);
     if (!body.subarray(at, end).every(printable)) return false;
-    // GNU tar skips whitespace before the key; tar 7 and tar 8.1.2 keep it in the key.
+    // GNU tar skips whitespace before the key; tar 7 keeps it in the key.
     const length = /^([0-9]+) [^ \t]/.exec(body.toString("latin1", at, Math.min(end, at + 24)));
     if (!length || length[1] !== String(end + 1 - at)) return false;
     at = end + 1;
@@ -218,6 +234,11 @@ export function readPackageTarball(archive: Uint8Array): Map<string, Uint8Array>
   }
   if (failure) throw failure;
   if (!done) throw unsafe("the archive is corrupt");
+  // Metadata after the last entry has no entry event that checks it. The parser's offset is after the
+  // zero block that ends the archive, if there is one.
+  const lastBlock = tar.subarray(Math.max(entryEnd, parser.offset - 512), parser.offset);
+  const zeroBlock = lastBlock.every((byte) => byte === 0) ? lastBlock.length : 0;
+  if (entries > 0) checkMetadata(tar, entryEnd, parser.offset - zeroBlock);
   // The parser stops at the first zero block; other readers may go on to entries after it.
   if (tar.subarray(parser.offset).some((byte) => byte !== 0)) {
     throw unsafe("the archive has data after its end");
