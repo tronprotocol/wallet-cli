@@ -75,14 +75,17 @@ function checksumReadsOneWay(header: Buffer): boolean {
 }
 
 // The checksum, the name and linkname fields, and the ustar prefix; a GNU header keeps other data in
-// the place of the prefix.
+// the place of the prefix. tar 7 ignores the prefix unless the ustar version is "00".
 function headerReadsOneWay(tar: Buffer, at: number): boolean {
   const ustar = tar.toString("latin1", at + 257, at + 263) === "ustar\0";
+  const version = tar.toString("latin1", at + 263, at + 265);
   return (
     checksumReadsOneWay(tar.subarray(at, at + 512)) &&
     fieldReadsOneWay(tar.subarray(at, at + 100)) &&
     fieldReadsOneWay(tar.subarray(at + 157, at + 257)) &&
-    (!ustar || fieldReadsOneWay(tar.subarray(at + 345, at + 500)))
+    (!ustar ||
+      (fieldReadsOneWay(tar.subarray(at + 345, at + 500)) &&
+        (version === "00" || tar[at + 345] === 0)))
   );
 }
 

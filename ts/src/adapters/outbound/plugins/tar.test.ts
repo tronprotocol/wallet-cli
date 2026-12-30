@@ -258,6 +258,29 @@ describe("readPackageTarball", () => {
     );
   });
 
+  // tar 7 reads the prefix only when the ustar version is "00".
+  it("refuses a prefix in a ustar header of another version", () => {
+    const version = { magic: "ustar\0  " };
+    const read = (prefix: string) =>
+      readPackageTarball(
+        gzipSync(
+          Buffer.concat([
+            raw("package/package.json", "{}"),
+            raw("package/index.mjs", "", { ...version, prefix }),
+            ZERO,
+            ZERO,
+          ]),
+        ),
+      );
+    expect(() => read("package/sub")).toThrow(
+      expect.objectContaining({
+        code: "plugin_invalid",
+        message: expect.stringContaining("read in two ways"),
+      }),
+    );
+    expect([...read("").keys()]).toEqual(["package.json", "index.mjs"]);
+  });
+
   // npm's tar 7 refuses both headers, so it does not show the entry.
   it.each([
     ["is the sum of the bytes as signed numbers", 0xff, (sum: number) => sum - 256],
