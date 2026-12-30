@@ -5,7 +5,9 @@ import {
   DeadlineExpiredError,
   type DispatchCheck,
 } from "../../../../application/contracts/deadline.js";
+import { sunAmount } from "../../../../domain/amounts/index.js";
 import { TronRpcClient } from "./tron.js";
+import { tronSignStrategy } from "./signing-strategy.js";
 import { withTronWeb } from "./__test-support__/tronweb.js";
 import { expiredCheck } from "../../http/__test-support__/dispatch.js";
 
@@ -73,5 +75,56 @@ describe("TronRpcClient broadcast dispatch", () => {
     ]);
     expect(error).toBe("still queued");
     expect(sent.filter((url) => url.includes("broadcast"))).toEqual([]);
+  });
+
+  describe("a signed deploy near TronWeb's 64-level copy limit", () => {
+    const CHECK: DispatchCheck = {
+      signal: new AbortController().signal,
+      assertDispatchable: () => {},
+    };
+
+    async function submitDeploy(tuples: number) {
+      const { client, tronweb } = withTronWeb(
+        () => new TronRpcClient("http://localhost:1", undefined, processBroadcastGuard),
+      );
+      const sent: string[] = [];
+      tronweb.fullNode.instance.request = (async (config: { url?: string }) => {
+        sent.push(String(config.url));
+        return { data: { result: true } };
+      }) as never;
+      tronweb.trx.getCurrentRefBlockParams = async () => ({
+        ref_block_bytes: "f7c4",
+        ref_block_hash: "0d5c9f3c08da6358",
+        expiration: 1_786_286_820_000,
+        timestamp: 1_786_286_760_000,
+      });
+      let input: object = { name: "x", type: "uint256" };
+      for (let i = 0; i < tuples; i++) input = { name: "t", type: "tuple", components: [input] };
+      const built = await client.deployContract("TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL", {
+        abi: [{ type: "function", name: "f", stateMutability: "nonpayable", inputs: [input] }],
+        bytecode: "6080",
+        feeLimit: sunAmount("1000000"),
+      });
+      const prepared = client.prepareTransaction(built, { permissionId: 0 });
+      const signed = await tronSignStrategy.sign(`0x${"11".repeat(32)}`, prepared as never);
+      const outcome = await submitWithTxId(prepared.txID, () =>
+        client.broadcast(signed as never, CHECK),
+      ).catch((e: unknown) => e);
+      return { outcome, sent, txId: prepared.txID };
+    }
+
+    it("sends 26 nested tuples", async () => {
+      const { outcome, sent, txId } = await submitDeploy(26);
+      expect(outcome).toEqual({ txId });
+      expect(sent).toHaveLength(1);
+    });
+
+    it("reports 27 nested tuples as invalid_transaction, with nothing sent", async () => {
+      const { outcome, sent } = await submitDeploy(27);
+      expect(sent).toEqual([]);
+      expect(outcome).toMatchObject({ code: "invalid_transaction" });
+      expect(outcome).not.toHaveProperty("details.txId");
+      expect(outcome).not.toHaveProperty("details.outcome");
+    });
   });
 });
