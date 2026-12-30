@@ -9,7 +9,12 @@ import type { DispatchCheck } from "../../../../application/contracts/deadline.j
 const ADDRESS = "TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL";
 const CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 const TX_ID = "0d10b8f45a67f953034721ec7108721d17964a83a60a501c45db868816762431";
-const SIGNED = { txID: TX_ID, signature: ["sig"], raw_data: {}, raw_data_hex: "00" } as never;
+const SIGNED = {
+  txID: TX_ID,
+  signature: ["sig"],
+  raw_data: { contract: [{}] },
+  raw_data_hex: "00",
+} as never;
 const CHECK: DispatchCheck = {
   signal: new AbortController().signal,
   assertDispatchable: () => {},

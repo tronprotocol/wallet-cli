@@ -10,7 +10,12 @@ import { withTronWeb } from "./__test-support__/tronweb.js";
 import { expiredCheck } from "../../http/__test-support__/dispatch.js";
 
 const TX_ID = "0d10b8f45a67f953034721ec7108721d17964a83a60a501c45db868816762431";
-const SIGNED = { txID: TX_ID, signature: ["sig"], raw_data: {}, raw_data_hex: "00" } as never;
+const SIGNED = {
+  txID: TX_ID,
+  signature: ["sig"],
+  raw_data: { contract: [{}] },
+  raw_data_hex: "00",
+} as never;
 
 // A node whose broadcast endpoint counts requests and never answers.
 function silentNode() {

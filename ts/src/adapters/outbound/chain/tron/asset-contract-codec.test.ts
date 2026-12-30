@@ -117,6 +117,22 @@ describe("TRC10 asset contract encoding", () => {
     }
   });
 
+  it("round-trips an AssetIssueContract that sets the public bandwidth usage fields", () => {
+    const usage = { public_free_asset_net_usage: 123, public_latest_free_net_time: 456 };
+    const { raw_data } = issueFixture(THREE_TRANCHES);
+    const contract = raw_data.contract[0]!;
+    const value = { ...contract.parameter.value, ...usage };
+    const hex = encodeTransactionHex({
+      raw_data: {
+        ...raw_data,
+        contract: [{ ...contract, parameter: { ...contract.parameter, value } }],
+      },
+    });
+    const decoded = decodeTransactionHex(hex);
+    expect(decoded.raw_data.contract[0]?.parameter?.value).toMatchObject(usage);
+    expect(encodeTransactionHex(decoded)).toBe(hex);
+  });
+
   it("decodes UnfreezeAssetContract back to its own type and owner", () => {
     const decoded = decodeTransactionHex(encodeTransactionHex(UNFREEZE_FIXTURE));
     expect(decoded.raw_data.contract[0]?.type).toBe("UnfreezeAssetContract");
