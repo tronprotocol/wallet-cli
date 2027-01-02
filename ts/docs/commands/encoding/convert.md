@@ -55,7 +55,7 @@ TRON hex    4112e94f5a3c88b17d2f6e0b9a45cd310f8e7a6d29
 EVM         0x12E94f5a3c88b17d2F6E0b9a45Cd310f8E7a6D29
 ```
 
-A non-address-shaped input converts across encodings, in both directions:
+This hex value converts to Base64 and back:
 
 ```bash
 wallet-cli encoding convert deadbeef0102
@@ -76,6 +76,11 @@ Hex          deadbeef0102
 Base64       3q2+7wEC
 Base58Check  DWcJPafcQr2coF
 ```
+
+For generic byte strings, the CLI tries hex before Base58Check and Base64.
+For example, `75e69d` converts to the Base64 string `dead`. Passing `dead`
+back to the command selects hex, so the resulting bytes are `de ad`.
+Use `-o json` and check `data.inputType` to see which encoding the CLI selected.
 
 A checksum failure reports the reason:
 
