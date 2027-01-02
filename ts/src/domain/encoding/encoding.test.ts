@@ -52,6 +52,15 @@ describe("encoding convert", () => {
     });
   });
 
+  it("prefers hex when the input is also valid Base64", () => {
+    expect(convertEncoding("75e69d")).toMatchObject({ base64: "dead" });
+    expect(convertEncoding("dead")).toMatchObject({
+      inputType: "hex",
+      hex: "dead",
+      base64: "3q0=",
+    });
+  });
+
   it("fails closed for bad checksums, bad curve points, and EIP-55 errors", () => {
     expect(() => convertEncoding("TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HX")).toThrow(/checksum/);
     expect(() => convertEncoding("0x7E5F4552091A69125d5dfCb7b8C2659029395Bdf")).toThrow(/EIP-55/);
